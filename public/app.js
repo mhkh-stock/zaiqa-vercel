@@ -29,7 +29,7 @@ async function loadVendors(){const p=new URLSearchParams();
   ${v.whatsapp_url?`<a class="btn" href="${esc(v.whatsapp_url)}" target="_blank" rel="noopener">WhatsApp</a>`:''}
   ${me?`<button class="secondary" onclick="saveVendor(${v.id})">Save</button>`:''}</div></article>`).join('')
   :'<div class="card">No vendors match. Real listings appear after admin approval + subscription.</div>';}
-window.saveVendor=async id=>{try{await post('/api/saved/'+id);toast('Saved');}catch(e){toast(e.message);}};
+window.saveVendor=async id=>{try{await post('/api/saved',{vendor_id:id});toast('Saved');}catch(e){toast(e.message);}};
 window.showVendor=async slug=>{try{const d=await api('/api/vendors/'+slug);const v=d.vendor;
  cart={};cartVendor=v;
  $('detail').innerHTML=`<section class="card"><h2>${esc(v.name)} ${v.is_sample?'<span class="badge sample">SAMPLE</span>':''}</h2>

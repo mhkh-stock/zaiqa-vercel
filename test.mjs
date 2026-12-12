@@ -137,6 +137,8 @@ async function handlerTests(){
   check('real review ok',r.status===201,r.data);
   r=await cust.req('POST','/api/saved/2');
   check('save vendor',r.status===200);
+  r=await cust.req('POST','/api/saved',{vendor_id:2});
+  check('save vendor depth-1 shape',r.status===200);
   // CSRF: mutation without token fails (fresh client with cookie only is
   // covered by handler logic; here check token present path worked above)
 

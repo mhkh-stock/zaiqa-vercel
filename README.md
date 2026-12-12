@@ -12,7 +12,10 @@ Routing note (verified live 2026-12-12): plain Vercel Functions route a
 dynamic file segment to ONE path segment, so `api/[...path].mjs` alone
 does NOT catch `/api/auth/login` (multi-segment paths returned Vercel's
 plain-text 404). Nested entry files under `api/[...path]/` cover depths
-2-5, all re-exporting `lib/adapter.mjs`; the handler routes on the URL.
+2-5, all re-exporting `lib/adapter.mjs`; the handler routes on the URL. Entry files total 11 —
+Vercel Hobby caps deployments at 12 functions (14 = failed build), so
+saved/uploads/menu-item use shallower shapes (`POST /api/saved`
+`{vendor_id}`, `GET /api/uploads?key=...`, menu item id in body).
 
 ## What it does
 - Directory: browse/search (incl. dish search), city/category/open-now
