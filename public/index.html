@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zaiqa — Taste Pakistan</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/styles.css"></head>
+<body><header><div class="row"><h1>Zaiqa</h1><span class="muted" style="color:#cfe3dc">Food directory + WhatsApp ordering</span>
+<span style="flex:1"></span><span id="who"></span>
+<button class="secondary" id="notifBtn" hidden>Alerts</button>
+<button class="secondary" id="authBtn">Sign in</button></div></header>
+<main>
+<section class="card"><p style="margin-top:0">Ordering is a WhatsApp message to the vendor — totals are recorded here first, and the vendor confirms on WhatsApp. Cash on Delivery or manual payment only; no online payment.</p>
+<div class="rowflex"><input id="q" placeholder="Search vendors, dishes, cities…" style="flex:2">
+<input id="city" placeholder="City" style="flex:1"><select id="cat" style="flex:1"><option value="">All categories</option></select>
+<label><input type="checkbox" id="openNow" style="width:auto"> Open now</label>
+<button id="searchBtn">Search</button></div><p class="muted" id="listNote"></p></section>
+<section id="vendors" class="grid"></section>
+<section id="detail"></section>
+<section class="card" id="panel" hidden></section>
+<section class="card"><h2>Contact</h2><p class="muted">Messages are stored for the admin. No automatic reply is sent.</p>
+<label>Name<input id="cName"></label><label>Email<input id="cEmail" type="email"></label>
+<label>Message<textarea id="cMsg" rows="3"></textarea></label><button id="cSend">Send</button>
+<h3>Newsletter</h3><p class="muted">Subscribe for occasional updates. Emails are sent only when the admin sends one.</p>
+<label>Email<input id="nEmail" type="email"></label><button id="nSend" class="secondary">Subscribe</button></section>
+</main><div id="toast"></div>
+<dialog id="authDlg"><h2 id="authTitle">Sign in</h2><div id="authBody"></div>
+<button class="secondary" onclick="document.getElementById('authDlg').close()">Close</button></dialog>
+<script src="/app.js"></script></body></html>

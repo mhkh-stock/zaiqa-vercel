@@ -1,0 +1,306 @@
+// Zaiqa Netlify tests: handler flows (memory store) + real migration/
+// Postgres store on pg-mem + backup/import scripts on a synthetic fixture.
+// Run: npm test
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createHandler, openNowInfo, isPhonePK } from './lib/core.mjs';
+import { createPgStore } from './lib/store-pg.mjs';
+import { createMemoryStore } from './lib/memory-store.mjs';
+
+const DIR=path.dirname(fileURLToPath(import.meta.url));
+const ORDERING=true;
+let passed=0; const failures=[];
+const check=(name,cond,extra)=>{ if(cond)passed++; else failures.push(name+(extra!==undefined?' :: '+JSON.stringify(extra):'')); };
+const NOW=Date.UTC(2026,11,11,15,0,0); // 20:00 PKT
+const OWNER_PW='test-owner-password-123';
+
+function seedStore(){
+  const vendors=[
+    {id:1,manager_id:null,name:'SAMPLE — Chapli Kabab House',slug:'sample-chapli',category:'Desi',city:'Peshawar',
+     area:'',address:'',description:'Sample',delivery_phone:'',status:'approved',open:1,delivery_enabled:0,
+     delivery_fee_pkr:0,min_order_pkr:0,delivery_time:'',subscription_plan:null,subscription_expires_at:null,
+     approved_at:new Date(NOW).toISOString(),halal_declared:0,halal_verified:0,payment_methods:'Cash on Delivery',is_demo:1},
+    {id:2,manager_id:10,name:'Real Karahi',slug:'real-karahi',category:'Karahi',city:'Lahore',
+     area:'Gulberg',address:'1 Main Blvd',description:'Real',delivery_phone:'03001234567',status:'approved',open:1,
+     delivery_enabled:1,delivery_fee_pkr:150,min_order_pkr:500,delivery_time:'45 min',
+     subscription_plan:'Premium',subscription_expires_at:'2027-06-01T00:00:00.000Z',
+     approved_at:new Date(NOW).toISOString(),halal_declared:1,halal_verified:0,
+     payment_methods:'Cash on Delivery, JazzCash',is_demo:0},
+  ];
+  const hours=[];
+  for(const vid of [1,2]) for(let d=0;d<7;d++)
+    hours.push({id:hours.length+1,vendor_id:vid,day_of_week:d,
+      open_time:vid===2?'18:00':'11:00',close_time:vid===2?'02:00':'23:00',closed:0});
+  return createMemoryStore({
+    plans:[{id:1,name:'Basic',days:30,price_pkr:1500,published:1},
+           {id:2,name:'Premium',days:90,price_pkr:4500,published:1}],
+    vendors,vendor_hours:hours,
+    menu_items:[{id:1,vendor_id:1,name:'SAMPLE Chapli Kabab',description:'',price_pkr:450,category:'Desi',available:1},
+                {id:2,vendor_id:2,name:'Chicken Karahi',description:'',price_pkr:1200,category:'Karahi',available:1},
+                {id:3,vendor_id:2,name:'Sold Out Raita',description:'',price_pkr:100,category:'Karahi',available:0}],
+    users:[],sessions:[],reviews:[],payments:[],notifications:[],order_intents:[],
+    throttle_events:[],uploads:[],saved_vendors:[],contact_messages:[],
+    newsletter_subscribers:[],listing_reports:[],vendor_update_requests:[],
+    gallery_items:[],staff_assignments:[],audit_log:[],certificates:[],review_flags:[],
+  });
+}
+let ipN=0;
+function client(handler){
+  let cookie='',csrf=null;
+  async function req(method,p,body){
+    const headers={'x-nf-client-connection-ip':'10.2.0.'+(++ipN%250+1)};
+    if(cookie)headers.cookie=cookie;
+    if(csrf)headers['x-csrf-token']=csrf;
+    if(body!==undefined)headers['Content-Type']='application/json';
+    const res=await handler(new Request('https://example.test'+p,{method,headers,
+      body:body!==undefined?JSON.stringify(body):undefined}));
+    const sc=res.headers.get('set-cookie');
+    if(sc){const m=/session=([a-f0-9]+)/.exec(sc);cookie=m?'session='+m[1]:'';}
+    let data=null; const text=await res.text();
+    try{data=JSON.parse(text);}catch{data=text;}
+    if(data&&data.csrf_token)csrf=data.csrf_token;
+    return {status:res.status,data,res};
+  }
+  return {req,get csrf(){return csrf;}};
+}
+
+async function handlerTests(){
+  const sent=[];
+  const store=seedStore();
+  const env={ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'};
+  const blobs=new Map();
+  const handler=createHandler({store,env,now:()=>NOW,
+    sendEmail:async(m)=>{sent.push(m);},
+    blobStore:async()=>({set:async(k,v)=>blobs.set(k,v),get:async(k)=>blobs.get(k)||null})});
+  const anon=client(handler);
+
+  let r=await anon.req('GET','/health');
+  check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
+  check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
+  // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
+  const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
+  check('overnight open 20:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,15,0)).open_now===true);
+  check('overnight open 01:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,20,0)).open_now===true);
+  check('overnight closed 12:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,7,0)).open_now===false);
+
+  r=await anon.req('GET','/api/vendors');
+  const sample=r.data.vendors.find(v=>v.is_sample), real=r.data.vendors.find(v=>v.slug==='real-karahi');
+  check('sample labelled, no phone, ordering off, halal unverified',
+    sample&&sample.is_sample&&sample.delivery_phone===''&&sample.ordering_enabled===false&&sample.halal_verified===false,sample);
+  check('real vendor open_now overnight + phone shown',real&&real.open_now===true&&real.delivery_phone==='03001234567',real);
+  check('public API hides subscription internals',real&&!('subscription_plan' in real)&&!('subscription_expires_at' in real));
+  check('sample sorts after real',r.data.vendors[0].slug==='real-karahi');
+  r=await anon.req('GET','/api/vendors?q=karahi');
+  check('dish search finds vendor + dish',r.data.vendors.some(v=>v.slug==='real-karahi'&&v.matched_dishes?.length),r.data);
+  r=await anon.req('GET','/api/vendors/real-karahi');
+  check('detail menu + hours',r.status===200&&r.data.vendor.menu.length===2&&r.data.vendor.hours.length===7);
+
+  // Order intents / directory honesty
+  const orderBody={vendor_id:2,customer_name:'Ali',customer_phone:'03211234567',
+    delivery_address:'House 1 Street 2 Lahore',payment_method:'Cash on Delivery',
+    items:[{menu_item_id:2,qty:1}]};
+  if(ORDERING){
+    r=await anon.req('POST','/api/order-intents',{...orderBody,vendor_id:1,items:[{menu_item_id:1,qty:2}]});
+    check('sample ordering blocked 409',r.status===409,r.data);
+    r=await anon.req('POST','/api/order-intents',{...orderBody,items:[{menu_item_id:3,qty:10}]});
+    check('unavailable item blocked',r.status===409,r.data);
+    r=await anon.req('POST','/api/order-intents',{...orderBody,payment_method:'Easypaisa'});
+    check('unoffered payment method blocked',r.status===400,r.data);
+    r=await anon.req('POST','/api/order-intents',orderBody);
+    check('order intent server totals + whatsapp',r.status===201&&r.data.items_total_pkr===1200
+      &&r.data.grand_total_pkr===1350&&String(r.data.whatsapp_url).startsWith('https://wa.me/923001234567'),r.data);
+    check('order intent recorded',store._data.order_intents.length===1);
+    check('whatsapp message has name/address/total',/Ali/.test(r.data.message)&&/1350/.test(r.data.message));
+  } else {
+    r=await anon.req('POST','/api/order-intents',orderBody);
+    check('directory-only ordering 410 honest',r.status===410&&/directory/i.test(r.data.error),r.data);
+  }
+
+  // Registration + OTP (dev codes local only)
+  const cust=client(handler);
+  r=await cust.req('POST','/api/auth/register-customer',{name:'Cust',email:'cust@example.com',password:'password123'});
+  check('register needs verification + dev code local',r.status===201&&!!r.data.dev_code,r.data);
+  const code=r.data.dev_code;
+  const sentBefore=sent.length;
+  r=await anon.req('POST','/api/auth/register-customer',{name:'Dup',email:'cust@example.com',password:'password123'});
+  check('duplicate email 409 before any email sent',r.status===409&&sent.length===sentBefore,r.data);
+  r=await cust.req('POST','/api/auth/register-customer',{name:'Ph',email:'ph@example.com',password:'password123',phone:'03001234567'});
+  check('phone registration refused honestly',r.status===400,r.data);
+  r=await cust.req('POST','/api/auth/verify',{email:'cust@example.com',code:'000000'});
+  check('wrong code rejected',r.status===400);
+  r=await cust.req('POST','/api/auth/verify',{email:'cust@example.com',code});
+  check('verify creates session',r.status===200&&r.data.user.role==='customer',r.data);
+  r=await cust.req('POST','/api/reviews',{vendor_id:1,food:5,hygiene:5,value_rating:5,overall:5,comment:'x'});
+  check('sample review blocked',r.status===409,r.data);
+  r=await cust.req('POST','/api/reviews',{vendor_id:2,food:5,hygiene:4,value_rating:4,overall:5,comment:'Great karahi'});
+  check('real review ok',r.status===201,r.data);
+  r=await cust.req('POST','/api/saved/2');
+  check('save vendor',r.status===200);
+  // CSRF: mutation without token fails (fresh client with cookie only is
+  // covered by handler logic; here check token present path worked above)
+
+  // Owner login with OTP
+  const owner=client(handler);
+  r=await owner.req('POST','/api/auth/login',{email:'owner@example.com',password:'wrong-password'});
+  check('owner wrong password 401',r.status===401);
+  r=await owner.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
+  check('owner login needs OTP',r.status===200&&r.data.needs_login_code===true,r.data);
+  r=await owner.req('POST','/api/auth/login-verify',{email:'owner@example.com',code:r.data.dev_code});
+  check('owner OTP login ok',r.status===200&&r.data.user.role==='owner',r.data);
+
+  // Manager creation + setup + vendor + payment idempotency
+  r=await owner.req('POST','/api/admin/managers',{name:'Mgr',email:'mgr@example.com'});
+  check('admin creates manager with setup code',r.status===201&&!!r.data.dev_code,r.data);
+  const mgr=client(handler);
+  r=await mgr.req('POST','/api/auth/manager-setup',{email:'mgr@example.com',code:r.data.dev_code,password:'managerpass123'});
+  check('manager setup sets password',r.status===200,r.data);
+  r=await mgr.req('POST','/api/auth/login',{email:'mgr@example.com',password:'managerpass123'});
+  check('manager login OTP',r.data.needs_login_code===true,r.data);
+  r=await mgr.req('POST','/api/auth/login-verify',{email:'mgr@example.com',code:r.data.dev_code});
+  check('manager signed in',r.status===200&&r.data.user.role==='manager',r.data);
+  const mgrId=r.data.user.id;
+  // assign existing real vendor to manager for payment flow
+  await store.update('vendors',2,{manager_id:mgrId});
+  r=await mgr.req('POST','/api/manager/vendors',{name:'New Place',category:'BBQ',city:'Multan',
+    delivery_phone:'03019876543',google_maps_url:'javascript:alert(1)'});
+  check('javascript: URL rejected',r.status===400,r.data);
+  r=await mgr.req('POST','/api/manager/vendors',{name:'New Place',category:'BBQ',city:'Multan',delivery_phone:'03019876543',delivery_enabled:true});
+  check('manager vendor pending',r.status===201&&r.data.status==='pending',r.data);
+  const newVid=r.data.id;
+  r=await anon.req('GET','/api/vendors?q=New%20Place');
+  check('pending vendor not public',!r.data.vendors.some(v=>v.id===newVid));
+  r=await mgr.req('PATCH','/api/manager/vendors/2',{delivery_phone:'03001112223'});
+  check('sensitive change -> update request',r.status===200&&!!r.data.update_request_id,r.data);
+  r=await mgr.req('POST','/api/manager/payments',{vendor_id:2,plan:'Basic',method:'JazzCash',reference_text:'REF-123'});
+  check('payment submit pending, server amount',r.status===201&&r.data.amount_pkr===1500,r.data);
+  const payId=r.data.id;
+  r=await mgr.req('POST','/api/manager/payments',{vendor_id:2,plan:'Basic',method:'JazzCash',reference_text:'ref-123'});
+  check('duplicate reference blocked',r.status===409,r.data);
+  const expiryBefore=(await store.get('vendors',2)).subscription_expires_at;
+  r=await owner.req('POST',`/api/admin/payments/${payId}/approve`,{});
+  check('payment approve ok',r.status===200,r.data);
+  const expiryAfter=(await store.get('vendors',2)).subscription_expires_at;
+  check('subscription extended once',new Date(expiryAfter)>new Date(expiryBefore),{expiryBefore,expiryAfter});
+  r=await owner.req('POST',`/api/admin/payments/${payId}/approve`,{});
+  check('double approval 409 idempotent',r.status===409,r.data);
+  check('expiry unchanged after double approve',(await store.get('vendors',2)).subscription_expires_at===expiryAfter);
+  r=await owner.req('POST',`/api/admin/vendors/${newVid}/approve`,{});
+  check('admin approves vendor',r.status===200);
+  r=await owner.req('POST','/api/admin/vendors/1/mark-real',{});
+  check('mark-real blocked without manager/phone',r.status===409,r.data);
+  r=await owner.req('POST','/api/admin/vendors/1/verify-halal',{});
+  check('sample halal verify blocked',r.status===409,r.data);
+
+  // Uploads: private proof only owner/uploader
+  const png=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]).toString('base64');
+  r=await mgr.req('POST','/api/uploads',{kind:'proof',content_base64:png});
+  check('proof upload private',r.status===201&&r.data.visibility==='private',r.data);
+  const proofUrl=r.data.url;
+  r=await anon.req('GET',proofUrl);
+  check('anon cannot read private proof',r.status===403,r.data);
+  r=await owner.req('GET',proofUrl);
+  check('owner can read proof',r.status===200);
+  r=await mgr.req('POST','/api/uploads',{kind:'proof',content_base64:Buffer.from('notanimage').toString('base64')});
+  check('bad magic bytes rejected',r.status===400,r.data);
+
+  // Export excludes secrets
+  r=await owner.req('GET','/api/admin/export');
+  check('export has vendors, no password hashes',r.status===200&&Array.isArray(r.data.vendors)
+    &&!JSON.stringify(r.data).includes('password_hash'),Object.keys(r.data||{}));
+
+  r=await mgr.req('POST','/api/manager/certificates',{vendor_id:2,cert_type:'Food licence'});
+  check('certificate submit pending',r.status===201&&r.data.status==='pending',r.data);
+  const certId=r.data.id;
+  r=await owner.req('POST',`/api/admin/certificates/${certId}/approve`,{});
+  check('certificate approve',r.status===200,r.data);
+  r=await owner.req('POST',`/api/admin/certificates/${certId}/approve`,{});
+  check('certificate double decide 409',r.status===409,r.data);
+  // Suspend kills session
+  r=await owner.req('POST',`/api/admin/users/${mgrId}/suspend`,{});
+  check('suspend manager',r.status===200);
+  r=await mgr.req('GET','/api/auth/me');
+  check('suspended session dead',r.data.user===null,r.data);
+
+  // Fail-closed: no Brevo + no dev codes -> registration paused, no account
+  const store2=seedStore();
+  const h2=createHandler({store:store2,env:{NODE_ENV:'production'},now:()=>NOW});
+  const c2=client(h2);
+  r=await c2.req('GET','/health');
+  check('fail-closed health admin/email false',r.data.admin_configured===false&&r.data.email_configured===false,r.data);
+  r=await c2.req('POST','/api/auth/register-customer',{name:'X',email:'x@example.com',password:'password123'});
+  check('no-email registration 503',r.status===503,r.data);
+  check('no account created fail-closed',store2._data.users.length===0);
+  r=await c2.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
+  check('no env owner cannot sign in',r.status===401,r.data);
+  // LOCAL_DEV_CODES ignored in production
+  const h3=createHandler({store:seedStore(),env:{NODE_ENV:'production',LOCAL_DEV_CODES:'1'},now:()=>NOW});
+  r=await client(h3).req('POST','/api/auth/register-customer',{name:'Y',email:'y@example.com',password:'password123'});
+  check('dev codes ignored in production',r.status===503,r.data);
+}
+
+async function pgTests(){
+  let pgMem;
+  try{ pgMem=await import('pg-mem'); }catch{ check('pg-mem available (npm install)',false); return; }
+  const db=pgMem.newDb();
+  const {Pool}=db.adapters.createPg();
+  const pool=new Pool();
+  const migration=fs.readFileSync(path.join(DIR,'db/migrations/20261211210000_init.sql'),'utf8');
+  await pool.query(migration);
+  const store=createPgStore((t,p)=>pool.query(t,p));
+  const vendors=await store.list('vendors');
+  check('pg migration seeds 2 SAMPLE vendors',vendors.length===2&&vendors.every(v=>Number(v.is_demo)===1),vendors.length);
+  const plans=await store.list('plans');
+  check('pg plans seeded',plans.length===3);
+  const hours=await store.list('vendor_hours');
+  check('pg sample hours seeded',hours.length===14,hours.length);
+  const v=await store.insert('vendors',{name:'PG Vendor',slug:'pg-vendor',category:'Desi',city:'Lahore',status:'pending'});
+  check('pg insert returns row',!!v.id);
+  const upd=await store.updateWhere('vendors',v.id,{status:'approved'},{status:'pending'});
+  check('pg conditional update ok',upd&&upd.status==='approved');
+  const upd2=await store.updateWhere('vendors',v.id,{status:'suspended'},{status:'pending'});
+  check('pg conditional update guard blocks',upd2===null);
+  await pool.end();
+}
+
+async function scriptTests(){
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'zaiqa-test-'));
+  try{
+    const {DatabaseSync}=await import('node:sqlite');
+    const dbPath=path.join(tmp,'fixture.sqlite');
+    const db=new DatabaseSync(dbPath);
+    db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY,name TEXT,email TEXT,role TEXT,password_hash TEXT,salt TEXT,verified INTEGER,status TEXT);
+      CREATE TABLE vendors (id INTEGER PRIMARY KEY,manager_id INTEGER,name TEXT,slug TEXT,category TEXT,city TEXT,status TEXT,is_demo INTEGER);
+      CREATE TABLE menu_items (id INTEGER PRIMARY KEY,vendor_id INTEGER,name TEXT,price_pkr INTEGER,available INTEGER);
+      CREATE TABLE vendor_hours (id INTEGER PRIMARY KEY,vendor_id INTEGER,day_of_week INTEGER,open_time TEXT,close_time TEXT,closed INTEGER);
+      INSERT INTO users VALUES (1,'Owner','o@example.com','owner','HASHVALUE','SALTVALUE',1,'active');
+      INSERT INTO vendors VALUES (1,NULL,'SAMPLE X','sample-x','Desi','Lahore','approved',1);
+      INSERT INTO menu_items VALUES (1,1,'Dish',500,1);
+      INSERT INTO vendor_hours VALUES (1,1,0,'11:00','23:00',0);`);
+    db.close();
+    const exportPath=path.join(tmp,'export.json');
+    execFileSync(process.execPath,[path.join(DIR,'scripts/export-sqlite.mjs'),dbPath,exportPath]);
+    const exported=fs.readFileSync(exportPath,'utf8');
+    check('sqlite export excludes password hash/salt',!exported.includes('HASHVALUE')&&!exported.includes('SALTVALUE'));
+    check('sqlite export has vendors',JSON.parse(exported).vendors.length===1);
+    const sqlPath=path.join(tmp,'import.sql');
+    execFileSync(process.execPath,[path.join(DIR,'scripts/import-export.mjs'),exportPath,sqlPath]);
+    const sql=fs.readFileSync(sqlPath,'utf8');
+    check('import SQL has inserts + transaction',sql.includes('INSERT INTO vendors')&&sql.includes('BEGIN;')&&sql.includes('COMMIT;'));
+    check('import SQL no secret values',!sql.includes('HASHVALUE'));
+    if(ORDERING){
+      const manifest=path.join(tmp,'manifest.json');
+      execFileSync(process.execPath,[path.join(DIR,'scripts/backup-validate.mjs'),exportPath,manifest]);
+      const m=JSON.parse(fs.readFileSync(manifest,'utf8'));
+      check('backup validate manifest counts + env names',m.row_counts.vendors===1
+        &&m.env_vars_to_recreate.some(x=>x.includes('BREVO_API_KEY')),m);
+    }
+  }finally{ fs.rmSync(tmp,{recursive:true,force:true}); }
+}
+
+await handlerTests();
+await pgTests();
+await scriptTests();
+console.log(`\n${passed} passed, ${failures.length} failed`);
+for(const f of failures)console.log('FAIL: '+f);
+process.exit(failures.length?1:0);
