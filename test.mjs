@@ -93,6 +93,8 @@ async function handlerTests(){
   check('sample sorts after real',r.data.vendors[0].slug==='real-karahi');
   r=await anon.req('GET','/api/vendors?q=karahi');
   check('dish search finds vendor + dish',r.data.vendors.some(v=>v.slug==='real-karahi'&&v.matched_dishes?.length),r.data);
+  r=await anon.req('POST','/api/reports',{});
+  check('empty report is 400, not 500',r.status===400,r.data);
   r=await anon.req('GET','/api/vendors/real-karahi');
   check('detail menu + hours',r.status===200&&r.data.vendor.menu.length===2&&r.data.vendor.hours.length===7);
 
@@ -267,6 +269,7 @@ async function pgTests(){
   check('pg conditional update ok',upd&&upd.status==='approved');
   const upd2=await store.updateWhere('vendors',v.id,{status:'suspended'},{status:'pending'});
   check('pg conditional update guard blocks',upd2===null);
+  check('pg get NaN id is null, not a throw',await store.get('vendors',NaN)===null);
   await pool.end();
 }
 
