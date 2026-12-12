@@ -178,4 +178,6 @@ window.paySub=async vid=>{try{const plans=await api('/api/plans');
 $('searchBtn').onclick=()=>loadVendors().catch(e=>toast(e.message));
 $('cSend').onclick=async()=>{try{const d=await post('/api/contact',{name:$('cName').value,email:$('cEmail').value,message:$('cMsg').value});toast(d.note);}catch(e){toast(e.message);}};
 $('nSend').onclick=async()=>{try{const d=await post('/api/newsletter',{email:$('nEmail').value});toast(d.note);}catch(e){toast(e.message);}};
-loadCats().then(loadVendors).then(loadMe).catch(e=>toast(e.message));
+(async()=>{try{await loadCats();}catch(e){toast(e.message);}
+ try{await loadVendors();}catch(e){$('vendors').innerHTML='<div class="card">'+esc(e.message)+'</div>';}
+ try{await loadMe();}catch(e){toast(e.message);}})();
