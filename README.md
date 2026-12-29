@@ -93,11 +93,12 @@ npm run build   # verify files/syntax/no secrets (Vercel build command)
   (see BACKUP.md) whether or not Vercel cutover happens.
 - pg-mem tests ≠ real Postgres/Vercel: DB provisioning, Brevo delivery
   and function routing are proven only by live checks.
-- No password-reset email flow beyond admin re-creation; no SMS/WhatsApp
-  API sending (WhatsApp is a deep link); no online payment gateway.
-- `public/bg.jpg` / `public/favicon.ico` do not exist in this package
-  (nothing references them; the favicon is `public/favicon.svg`), so
-  those two URLs 404 — cosmetic only.
+- Password reset by emailed link (hashed token, 30-min expiry, attempts
+  capped, sessions revoked) — needs Brevo configured, honest 503 until
+  then. No SMS/WhatsApp API sending; no online payment gateway.
+- Branded assets ship in-repo as text SVG: `public/bg.svg`,
+  `public/favicon.svg`, `public/icon.svg`, `placeholder.svg`
+  (no asset 404s, no binary uploads).
 
 ## Updates
 
@@ -156,3 +157,25 @@ setup/access codes like the staff page; vendor hero fallback reduced
 (220px -> 140px); city menu notes more cities appear as real vendors
 join (list stays data-driven from actual listings). Registration still
 pauses honestly until `BREVO_API_KEY` + `BREVO_SENDER_EMAIL` are set.
+
+## v1.2.4 (2026-12-29) missing features + assets
+Password-reset email flow (`#/forgot-password` → Brevo link →
+`#/reset-password`, hashed token, 30-minute expiry, 5-attempt cap,
+sessions revoked, generic anti-enumeration reply, honest 503 when email
+unconfigured); branded SVG assets — `favicon.svg`, `bg.svg` hero
+background, `icon.svg` PWA icon, `placeholder.svg` picture fallback
+(text-only so they ship through the UTF-8 push path).
+
+## v1.3.0 (2026-12-29) real-app update system
+Like hasho/MHSI: backend-connected `GET /api/version` (also
+`/api/update`) returns version/build/notes from server code/env
+(`APP_VERSION`/`APP_BUILD`/`APP_RELEASE_NOTES` overrides), never
+cached. Visible header **Update** button (+ footer version chip)
+checks on load, every 30 minutes, on tab refocus and manually;
+banner + badge when a newer version is live. Pressing Update runs
+the service-worker update (`public/sw.js`: cache-first shell,
+network-first API, waiting worker), clears caches, shows an
+"Updating… small restart" state and reloads preserving the hash
+route and the cart (now persisted in `localStorage`); after the
+restart a toast confirms "Updated to vX". Browsers without service
+workers get an honest cache-clear restart fallback.

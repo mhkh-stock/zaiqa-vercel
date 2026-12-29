@@ -77,6 +77,10 @@ async function handlerTests(){
 
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
+  r=await anon.req('GET','/api/version');
+  check('api version backend-connected v1.3.0',r.status===200&&r.data.version==='1.3.0'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  r=await anon.req('GET','/api/update');
+  check('api update alias',r.status===200&&r.data.version==='1.3.0',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -133,6 +137,31 @@ async function handlerTests(){
   check('wrong code rejected',r.status===400);
   r=await cust.req('POST','/api/auth/verify',{email:'cust@example.com',code});
   check('verify creates session',r.status===200&&r.data.user.role==='customer',r.data);
+  // v1.2.4 password reset (dev token local only)
+  r=await anon.req('POST','/api/auth/forgot-password',{email:'nobody@example.com'});
+  check('forgot unknown email generic ok',r.status===200&&!r.data.dev_token,r.data);
+  r=await anon.req('POST','/api/auth/forgot-password',{email:'cust@example.com'});
+  check('forgot sends reset token dev',r.status===200&&!!r.data.dev_token&&/reset-password/.test(r.data.dev_link),r.data);
+  const resetToken=r.data.dev_token;
+  const storedUser=store._data.users.find(u=>u.email==='cust@example.com');
+  check('reset token stored hashed only',storedUser.reset_token_hash&&storedUser.reset_token_hash!==resetToken&&!!storedUser.reset_expires_at);
+  r=await anon.req('POST','/api/auth/reset-password',{email:'cust@example.com',token:'wrong-token',new_password:'newpassword456'});
+  check('reset wrong token rejected',r.status===400,r.data);
+  r=await anon.req('POST','/api/auth/reset-password',{email:'cust@example.com',token:resetToken,new_password:'newpassword456'});
+  check('reset ok',r.status===200,r.data);
+  r=await anon.req('POST','/api/auth/reset-password',{email:'cust@example.com',token:resetToken,new_password:'anotherpass789'});
+  check('reset token single-use',r.status===400,r.data);
+  r=await cust.req('GET','/api/auth/me');
+  check('reset revokes old sessions',r.data.user===null,r.data);
+  const cust2=client(handler);
+  r=await cust2.req('POST','/api/auth/login',{email:'cust@example.com',password:'password123'});
+  check('old password dead after reset',r.status===401,r.data);
+  r=await cust2.req('POST','/api/auth/login',{email:'cust@example.com',password:'newpassword456'});
+  check('new password works after reset',r.status===200&&r.data.needs_login_code===true,r.data);
+  // restore cust session for later tests
+  r=await cust.req('POST','/api/auth/login',{email:'cust@example.com',password:'newpassword456'});
+  r=await cust.req('POST','/api/auth/login-verify',{email:'cust@example.com',code:r.data.dev_code});
+  check('cust re-login after reset',r.status===200,r.data);
   r=await cust.req('POST','/api/reviews',{vendor_id:1,food:5,hygiene:5,value_rating:5,overall:5,comment:'x'});
   check('sample review blocked',r.status===409,r.data);
   r=await cust.req('POST','/api/reviews',{vendor_id:2,food:5,hygiene:4,value_rating:4,overall:5,comment:'Great karahi'});
@@ -239,6 +268,8 @@ async function handlerTests(){
   check('unmigrated DB is honest 503, not 500',r.status===503&&/not migrated/.test(r.data.error),r.data);
   r=await c2.req('POST','/api/auth/register-customer',{name:'X',email:'x@example.com',password:'password123'});
   check('no-email registration 503',r.status===503,r.data);
+  r=await c2.req('POST','/api/auth/forgot-password',{email:'x@example.com'});
+  check('no-email forgot-password honest 503',r.status===503&&/not configured/.test(r.data.error),r.data);
   check('no account created fail-closed',store2._data.users.length===0);
   r=await c2.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
   check('no env owner cannot sign in',r.status===401,r.data);
@@ -325,11 +356,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists',appJs.includes("route==='staff'")&&indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.2.3',version.version==='1.2.3'&&pkg.version==='1.2.3');
+  check('version in sync 1.3.0',version.version==='1.3.0'&&pkg.version==='1.3.0');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('R2 chip in footer flow, not fixed overlay',updateJs.includes('footer.appendChild(chip)')&&updateJs.includes('APP_VERSION="1.2.3"'));
+  check('R2 chip in footer flow, not fixed overlay',updateJs.includes('footer.appendChild(chip)')&&updateJs.includes('APP_VERSION="1.3.0"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('R4 manager/admin gate guidance',appJs.includes('Manager accounts are created by the Portal Admin')&&appJs.includes('no admin self-registration or access code'));
@@ -344,6 +375,16 @@ async function scriptTests(){
   check('SEO OG+Twitter+theme+lang+viewport',indexHtml.includes('property="og:title"')&&indexHtml.includes('property="og:image"')&&indexHtml.includes('name="twitter:card" content="summary_large_image"')&&indexHtml.includes('name="theme-color" content="#2e7d32"')&&indexHtml.includes('<html lang="en">')&&indexHtml.includes('viewport-fit=cover'));
   check('SEO JSON-LD WebSite+Organization, no fake rating',indexHtml.includes('application/ld+json')&&indexHtml.includes('"@type":"WebSite"')&&indexHtml.includes('"@type":"Organization"')&&!indexHtml.includes('aggregateRating')&&!indexHtml.includes('"@type":"Review"'));
   check('SEO robots+sitemap+manifest+og image',robots.includes('Sitemap: https://zaiqa-vercel.vercel.app/sitemap.xml')&&robots.includes('Disallow: /api/')&&sitemap.includes('<loc>https://zaiqa-vercel.vercel.app/</loc>')&&fs.existsSync(path.join(DIR,'public/site.webmanifest'))&&fs.existsSync(path.join(DIR,'public/og-image.svg')));
+  check('v1.2.4 reset UI routes',appJs.includes("route==='forgot-password'")&&appJs.includes("route==='reset-password'")&&appJs.includes('Forgot your password?'));
+  check('branded SVG assets exist no 404 (text-only, pushable)',fs.existsSync(path.join(DIR,'public/favicon.svg'))&&fs.existsSync(path.join(DIR,'public/bg.svg'))&&fs.existsSync(path.join(DIR,'public/icon.svg'))&&fs.existsSync(path.join(DIR,'public/placeholder.svg'))&&indexHtml.includes('/favicon.svg')&&indexHtml.includes('/icon.svg')&&!indexHtml.includes('favicon.ico')&&!indexHtml.includes('.png'));
+  // v1.3.0 real-app update system
+  const swJs=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
+  check('SW cache-first shell network-first API',swJs.includes("zaiqa-v")&&swJs.includes('cache.addAll(SHELL)')&&swJs.includes("url.pathname.indexOf('/api/')")&&swJs.includes('SKIP_WAITING')&&swJs.includes('clients.claim'));
+  check('update backend check + fallback',updateJs.includes('/api/version')&&updateJs.includes('/version.json')&&updateJs.includes('fetchVersion(attempt + 1)'));
+  check('header Update button visible',indexHtml.includes('id="updateBtn"')&&indexHtml.includes('update-label')&&updateJs.includes("getElementById('updateBtn')")&&stylesCss.includes('.update-btn.update-available'));
+  check('update restart preserves hash+cart toast',updateJs.includes('zaiqa-updated-to')&&updateJs.includes('location.hash')&&updateJs.includes('Updated to v')&&updateJs.includes('Updating Zaiqa to v')&&updateJs.includes('Service worker not supported'));
+  check('SW registered + waiting worker apply',updateJs.includes("serviceWorker.register('/sw.js')")&&updateJs.includes('reg.update()')&&updateJs.includes("postMessage({ type: 'SKIP_WAITING' })")&&updateJs.includes('controllerchange'));
+  check('cart persists localStorage across restart',appJs.includes("localStorage.setItem('zaiqa-cart'")&&appJs.includes("localStorage.getItem('zaiqa-cart')")&&appJs.includes('saveCart()'));
   check('SEO dynamic titles + img alt/lazy',appJs.includes('function setSeo')&&appJs.includes('SEO_TITLES')&&appJs.includes('loading="lazy"')&&appJs.includes('gallery photo'));
 }
 await handlerTests();

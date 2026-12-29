@@ -39,7 +39,8 @@
 ]}
 </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%232e7d32'/%3E%3Ctext x='50' y='72' font-size='58' font-family='Arial' font-weight='bold' text-anchor='middle' fill='white'%3EZ%3C/text%3E%3C/svg%3E">
-<link rel="apple-touch-icon" href="/favicon.svg">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
 <link rel="preload" href="/styles.css" as="style">
 <link rel="stylesheet" href="/styles.css">
 </head>
@@ -57,6 +58,10 @@
       </div>
     </div>
     <div class="header-right">
+      <button class="update-btn" id="updateBtn" type="button" title="Check for updates" aria-label="Check for updates">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        <span class="update-label">Update</span><span class="update-dot" aria-hidden="true"></span>
+      </button>
       <button class="bell-btn" id="bellBtn" type="button" title="Account" aria-label="Account">
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
         <span class="bell-dot" id="bellDot" hidden></span>

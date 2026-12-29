@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.2.3",
+  "version": "1.3.0",
   "buildDate": "2026-12-29",
-  "notes": "Top-level SEO: meta/OG/Twitter/canonical/robots/sitemap/JSON-LD/manifest/OG image, dynamic titles, image alt+lazy."
+  "notes": "Real-app update: header Update button, backend version check, service worker, small restart."
 }

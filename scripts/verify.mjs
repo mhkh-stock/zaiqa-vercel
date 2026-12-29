@@ -1,9 +1,9 @@
 // Build-time verification for Vercel (Zaiqa): required files,
 // Vercel config, package scripts, JS syntax, migrations, no secrets,
 // secret scan. Runs as `npm run build` - the Vercel build command,
-// so no build-command override is needed. Binary public assets
-// (public/bg.jpg, public/favicon.ico) are uploaded separately and are
-// intentionally NOT required here.
+// so no build-command override is needed. All public assets are
+// text SVG (favicon.svg, icon.svg, bg.svg) so every file ships
+// through the same UTF-8 push path - no binary uploads.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -15,6 +15,11 @@ const required = [
   'public/app.js',
   'public/styles.css',
   'public/favicon.svg',
+  'public/icon.svg',
+  'public/bg.svg',
+  'public/placeholder.svg',
+  'public/sw.js',
+  'public/update.js',
   'lib/core.mjs',
   'lib/store-pg.mjs',
   'lib/memory-store.mjs',

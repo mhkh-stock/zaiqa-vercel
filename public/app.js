@@ -14,6 +14,12 @@ let scrollToResults=false, allVendorsCache=null;
 let savedIds = new Set();
 const cart = {};
 let cartVendorId = null;
+// Cart persists in localStorage so an app update restart (and any
+// reload) keeps the user's cart exactly as it was.
+function saveCart(){ try{ localStorage.setItem('zaiqa-cart',JSON.stringify({vendorId:cartVendorId,items:cart})); }catch(e){} }
+try{ const savedCart=JSON.parse(localStorage.getItem('zaiqa-cart')||'null');
+  if(savedCart&&savedCart.items){ cartVendorId=savedCart.vendorId||null;
+    for(const [k,v] of Object.entries(savedCart.items)){ const q=Math.min(20,Math.max(0,Number(v)||0)); if(q) cart[k]=q; } } }catch(e){}
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800';
 const CAT_PHOTOS = {
@@ -84,7 +90,7 @@ async function fetchPlans(){
 async function api(method, path, body){
   const opts = { method, credentials:'include', headers:{'Content-Type':'application/json'} };
   if(['POST','PATCH','PUT','DELETE'].includes(method)){
-    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup'].includes(path);
+    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup','/api/auth/forgot-password','/api/auth/reset-password'].includes(path);
     if(!exempt){ if(!csrfToken) await getCsrf(); opts.headers['X-CSRF-Token']=csrfToken; }
     if(body!==undefined) opts.body = JSON.stringify(body);
   }
@@ -163,7 +169,7 @@ function setSeo(title, desc){
 const SEO_TITLES={'':'Zaiqa — Taste Pakistan | Restaurants, Karahi, BBQ & Sweets Directory',
 about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
 terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans — Zaiqa',
-login:'Log in — Zaiqa',register:'Register — Zaiqa',account:'My account — Zaiqa',
+login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot password — Zaiqa','reset-password':'Reset password — Zaiqa',account:'My account — Zaiqa',
 manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa',vendor:'Restaurant — Zaiqa'};
 async function render(){
   const my = ++renderSeq;
@@ -203,6 +209,8 @@ async function render(){
     if(route==='terms') return renderStatic('Terms of Use','<p>Listings must be real food businesses. Reviews must be honest and must not contain abuse, threats, spam or private contact details — flagged reviews are moderated. Vendors are responsible for their menu prices and delivery promises.</p>');
     if(route==='login') return renderLogin();
     if(route==='register') return renderRegister();
+    if(route==='forgot-password') return renderForgot();
+    if(route==='reset-password') return renderReset();
     if(route==='manager') return renderManager(my);
     if(route==='staff') return renderStaff();
     if(route==='admin') return renderAdmin(my);
@@ -379,10 +387,10 @@ window.cartAdd=(id, delta)=>{
   cart[id]=Math.min(20,Math.max(0,(cart[id]||0)+delta));
   if(cart[id]===0) delete cart[id];
   const el=document.getElementById('qty-'+id); if(el) el.textContent=cart[id]||0;
-  renderCartBar();
+  saveCart(); renderCartBar();
 };
-window.cartRemove=(id)=>{ delete cart[id]; const el=document.getElementById('qty-'+id); if(el) el.textContent='0'; renderCartBar(); };
-window.cartClear=()=>{ for(const k of Object.keys(cart)) delete cart[k]; document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0'); renderCartBar(); };
+window.cartRemove=(id)=>{ delete cart[id]; saveCart(); const el=document.getElementById('qty-'+id); if(el) el.textContent='0'; renderCartBar(); };
+window.cartClear=()=>{ for(const k of Object.keys(cart)) delete cart[k]; saveCart(); document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0'); renderCartBar(); };
 function cartTotal(){ return (window.__menu||[]).reduce((a,m)=>a+(cart[m.id]||0)*m.price_pkr,0); }
 function renderCartBar(){
   const bar=document.getElementById('cartBar'); if(!bar) return;
@@ -525,7 +533,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
-  if(cartVendorId!==v.id){ for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=v.id; }
+  if(cartVendorId!==v.id){ for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=v.id; saveCart(); }
   const img=v.primary_image_url||FALLBACK_IMG;
   const addrParts=[v.address,v.area,v.city,'Pakistan'].filter(Boolean);
   const mapParts=addrParts.filter((part,i)=>!addrParts.some((other,j)=>j!==i && other.toLowerCase().includes(part.toLowerCase()) && other.length>part.length));
@@ -668,7 +676,7 @@ function renderLogin(){
   <label>Password</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
   <div id="otpBox"></div><p class="muted">After your password, we email a login code to your email — enter it to reach your dashboard. (The code is only shown on screen when the app runs on a PC with no email connected.)</p>
-  <p class="muted">No account yet? <a href="#/register">Register here</a>.</p></div>`;
+  <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p></div>`;
 }
 window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
   document.getElementById('otpBox').innerHTML=''; // never leave a stale code box from an earlier attempt
@@ -697,6 +705,33 @@ window.doLoginVerify=async(e,email)=>{ e.preventDefault();
   try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value}); csrfToken=j.csrf_token||csrfToken;
     location.hash = j.user.role==='owner' ? '#/admin' : j.user.role==='manager' ? '#/manager' : j.user.role==='staff' ? '#/manager' : '#/';
   }catch(err){ alert(err.message); } };
+function renderForgot(){
+  app.innerHTML=`<h1>Forgot password</h1><div class="panel"><form onsubmit="doForgot(event)">
+  <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
+  <button class="btn" style="margin-top:10px">Email me a reset link</button><span id="fpMsg" class="muted"></span></form>
+  <p class="muted">The reset link expires in 30 minutes. If email is not configured yet, we will say so honestly instead of pretending a link was sent.</p>
+  <p class="muted">Remembered it? <a href="#/login">Log in</a>.</p></div>`;
+}
+window.doForgot=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelector('button'); btn.disabled=true;
+  try{ const j=await api('POST','/api/auth/forgot-password',{email:f.email.value});
+    document.getElementById('fpMsg').textContent=' ✓ '+(j.note||'Check your email.');
+    if(j.dev_link) document.getElementById('fpMsg').innerHTML=' ✓ Local development reset link: <a href="'+esc(j.dev_link)+'">open reset page</a>';
+  }catch(err){ document.getElementById('fpMsg').textContent=' ✗ '+err.message; }
+  finally{ btn.disabled=false; } };
+function renderReset(){
+  const q=new URLSearchParams((location.hash.split('?')[1]||''));
+  app.innerHTML=`<h1>Reset password</h1><div class="panel"><form onsubmit="doReset(event)">
+  <label>Email</label><input name="email" type="email" required value="${esc(q.get('email')||'')}">
+  <label>Reset token (from the email link)</label><input name="token" required value="${esc(q.get('token')||'')}">
+  <label>New password (8+ characters)</label><input name="new_password" type="password" required minlength="8">
+  <button class="btn" style="margin-top:10px">Set new password</button><span id="rpMsg" class="muted"></span></form>
+  <p class="muted">Link expired? <a href="#/forgot-password">Request a new one</a>.</p></div>`;
+}
+window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelector('button'); btn.disabled=true;
+  try{ const j=await api('POST','/api/auth/reset-password',{email:f.email.value,token:f.token.value,new_password:f.new_password.value});
+    document.getElementById('rpMsg').innerHTML=' ✓ '+esc(j.note||'Password reset.')+' <a href="#/login">Log in</a>'; f.reset();
+  }catch(err){ document.getElementById('rpMsg').textContent=' ✗ '+err.message; }
+  finally{ btn.disabled=false; } };
 function renderRegister(){
   app.innerHTML=`<h1>Register</h1>
   <div class="panel"><h3>Customer — exactly one contact channel</h3><form onsubmit="doRegCustomer(event)">
