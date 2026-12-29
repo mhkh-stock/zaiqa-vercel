@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "buildDate": "2026-12-29",
-  "notes": "Real role workflows: order status + guest tracking, delivered-order reviews with moderated food photos, staff limits, plan start dates."
+  "notes": "Admin Vendors Assign plan action (audited, subscription dates); SAMPLE public exception labelled clearly."
 }

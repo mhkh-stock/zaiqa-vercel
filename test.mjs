@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.4',r.status===200&&r.data.version==='1.4.4'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.5',r.status===200&&r.data.version==='1.4.5'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.4',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.5',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -564,6 +564,24 @@ async function handlerTests(){
     r=await anon.req('POST','/api/order-intents',{vendor_id:cvId,customer_name:'A',customer_phone:'03211234567',delivery_address:'House 9 Street 1 Gujranwala',payment_method:'Cash on Delivery',items:[{menu_item_id:cmItem,qty:1}]});
     check('v144 expired plan order blocked',r.status===404,r.data);
     await store.update('vendors',cvId,{subscription_expires_at:'2027-06-01T00:00:00.000Z'});
+    // ===== v1.4.5 admin Assign plan (Vendors) =====
+    r=await cust.req('POST','/api/admin/vendors/'+cvId+'/assign-plan',{plan_id:chainPlanId,reason:'payment verified in bank'});
+    check('v145 customer cannot assign plan',r.status===401,r.data);
+    r=await owner.req('POST','/api/admin/vendors/'+cvId+'/assign-plan',{plan_id:chainPlanId});
+    check('v145 assign plan needs audited reason',r.status===400,r.data);
+    r=await owner.req('POST','/api/admin/vendors/1/assign-plan',{plan_id:chainPlanId,reason:'payment verified in bank'});
+    check('v145 SAMPLE needs no plan (public exception)',r.status===409&&/SAMPLE/.test(r.data.error),r.data);
+    const expBefore=store._data.vendors.find(v=>v.id===cvId).subscription_expires_at;
+    r=await owner.req('POST','/api/admin/vendors/'+cvId+'/assign-plan',{plan_id:chainPlanId,reason:'payment verified in bank'});
+    check('v145 admin assigns published plan, dates+public returned',r.status===200&&r.data.plan==='ChainPlan'&&r.data.days===30&&r.data.is_public===true&&new Date(r.data.subscription_expires_at)>new Date(expBefore),r.data);
+    check('v145 assign plan audited with reason',store._data.audit_log.some(a=>a.action==='vendor_assign-plan'&&/ChainPlan/.test(a.details)&&/payment verified in bank/.test(a.details)));
+    r=await owner.req('POST','/api/admin/plans',{name:'DraftOnly',days:10,price_pkr:100,published:false});
+    const draftId=r.data.id;
+    r=await owner.req('POST','/api/admin/vendors/'+cvId+'/assign-plan',{plan_id:draftId,reason:'payment verified in bank'});
+    check('v145 unpublished plan cannot be assigned',r.status===409,r.data);
+    r=await owner.req('GET','/api/admin/vendors');
+    const admSample=r.data.vendors.find(v=>v.id===1), admChain=r.data.vendors.find(v=>v.id===cvId);
+    check('v145 admin vendors sample public exception + real public',admSample.is_sample&&admSample.is_public===true&&admChain.is_public===true&&admChain.subscription_plan==='ChainPlan',{admSample,admChain});
     // sensitive change needs approval
     r=await cm.req('PATCH','/api/manager/vendors/'+cvId,{delivery_phone:'03009998887'});
     check('v144 sensitive phone -> approval request, not live',r.status===200&&!!r.data.update_request_id&&store._data.vendors.find(v=>v.id===cvId).delivery_phone==='03001234568',r.data);
@@ -692,11 +710,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.4',version.version==='1.4.4'&&pkg.version==='1.4.4');
+  check('version in sync 1.4.5',version.version==='1.4.5'&&pkg.version==='1.4.5');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.4"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.5"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -848,6 +866,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.2 admin/staff nav highlight + aria-current',appJs.includes("'admin':'manager'")&&appJs.includes("setAttribute('aria-current','page')")&&stylesCss.includes('.bottomnav a.active{background:var(--mint)'));
   check('v1.4.2 desktop nav replaces bottom nav overlap',fs.readFileSync(path.join(DIR,'public/index.html'),'utf8').includes('desktop-nav')&&stylesCss.includes('@media(min-width:901px)')&&stylesCss.includes('.bottomnav{display:none}'));
   check('v1.4.2 tab overflow + active scroll',appJs.includes("scrollIntoView({block:'nearest',inline:'center'")&&stylesCss.includes('scroll-snap-type:x proximity')&&appJs.includes('aria-selected'));
+  check('v1.4.5 Assign plan button+modal wired to backend',appJs.includes('adminAssignPlan')&&appJs.includes('>Assign plan</button>')&&appJs.includes('/assign-plan')&&coreJs.includes('assign-plan'));
+  check('v1.4.5 SAMPLE public exception labelled, real no-plan not public',appJs.includes('SAMPLE — no plan needed')&&appJs.includes('Public exception · ordering off')&&appJs.includes('Not public — needs active plan')&&appJs.includes('click <b>Assign plan</b>'));
   check('v1.4.2 state-aware buttons',appJs.includes('aria-pressed')&&appJs.includes("v.status==='pending'")&&appJs.includes('Make unavailable'));
   check('v1.4.2 sticky header offset + title first',appJs.includes('syncHeaderHeight')&&stylesCss.includes('top:calc(var(--header-h)')&&appJs.indexOf('Title first')<appJs.indexOf('await refreshMe()'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));

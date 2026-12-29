@@ -303,3 +303,15 @@ by this change.
   listings unassigned + offline (never deleted).
 - Migration 20261229210000_role_workflows.sql (ALTERs before indexes);
   schema-sql regenerated. Tests 293.
+
+## v1.4.5 (2026-12-29) admin Assign plan fix (local, not pushed)
+- Admin Vendors now has a working **Assign plan** button for real
+  restaurants: choose a published plan + required reason (payment
+  verified outside Payments, or complimentary), audited as
+  `vendor_assign-plan`, sets/extends subscription start + expiry and
+  notifies the manager. Normal flow is unchanged: manager chooses/pays,
+  admin verifies in Payments. Unpublished plans and SAMPLE listings
+  cannot be assigned (409); a manager must be assigned first.
+- SAMPLE rows now read "SAMPLE — no plan needed / Public exception ·
+  ordering off" instead of "No plan / Public"; a real approved
+  restaurant with no active plan reads "Not public — needs active plan".
