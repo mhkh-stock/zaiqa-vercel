@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.7',r.status===200&&r.data.version==='1.3.7'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.3.8',r.status===200&&r.data.version==='1.3.8'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.7',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.3.8',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -443,6 +443,9 @@ async function pgTests(){
   const migration=fs.readFileSync(path.join(DIR,'db/migrations/20261211210000_init.sql'),'utf8');
   await pool.query(migration);
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229170000_admin_setup.sql'),'utf8'));
+  await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229180000_customer_orders.sql'),'utf8'));
+  const col=await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name='order_intents' AND column_name='customer_id'");
+  check('pg old DB DDL adds customer_id before index',col.rows.length===1);
   const store=createPgStore((t,p)=>pool.query(t,p));
   await store.insert('app_settings',{key:'admin_setup_done',value:'2026-12-29'});
   check('pg app_settings setup marker',!!(await store.find('app_settings',{key:'admin_setup_done'})));
@@ -514,11 +517,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.7',version.version==='1.3.7'&&pkg.version==='1.3.7');
+  check('version in sync 1.3.8',version.version==='1.3.8'&&pkg.version==='1.3.8');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.7"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.8"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -602,13 +605,15 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const coreJs=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
-  check('v1.3.7 plans single source no hardcoded fallback',!appJs.includes('Basic 30 days PKR 1,500')&&appJs.includes('No plans are published right now')&&appJs.includes('fetchPlans()'));
-  check('v1.3.7 reviews+audit visible',appJs.includes('/api/admin/audit-log')&&appJs.includes('Audit log (${auditLog.log.length})')&&appJs.includes('Reviews — moderation (${reviews.reviews.length})')&&appJs.includes("['reviews','Reviews'"));
-  check('v1.3.7 audit entries written',coreJs.includes("'plan_created'")&&coreJs.includes("'review_'+adminReview[2]")&&coreJs.includes("'payment_submitted'"));
-  check('v1.3.7 saved nav customer only + staff/admin label',appJs.includes("savedNav.style.display=(!me||me.role==='customer')")&&appJs.includes("me.role==='staff'?'Staff'")&&appJs.includes("me.role==='owner'?'Admin'"));
-  check('v1.3.7 customer orders/settings',appJs.includes('My orders')&&appJs.includes('/api/account/orders')&&appJs.includes('/api/auth/profile')&&coreJs.includes("path==='/api/account/orders'"));
-  check('v1.3.7 bottom nav clearance + loading spinner',stylesCss.includes('132px + env(safe-area-inset-bottom')&&stylesCss.includes('.spinner')&&appJs.includes('loading-box'));
-  check('v1.3.7 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
+  check('v1.3.8 plans single source no hardcoded fallback',!appJs.includes('Basic 30 days PKR 1,500')&&appJs.includes('No plans are published right now')&&appJs.includes('fetchPlans()'));
+  check('v1.3.8 reviews+audit visible',appJs.includes('/api/admin/audit-log')&&appJs.includes('Audit log (${auditLog.log.length})')&&appJs.includes('Reviews — moderation (${reviews.reviews.length})')&&appJs.includes("['reviews','Reviews'"));
+  check('v1.3.8 audit entries written',coreJs.includes("'plan_created'")&&coreJs.includes("'review_'+adminReview[2]")&&coreJs.includes("'payment_submitted'"));
+  check('v1.3.8 saved nav customer only + staff/admin label',appJs.includes("savedNav.style.display=(!me||me.role==='customer')")&&appJs.includes("me.role==='staff'?'Staff'")&&appJs.includes("me.role==='owner'?'Admin'"));
+  check('v1.3.8 customer orders/settings',appJs.includes('My orders')&&appJs.includes('/api/account/orders')&&appJs.includes('/api/auth/profile')&&coreJs.includes("path==='/api/account/orders'"));
+  check('v1.3.8 bottom nav clearance + loading spinner',stylesCss.includes('132px + env(safe-area-inset-bottom')&&stylesCss.includes('.spinner')&&appJs.includes('loading-box'));
+  check('v1.3.8 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
+  const schemaSql=fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8');
+  check('v1.3.8 customer_id column before its index (old DB heal)',schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')>-1&&schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')<schemaSql.indexOf('idx_order_intents_customer'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
