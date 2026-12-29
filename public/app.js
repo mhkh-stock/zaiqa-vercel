@@ -438,6 +438,15 @@ window.cartAdd=(id, delta)=>{
 };
 window.cartRemove=(id)=>{ delete cart[id]; saveCart(); const el=document.getElementById('qty-'+id); if(el) el.textContent='0'; renderCartBar(); };
 window.cartClear=()=>{ for(const k of Object.keys(cart)) delete cart[k]; saveCart(); document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0'); renderCartBar(); };
+window.directWhatsAppOrder=(menuId)=>{
+  const v=window.__vendor; if(!v) return;
+  if(v.is_sample){ alert('Sample listing — WhatsApp ordering is off. This is not a real restaurant.'); return; }
+  if(menuId) cartAdd(menuId,1);
+  if(!Object.keys(cart).length){ alert('Add a dish first, then tap Direct WhatsApp order.'); return; }
+  renderCartBar();
+  const bar=document.getElementById('cartBar');
+  if(bar){ bar.scrollIntoView({behavior:'smooth',block:'center'}); const n=document.getElementById('ordName'); if(n) setTimeout(()=>n.focus(),350); }
+};
 function cartTotal(){ return (window.__menu||[]).reduce((a,m)=>a+(cart[m.id]||0)*m.price_pkr,0); }
 function renderCartBar(){
   const bar=document.getElementById('cartBar'); if(!bar) return;
@@ -585,7 +594,8 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const addrParts=[v.address,v.area,v.city,'Pakistan'].filter(Boolean);
   const mapParts=addrParts.filter((part,i)=>!addrParts.some((other,j)=>j!==i && other.toLowerCase().includes(part.toLowerCase()) && other.length>part.length));
   const mapQ=encodeURIComponent(mapParts.join(', '));
-  const mapSrc='https://maps.google.com/maps?q='+mapQ+'&output=embed';
+  const mapCenterQ=v.is_sample?encodeURIComponent([v.area,v.city,'Pakistan'].filter(Boolean).join(', ')):mapQ;
+  const mapSrc='https://maps.google.com/maps?q='+mapCenterQ+'&z='+(v.is_sample?'12':'16')+'&output=embed';
   const steps=[
     {label:v.is_sample?'Sample listing':'Listed', done:true},
     {label:'Delivery', done:!!v.delivery_enabled},
@@ -595,14 +605,16 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const pktDay=new Date(Date.now()+5*3600*1000).getUTCDay();
   const hasRealAddress=!v.is_sample && !!(v.address&&v.address.trim());
   paint(my, `
-  ${hasRealAddress?`<div class="map-wrap">
-    <iframe src="${mapSrc}" title="Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:`<div class="map-wrap vendor-hero-fallback">${vendorVisual(v,'detail-hero')}<div class="hero-fallback-info"><b>${esc(v.name)}</b><span>${esc([v.address,v.area,v.city,'Pakistan'].filter(Boolean).join(', '))}</span><span class="muted">${v.is_sample?'Sample listing — not a real restaurant.':'Address not listed yet — contact the restaurant before going.'}</span></div>`}
+  <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
+    <iframe src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+    <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
       <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
-      <span class="map-pill">${esc(v.name)}</span>
+      <span class="map-pill">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
       <span class="map-live"><span class="live-dot"></span>${v.open_now?('Open now'+(v.closes_at?(' · closes '+esc(v.closes_at)):'')):'Closed'+(v.opens_at?(' · opens '+esc(v.opens_at)):'' )}</span>
     </div>
   </div>
+  ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
   <div class="sheet-card">
     <div class="sheet-head">
       ${vendorVisual(v,'sheet-thumb')}
@@ -632,9 +644,9 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <div class="card"><div class="num">${v.ratings.value??'—'}</div><div class="lbl">Value</div></div>
     ${v.delivery_enabled?`<div class="card"><div class="num">${v.ratings.delivery??'—'}</div><div class="lbl">Delivery</div></div>`:''}
   </div>`:''}
-  <div class="panel"><h3>Menu</h3>
-  <p class="muted">${v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Add dishes, then order on WhatsApp. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
-  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Sample — add to cart off</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
+  <div class="panel"><div class="menu-head"><h3>Menu</h3>${v.is_sample?'<button class="btn whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':v.delivery_enabled&&v.open_now&&v.delivery_phone?'<button class="btn whatsapp-btn" type="button" onclick="directWhatsAppOrder()">💬 Direct WhatsApp order</button>':'<button class="btn whatsapp-btn" type="button" disabled>'+(!v.open_now?'💬 WhatsApp order — closed now':!v.delivery_enabled?'💬 WhatsApp order — no delivery':'💬 WhatsApp number not listed')+'</button>'}</div>
+  <p class="muted">${v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Tap Direct WhatsApp order on a dish, fill your details, then send. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
+  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<button class="small whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>${v.delivery_enabled&&v.open_now&&v.delivery_phone?`<button class="small whatsapp-btn" type="button" onclick="directWhatsAppOrder(${m.id})">💬 WhatsApp order</button>`:''}`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
   <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}

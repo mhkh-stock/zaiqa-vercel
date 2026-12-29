@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.13",
+  "version": "1.4.14",
   "buildDate": "2026-12-29",
-  "notes": "Google Search Console verification added so Zaiqa can appear in Google search."
+  "notes": "Direct WhatsApp order button in the menu and Google Map centred on the restaurant."
 }

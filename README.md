@@ -444,3 +444,7 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
   auth endpoints; `/health` is GET-only.
 - Test suite: the v1.3.4 static block sat after `process.exit` and
   never ran — moved before the summary; v1.4.12 regression tests added.
+
+## v1.4.14 (2026-12-29) Direct WhatsApp + centred map
+- Menu shows a visible Direct WhatsApp order button (and per-dish WhatsApp order); sample/closed/no-delivery states are honestly disabled.
+- Restaurant page opens with Google Map centred on the restaurant; sample listings show city area only, labelled not a real location.

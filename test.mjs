@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.13'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.14'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.13',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.14',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -819,7 +819,7 @@ async function scriptTests(){
   const version=JSON.parse(fs.readFileSync(path.join(DIR,'public/version.json'),'utf8'));
   const pkg=JSON.parse(fs.readFileSync(path.join(DIR,'package.json'),'utf8'));
   check('halal badge always shown (verified/declared/not verified)',appJs.includes('Halal status not verified')&&appJs.includes('halalBadge(v)'));
-  check('vendor hero fallback, no blank map for sample',appJs.includes('vendor-hero-fallback')&&appJs.includes('hasRealAddress'));
+  check('vendor centred map, sample area labelled',appJs.includes('map-center')&&appJs.includes('sample city area only'));
   check('cart panel qty + remove controls',appJs.includes('cartRemove')&&appJs.includes('cart-line'));
   check('sample copy honest, ordering off, no COD instruction',appJs.includes('Ordering is off for sample listings')&&appJs.includes('Sample — not a real restaurant'));
   check('home has no dev stats/activity clutter',!appJs.includes('stat-chips')&&!appJs.includes('Activity: reviews'));
@@ -829,11 +829,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.13',version.version==='1.4.13'&&pkg.version==='1.4.13');
+  check('version in sync 1.4.14',version.version==='1.4.14'&&pkg.version==='1.4.14');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.13"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.14"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -949,7 +949,7 @@ async function scriptTests(){
     &&indexHtml.includes('name="theme-color"'));
 }
 
-// v1.4.13 grand deep-test regressions
+// v1.4.14 grand deep-test regressions
 async function grandTests(){
   const store=seedStore();
   store._data.menu_items.find(m=>m.id===2).image_url='/api/uploads?key=menu%2F10%2Fxyz';
@@ -1020,7 +1020,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.3.8 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
   const schemaSql=fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8');
   check('v1.3.8 customer_id column before its index (old DB heal)',schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')>-1&&schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')<schemaSql.indexOf('idx_order_intents_customer'));
-  check('v1.4.0 sample add-to-cart disabled',appJs.includes('Sample — add to cart off')&&appJs.includes('dishes cannot be added to the cart')&&appJs.includes('cartVendorId!==v.id||v.is_sample'));
+  check('v1.4.0 sample add-to-cart disabled',appJs.includes('WhatsApp order off — sample')&&appJs.includes('dishes cannot be added to the cart')&&appJs.includes('cartVendorId!==v.id||v.is_sample'));
   check('v1.4.0 review copy role-aware',appJs.includes('Reviews are off for sample listings')&&appJs.includes('Sign in as a customer to write a review')&&appJs.includes('reviews are for customer accounts only'));
   const updateJs2=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
   check('v1.4.0 update indicator no false badge',updateJs2.includes('latest = null; hideBanner()')&&updateJs2.includes('if (remote && !isNewer(remote, APP_VERSION)) latest = null'));
