@@ -160,13 +160,15 @@ const app=document.getElementById('app');
 // render() bumps renderSeq on every navigation; each async page checks
 // its token right before writing #app and bails if a newer render began.
 let renderSeq = 0;
-function paint(my, html){ if (my === renderSeq) app.innerHTML = html; }
+function paint(my, html){ if (my !== renderSeq) return; app.innerHTML = html;
+  const tab=app.querySelector('.dash-side button.active');
+  if(tab) requestAnimationFrame(()=>tab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'})); }
 
 function setActiveNav(){
   const hash=(location.hash.replace(/^#\//,'')||'').split('/')[0];
-  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','account':'profile','login':'profile','register':'profile','saved':'saved'};
-  const active=map[hash]||'home';
-  document.querySelectorAll('[data-bnav]').forEach(a=>{ a.classList.toggle('active', a.dataset.bnav===active); });
+  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'profile','register':'profile','forgot-password':'profile','reset-password':'profile','saved':'saved'};
+  const active=map[hash]||'';
+  document.querySelectorAll('[data-bnav]').forEach(a=>{ const on=a.dataset.bnav===active; a.classList.toggle('active',on); if(on)a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
 }
 
 // SEO: per-route document title + meta description (hash SPA, so this
@@ -181,6 +183,8 @@ about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Priv
 terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans — Zaiqa',
 login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot password — Zaiqa','reset-password':'Reset password — Zaiqa',account:'My account — Zaiqa',
 manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
+function syncHeaderHeight(){ const h=document.querySelector('.app-header'); if(h) document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px'); }
+window.addEventListener('resize',syncHeaderHeight);
 async function render(){
   const my = ++renderSeq;
   // Clear the old page at once: without this, the previous page stays
@@ -195,21 +199,21 @@ async function render(){
   if(hero0) hero0.hidden = !(hash0==='' );
   const float0=document.getElementById('floatOrder');
   if(float0 && hash0!=='') float0.hidden = true;
-  setActiveNav(); await refreshMe();
+  setActiveNav();
+  // Title first: never leave the previous route's title during refreshMe().
+  setSeo(SEO_TITLES[hash0.split('/')[0]]||'Zaiqa — Taste Pakistan');
+  syncHeaderHeight(); await refreshMe();
   if (my !== renderSeq) return;
   // Plans are manager-only: hide the Plans tab for everyone else.
-  const offersNav=document.querySelector('[data-bnav="offers"]');
-  if(offersNav) offersNav.style.display=(me && me.role==='manager')?'':'none';
-  const managerNav=document.querySelector('[data-bnav="manager"]');
-  if(managerNav){ managerNav.style.display=(me && ['manager','staff','owner'].includes(me.role))?'':'none';
-    managerNav.href=me&&me.role==='owner'?'#/admin':'#/manager';
-    const lbl=managerNav.querySelector('span:last-child');
-    if(lbl) lbl.textContent=me&&me.role==='staff'?'Staff':me&&me.role==='owner'?'Admin':'Manager'; }
-  const savedNav=document.querySelector('[data-bnav="saved"]');
-  if(savedNav) savedNav.style.display=(!me||me.role==='customer')?'':'none';
+  document.querySelectorAll('[data-bnav="offers"]').forEach(n=>n.style.display=(me && me.role==='manager')?'':'none');
+  document.querySelectorAll('[data-bnav="manager"]').forEach(n=>{ n.style.display=(me && ['manager','staff','owner'].includes(me.role))?'':'none';
+    n.href=me&&me.role==='owner'?'#/admin':'#/manager';
+    const lbl=n.querySelector('[data-bnav-label]')||n.querySelector('span:last-child');
+    if(lbl) lbl.textContent=me&&me.role==='staff'?'Staff':me&&me.role==='owner'?'Admin':'Manager'; });
+  document.querySelectorAll('[data-bnav="saved"]').forEach(n=>n.style.display=(!me||me.role==='customer')?'':'none');
+  setActiveNav(); syncHeaderHeight();
   const hash=location.hash.replace(/^#\//,'')||'';
   const [route, param] = hash.split('/');
-  setSeo(SEO_TITLES[route]||'Zaiqa — Taste Pakistan');
   // A search belongs to the home page: entering a vendor page drops it,
   // so a stale query can never override the vendor route.
   if(route==='vendor'){ state.q=''; const s=document.getElementById('topSearch'); if(s) s.value=''; }
@@ -301,7 +305,7 @@ function vendorCard(v, priceText, dishLine){
   const openLine = v.open_now ? `<span style="color:var(--green-dark);font-weight:700">● Open now${v.closes_at?(' · closes '+esc(v.closes_at)):''}</span>` : `<span class="muted">Closed${v.opens_at?(' · opens '+esc(v.opens_at)):''}</span>`;
   return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}">${vendorVisual(v,'vimg')}</a><div class="vbody">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
-    <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
+    <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
     <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${halalBadge(v)}</div>
     <p class="vmeta">${stars(v.ratings.overall)} · ${v.ratings.count} reviews</p>
     <p class="vmeta">${openLine}</p>
@@ -339,7 +343,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   const catList=['', ...(cats.categories||[])];
   const catRow = catList.map(c=>{
     const photo=CAT_PHOTOS[c]||CAT_PHOTOS['All'];
-    return `<button type="button" class="cat-item${state.cat===c?' active':''}" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All food categories')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
+    return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All food categories')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
   }).join('');
   // Plans live only on the dedicated Plans page (#/offers) — they are for
   // restaurants, not for customers browsing food on the home page.
@@ -348,7 +352,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
   <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${hasFilters?' for current filters':''}</span>${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button>':''}
-    <span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly?'':' ghost'}" type="button" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
+    <span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly?'':' ghost'}" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
     <select id="sortSel" style="width:auto" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
       <option value="rating"${sort==='rating'?' selected':''}>Top rated</option>
@@ -582,7 +586,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>`:''}
   <div class="panel"><h3>Menu</h3>
   <p class="muted">${v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Add dishes, then order on WhatsApp. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
-  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Sample — add to cart off</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
+  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Sample — add to cart off</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
   <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b> · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
@@ -884,7 +888,7 @@ let adminData = null, adminMy = 0, mgrData = null, mgrMy = 0, mgrPlans = null;
 
 function dashShell(title, sub, items, active, goFn, content){
   return `<div class="dash-wrap"><div class="dash-head"><h1>${esc(title)}</h1><p class="muted">${esc(sub)}</p></div>
-  <div class="dash"><aside class="dash-side">${items.map(it=>`<button type="button" class="${it[0]===active?'active':''}" onclick="${goFn}('${it[0]}')"><span class="dot"></span>${esc(it[1])}${it[2]?` <span class="side-count">${it[2]}</span>`:''}</button>`).join('')}</aside>
+  <div class="dash"><aside class="dash-side" role="tablist" aria-label="Dashboard sections">${items.map(it=>`<button type="button" role="tab" aria-selected="${it[0]===active}" ${it[0]===active?'aria-current="page"':''} class="${it[0]===active?'active':''}" onclick="${goFn}('${it[0]}')"><span class="dot"></span><span class="dash-tab-label">${esc(it[1])}</span>${it[2]?` <span class="side-count">${it[2]}</span>`:''}</button>`).join('')}</aside>
   <div class="dash-main">${content}</div></div></div>`;
 }
 window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
@@ -898,7 +902,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     const chosenS=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const sv=normalizeVendor((j0.vendors||[]).find(v=>Number(v.id)===chosenS)||(j0.vendors||[])[0]);
     if(!sv){ paint(my, '<p>No vendor assigned to your staff account yet. Ask your manager.</p>'); return; }
     const j={vendor:sv, menu:sv.menu};
-    const menuHtml = `<div class="panel"><h3>Menu — ${esc(j.vendor.name)}</h3><p class="muted">You can manage menu and availability for your assigned vendor only.</p>${j.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" onclick="staffToggle(${m.id},${m.available?0:1})">Toggle availability</button> <button class="small danger" onclick="staffDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`;
+    const menuHtml = `<div class="panel"><h3>Menu — ${esc(j.vendor.name)}</h3><p class="muted">You can manage menu and availability for your assigned vendor only.</p>${j.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" aria-pressed="${m.available}" onclick="staffToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button> <button class="small danger" onclick="staffDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`;
     paint(my, dashShell('Staff', j.vendor.name, [['menu','Menu', j.menu.length]], 'menu', 'dashStaffGo', menuHtml));
     window.dashStaffGo = ()=>{};
     window.staffToggle=async(id,avail)=>{ await api('PATCH','/api/manager/vendors/'+j.vendor.id+'/menu',{menu_item_id:id,available:!!avail}); renderManager(); };
@@ -986,7 +990,7 @@ function paintManager(){
   <label>Dish photo (PNG/JPEG/WebP, under 5 MB, optional)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
   <label><input type="checkbox" name="available" style="width:auto" checked> Available now</label>
   <button class="btn" style="margin-top:10px">Add item</button><span id="menuMsg" class="muted"></span></form>
-  <h4>Menu</h4>${v.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" onclick="mgrToggle(${m.id},${m.available?0:1})">Toggle</button> <button class="small danger" onclick="mgrDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`,
+  <h4>Menu</h4>${v.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" aria-pressed="${m.available}" onclick="mgrToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button> <button class="small danger" onclick="mgrDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`,
   payments:`<div class="panel"><h3>Subscription payment</h3><form onsubmit="payPlan(event,${v.id})">
     <div class="row"><div><label>Plan</label><select name="plan" ${hasPlans?'':'disabled'}>${hasPlans?Object.keys(plansJ.plans).map(n=>`<option>${esc(n)}</option>`).join(''):'<option>No plans published</option>'}</select></div>
     <div><label>Method</label><select name="method" ${plansJ&&plansJ.methods&&plansJ.methods.length?'':'disabled'}>${(plansJ&&plansJ.methods||[]).map(m=>`<option>${esc(m)}</option>`).join('')||'<option>No methods published</option>'}</select></div>
@@ -1118,11 +1122,11 @@ function paintAdmin(){
   vendors:`<div class="panel"><h3>Restaurants</h3><p class="muted">Assign each listing to its manager (see Managers). Managers only see their own restaurant.</p><div class="table-wrap"><table><tr><th>Name</th><th>City</th><th>Status</th><th>Plan</th><th>Manager</th><th>Actions</th></tr>${vendors.vendors.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.city)}</td><td>${esc(v.status)}</td><td>${esc(v.subscription_plan||'—')}</td><td>${v.manager_id?('Manager #'+v.manager_id):'Unassigned'}</td><td>
     <button class="small" onclick="adminAssign(${v.id})">Assign manager</button>
     <button class="small" onclick="adminAssignStaff(${v.id})">Assign staff</button>
-    <button class="small" onclick="adminVendor(${v.id},'approve')">Approve</button>
+    <button class="small" ${v.status==='approved'?'disabled aria-disabled="true"':''} onclick="adminVendor(${v.id},'approve')">${v.status==='approved'?'Approved':'Approve'}</button>
     <button class="small ghost" onclick="adminVendorReason(${v.id},'reject')">Reject</button>
-    <button class="small danger" onclick="adminVendorReason(${v.id},'suspend')">Suspend</button>
-    <button class="small ghost" onclick="adminVendor(${v.id},'approve')">Unsuspend</button>
-    <button class="small" onclick="adminVerifyHalal(${v.id})">Verify halal</button>${v.is_demo?` <button class="small" onclick="adminMarkReal(${v.id})">Mark as real (verified)</button> <span class="badge">Sample</span>`:''}
+    <button class="small danger" ${v.status==='suspended'?'disabled aria-disabled="true"':''} onclick="adminVendorReason(${v.id},'suspend')">${v.status==='suspended'?'Suspended':'Suspend'}</button>
+    <button class="small ghost" ${v.status==='suspended'?'':'disabled aria-disabled="true"'} onclick="adminVendor(${v.id},'approve')">Unsuspend</button>
+    <button class="small" ${v.halal_verified?'disabled aria-disabled="true"':''} onclick="adminVerifyHalal(${v.id})">${v.halal_verified?'Halal verified':'Verify halal'}</button>${v.is_demo?` <button class="small" onclick="adminMarkReal(${v.id})">Mark as real (verified)</button> <span class="badge">Sample</span>`:''}
     <button class="small ghost" onclick="adminEmergencyEdit(${v.id})">Emergency rename</button></td></tr>`).join('')}</table></div>
   <p class="muted">Emergency rename needs a safety reason (5+ characters).</p></div>`,
   managers:`<div class="panel"><h3>Create an account</h3><p class="muted">Create manager, staff or customer accounts directly with a password — no email code needed. Staff can be assigned to a vendor ID; a manager assigned to a vendor ID becomes its manager.</p>
@@ -1133,7 +1137,7 @@ function paintAdmin(){
   <button class="btn" style="margin-top:10px">Create account</button><span id="cmMsg" class="muted"></span></form></div>
   <div class="panel"><h3>Clean old test accounts</h3><p class="muted">Deletes only manager/staff/customer accounts that look like test/demo/sample accounts. Listings are kept and unassigned; your admin account is never touched.</p>
   <button class="btn danger" onclick="adminDeleteTestAccounts()">Delete old test accounts</button><span id="dtMsg" class="muted"></span></div>
-  <div class="panel"><h3>Users</h3>${users.users.map(u=>`<p>#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" onclick="adminUser(${u.id},'suspend')">Suspend</button> <button class="small" onclick="adminUser(${u.id},'activate')">Activate</button> <button class="small danger" onclick="adminDeleteUser(${u.id})">Delete</button>`:''}</p>`).join('')}</div>`,
+  <div class="panel"><h3>Users</h3>${users.users.map(u=>`<p>#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" ${u.status==='suspended'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'suspend')">${u.status==='suspended'?'Suspended':'Suspend'}</button> <button class="small" ${u.status==='active'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'activate')">${u.status==='active'?'Active':'Activate'}</button> <button class="small danger" onclick="adminDeleteUser(${u.id})">Delete</button>`:''}</p>`).join('')}</div>`,
   plans:`<div class="panel"><h3>Subscription plans — published by you</h3><p class="muted">Only published plans appear on the manager-only Plans page and can be bought. Unpublishing a plan stops new sales; payments already submitted for it still work.</p>
   ${plans.plans.map(p=>`<p>#${p.id} <b>${esc(p.name)}</b> — ${p.days} days — PKR ${p.price_pkr} — ${p.published?'Published':'Unpublished'} <button class="small" onclick="adminPlanEdit(${p.id},${p.days},${p.price_pkr})">Edit</button> <button class="small" onclick="adminPlanToggle(${p.id},${p.published?0:1})">${p.published?'Unpublish':'Publish'}</button></p>`).join('')||'<p class="muted">No plans yet.</p>'}
   <form onsubmit="adminCreatePlan(event)"><div class="row"><div><label>New plan name</label><input name="name" required placeholder="e.g. Starter"></div><div><label>Days</label><input name="days" type="number" min="1" max="365" required value="30"></div><div><label>Price (PKR)</label><input name="price_pkr" type="number" min="0" required value="500"></div></div>

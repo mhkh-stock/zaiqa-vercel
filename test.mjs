@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.1',r.status===200&&r.data.version==='1.4.1'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.2',r.status===200&&r.data.version==='1.4.2'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.1',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.2',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -307,7 +307,7 @@ async function handlerTests(){
   await mgr2.req('POST','/api/auth/manager-setup',{email:'mgr2@example.com',code:r.data.dev_code,password:'managerpass456'});
   r=await mgr2.req('POST','/api/auth/login',{email:'mgr2@example.com',password:'managerpass456'});
   await mgr2.req('POST','/api/auth/login-verify',{email:'mgr2@example.com',code:r.data.dev_code});
-  // v1.4.1 manager self-delete: listings unassigned + offline, staff
+  // v1.4.2 manager self-delete: listings unassigned + offline, staff
   // access removed, payments/certificates deleted, account gone.
   const mgr3=client(handler);
   r=await owner.req('POST','/api/admin/managers',{name:'Mgr3',email:'mgr3@example.com'});
@@ -568,11 +568,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.1',version.version==='1.4.1'&&pkg.version==='1.4.1');
+  check('version in sync 1.4.2',version.version==='1.4.2'&&pkg.version==='1.4.2');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.1"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.2"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -691,7 +691,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.3.8 plans single source no hardcoded fallback',!appJs.includes('Basic 30 days PKR 1,500')&&appJs.includes('No plans are published right now')&&appJs.includes('fetchPlans()'));
   check('v1.3.8 reviews+audit visible',appJs.includes('/api/admin/audit-log')&&appJs.includes('Audit log (${auditLog.log.length})')&&appJs.includes('Reviews — moderation (${reviews.reviews.length})')&&appJs.includes("['reviews','Reviews'"));
   check('v1.3.8 audit entries written',coreJs.includes("'plan_created'")&&coreJs.includes("'review_'+adminReview[2]")&&coreJs.includes("'payment_submitted'"));
-  check('v1.3.8 saved nav customer only + staff/admin label',appJs.includes("savedNav.style.display=(!me||me.role==='customer')")&&appJs.includes("me.role==='staff'?'Staff'")&&appJs.includes("me.role==='owner'?'Admin'"));
+  check('v1.3.8 saved nav customer only + staff/admin label',appJs.includes("querySelectorAll('[data-bnav=\"saved\"]')")&&appJs.includes("me.role==='staff'?'Staff'")&&appJs.includes("me.role==='owner'?'Admin'"));
   check('v1.3.8 customer orders/settings',appJs.includes('My orders')&&appJs.includes('/api/account/orders')&&appJs.includes('/api/auth/profile')&&coreJs.includes("path==='/api/account/orders'"));
   check('v1.3.8 bottom nav clearance + loading spinner',stylesCss.includes('132px + env(safe-area-inset-bottom')&&stylesCss.includes('.spinner')&&appJs.includes('loading-box'));
   check('v1.3.8 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
@@ -708,6 +708,11 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.0 admin reports resolve + orders + export UI',appJs.includes('adminReport')&&appJs.includes('adminExport'));
   check('v1.4.0 rating subscores + approved-not-public warning',coreJs.includes('rating_food')&&appJs.includes('NOT public yet'));
   check('v1.4.0 email-paused register/forgot copy',appJs.includes('New customer registration is paused')&&appJs.includes('Password reset by email is paused'));
+  check('v1.4.2 admin/staff nav highlight + aria-current',appJs.includes("'admin':'manager'")&&appJs.includes("setAttribute('aria-current','page')")&&stylesCss.includes('.bottomnav a.active{background:var(--mint)'));
+  check('v1.4.2 desktop nav replaces bottom nav overlap',fs.readFileSync(path.join(DIR,'public/index.html'),'utf8').includes('desktop-nav')&&stylesCss.includes('@media(min-width:901px)')&&stylesCss.includes('.bottomnav{display:none}'));
+  check('v1.4.2 tab overflow + active scroll',appJs.includes("scrollIntoView({block:'nearest',inline:'center'")&&stylesCss.includes('scroll-snap-type:x proximity')&&appJs.includes('aria-selected'));
+  check('v1.4.2 state-aware buttons',appJs.includes('aria-pressed')&&appJs.includes("v.status==='approved'?'disabled")&&appJs.includes('Make unavailable'));
+  check('v1.4.2 sticky header offset + title first',appJs.includes('syncHeaderHeight')&&stylesCss.includes('top:calc(var(--header-h)')&&appJs.indexOf('Title first')<appJs.indexOf('await refreshMe()'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
