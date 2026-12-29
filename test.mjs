@@ -91,21 +91,39 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.14'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.15'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.14',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.15',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
   check('overnight open 20:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,15,0)).open_now===true);
   check('overnight open 01:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,20,0)).open_now===true);
   check('overnight closed 12:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,7,0)).open_now===false);
+  // v1.4.15 closed status: real next opening, never a past time today
+  const noon=openNowInfo(hrs,Date.UTC(2026,11,11,7,0));
+  check('v1415 closed noon opens today 18:00',noon.opens_at==='18:00'&&noon.opens_in_days===0&&noon.closes_at===null,noon);
+  const early=openNowInfo(hrs,Date.UTC(2026,11,11,22,0)); // 03:00 PKT
+  check('v1415 closed 03:00 opens today 18:00 not past close',early.open_now===false&&early.opens_at==='18:00'&&early.opens_in_days===0,early);
+  const late=openNowInfo(hrs,Date.UTC(2026,11,11,20,0)); // 01:00 PKT, overnight
+  check('v1415 overnight open closes 02:00',late.open_now===true&&late.closes_at==='02:00'&&late.opens_at===null,late);
+  const shut=openNowInfo(hrs.map(h=>({...h,closed:1})),NOW);
+  check('v1415 all days closed: no promised opening',shut.open_now===false&&shut.opens_at===null&&shut.hours_set===true,shut);
+  check('v1415 no hours: hours_set false',openNowInfo([],NOW).hours_set===false);
 
   r=await anon.req('GET','/api/vendors');
   const sample=r.data.vendors.find(v=>v.is_sample), real=r.data.vendors.find(v=>v.slug==='real-karahi');
   check('sample labelled, no phone, ordering off, halal unverified',
     sample&&sample.is_sample&&sample.delivery_phone===''&&sample.ordering_enabled===false&&sample.halal_verified===false,sample);
   check('real vendor open_now overnight + phone shown',real&&real.open_now===true&&real.delivery_phone==='03001234567',real);
+  check('v1415 vendor closes_at + hours_set exposed',real.closes_at==='02:00'&&real.hours_set===true&&real.opens_at===null,real);
+  const noHours=r.data.vendors.find(v=>v.slug==='chapli-corner');
+  check('v1415 no-hours vendor not promised an opening',noHours&&noHours.hours_set===false&&noHours.opens_at===null&&noHours.open_now===false,noHours);
+  r=await anon.req('GET','/api/categories');
+  check('v1415 category counts public only',r.data.counts.Desi===3&&r.data.counts.Karahi===1&&r.data.counts.BBQ===0&&r.data.total===4,r.data);
+  r=await anon.req('GET','/api/categories?city=Lahore');
+  check('v1415 category counts by city',r.data.counts.Karahi===1&&r.data.counts.Desi===0&&r.data.total===1,r.data);
+  r=await anon.req('GET','/api/vendors');
   check('public API hides subscription internals',real&&!('subscription_plan' in real)&&!('subscription_expires_at' in real));
   check('sample sorts after real',r.data.vendors[0].slug==='real-karahi');
   r=await anon.req('GET','/api/vendors?q=karahi');
@@ -829,17 +847,24 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.14',version.version==='1.4.14'&&pkg.version==='1.4.14');
+  check('version in sync 1.4.15',version.version==='1.4.15'&&pkg.version==='1.4.15');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.14"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.15"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
   check('city list data-driven, clean note',appJs.includes('More cities coming soon'));
   check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap Update to retry')&&updateJs.includes('headerBtn.disabled = true'));
+  // v1.4.15 header/status/toast/reviews/categories
+  check('v1415 header height + compact desktop nav no overlap',stylesCss.includes('--header-h:156px')&&stylesCss.includes('max-width:1140px')&&stylesCss.includes('.city-menu{top:calc(100% + 10px)'));
+  check('v1415 closed dot red still, open green pulse',stylesCss.includes('.status-closed .status-dot{background:#d32f2f')&&appJs.includes('map-live status-${vendorStatus(v).kind}')&&!appJs.includes('<span class="live-dot"></span>${v.open_now'));
+  check('v1415 share toast not alert',appJs.includes("showToast('Link copied")&&!appJs.includes("alert('Link copied"));
+  check('v1415 save login message clear',appJs.includes('Log in as a customer to save places')&&appJs.includes('saving places is for customer accounts. Sign out and log in as a customer'));
+  check('v1415 reviews copy accurate',appJs.includes('reviewCountText')&&appJs.includes('Sample listing — reviews off')&&appJs.includes('Reviews come from customers after a delivered order')&&!appJs.includes('be the first')&&!appJs.includes('${v.ratings.count} reviews'));
+  check('v1415 empty categories hidden + counts shown',appJs.includes('catCountOf(c)>0')&&appJs.includes('cat-count')&&appJs.includes("/api/categories'+(state.city"));
 
   // v1.2.3 SEO
   const robots=fs.readFileSync(path.join(DIR,'public/robots.txt'),'utf8');

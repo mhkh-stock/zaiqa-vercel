@@ -484,3 +484,52 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none !important}
 #zqModal input,#zqModal select,#zqModal textarea{background:var(--card);color:var(--ink);border-color:var(--line)}
 :root[data-theme="dark"] .dash-wrap{background:linear-gradient(160deg,#16241a 0%,#1b261e 55%,#101812 100%)}
 :root[data-theme="dark"] .dash-main .panel,:root[data-theme="dark"] .dash-main .card,:root[data-theme="dark"] .dash-side{background:var(--card);color:var(--ink);border-color:var(--line)}
+
+/* ---------- v1.4.15 header/status/toast/categories ---------- */
+/* Header overlap: real sticky header is ~156px (14 pad + 60 location
+   block + 12 gap + 56 search pill + 14 pad), not 132px, so the
+   dashboard sidebar and anchored sections slid under it. Desktop nav
+   (7 links) + location + Update/bell also overflowed 901-1140px and
+   squeezed into each other; compact it in that range, and drop the
+   Update text label on small phones (icon + dot + aria-label stay,
+   feedback also arrives as a toast). */
+:root{--header-h:156px}
+html{scroll-padding-top:calc(var(--header-h) + 10px)}
+#vendorsGrid,.section-head,h1,h2{scroll-margin-top:calc(var(--header-h) + 10px)}
+.header-inner{flex-wrap:nowrap}
+.header-left{flex:0 1 auto}
+.header-right{flex:0 0 auto}
+.desktop-nav{min-width:0}
+.deliver-to{position:relative}
+.city-menu{top:calc(100% + 10px);inset-inline-start:0}
+@media(min-width:901px) and (max-width:1140px){
+  .desktop-nav{gap:2px}
+  .desktop-nav a{font-size:13px;padding:8px 9px}
+  .header-inner{gap:8px}
+  .avatar{width:38px;height:38px;font-size:17px}
+}
+@media(max-width:480px){
+  .update-btn .update-label{display:none}
+  .update-btn{padding:9px 11px}
+}
+/* Open/closed status: green pulsing dot only when open, red still
+   dot when closed, grey when hours were never set. */
+.status-line{display:inline-flex;align-items:center;gap:7px;font-weight:800}
+.status-open{color:var(--green-dark)}
+.status-closed{color:#b3261e}
+.status-unknown{color:var(--muted)}
+.status-dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto;background:#9aa79a}
+.status-open .status-dot{background:var(--green);animation:pulse 1.6s infinite}
+.status-closed .status-dot{background:#d32f2f;animation:none}
+.map-live{display:inline-flex;align-items:center;gap:7px}
+.map-live.status-closed{color:#b3261e}
+.map-live.status-unknown{color:var(--muted)}
+:root[data-theme="dark"] .status-closed,:root[data-theme="dark"] .map-live.status-closed{color:#ff9d94}
+@media(prefers-reduced-motion:reduce){.status-open .status-dot{animation:none}}
+/* Share/Save toast (replaces alert) */
+.zq-toast{position:fixed;left:50%;transform:translate(-50%,16px);bottom:calc(172px + env(safe-area-inset-bottom,0px));z-index:80;width:max-content;max-width:calc(100vw - 32px);background:#14532d;color:#fff;border-radius:16px;padding:12px 18px;font-weight:700;font-size:14px;line-height:1.4;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease}
+.zq-toast.show{opacity:1;transform:translate(-50%,0)}
+@media(min-width:901px){.zq-toast{bottom:28px}}
+/* Category place counts */
+.cat-item .cat-count{display:block;font-size:11px;font-weight:600;color:var(--muted);margin-top:1px}
+.cat-item.active .cat-count{color:var(--green-dark)}

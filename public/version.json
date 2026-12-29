@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.14",
+  "version": "1.4.15",
   "buildDate": "2026-12-29",
-  "notes": "Direct WhatsApp order button in the menu and Google Map centred on the restaurant."
+  "notes": "Header no longer overlaps, closed places show a red dot with the real next opening time, Share and Save use clear toasts, review wording is accurate, and empty categories are hidden with place counts shown."
 }

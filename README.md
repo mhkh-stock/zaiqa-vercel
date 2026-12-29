@@ -448,3 +448,20 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
 ## v1.4.14 (2026-12-29) Direct WhatsApp + centred map
 - Menu shows a visible Direct WhatsApp order button (and per-dish WhatsApp order); sample/closed/no-delivery states are honestly disabled.
 - Restaurant page opens with Google Map centred on the restaurant; sample listings show city area only, labelled not a real location.
+
+## v1.4.15 (2026-12-29) Header/status/toast/reviews/categories
+- Header overlap fixed: real sticky-header height (156px) drives scroll
+  padding + dashboard sidebar offset; desktop nav compacts at
+  901–1140px instead of squeezing into location/Update; Update label
+  drops on small phones; city menu anchors under the location button.
+- Closed dot/status: green pulsing dot only when open, red still dot
+  when closed, grey "Hours not set" when no hours exist. API now sends
+  the real next opening/closing (`opens_at`/`opens_in_days`/
+  `closes_at`, overnight-aware) instead of reusing today's times.
+- Share copies the link with a toast, not an alert. Save explains
+  clearly when login (or a customer account) is needed, via toast.
+- Reviews copy accurate: singular/plural, no "0 reviews" duplication,
+  sample listings say reviews are off, empty state and guest copy state
+  the delivered-order rule, long lists say "latest X of N".
+- Categories: `/api/categories` returns public place counts (optional
+  `?city=`); home hides empty categories and shows counts.

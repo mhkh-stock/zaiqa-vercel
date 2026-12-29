@@ -128,9 +128,18 @@ function normalizeVendor(v){
     food: v.rating_food ?? null, hygiene: v.rating_hygiene ?? null, value: v.rating_value ?? null, delivery: v.rating_delivery ?? null };
   if(Array.isArray(v.payment_methods)) v.payment_methods = v.payment_methods.join(', ');
   if(v.is_demo === undefined) v.is_demo = !!v.is_sample;
-  if(v.hours_today){
-    if(v.open_now && v.hours_today.close_time) v.closes_at = v.hours_today.close_time;
-    if(!v.open_now && v.hours_today.open_time) v.opens_at = v.hours_today.open_time;
+  // closes_at/opens_at come from the API (next real transition). Only
+  // derive a fallback for older payloads, and never claim today's
+  // opening time after it has passed or on a day marked closed.
+  if(v.closes_at===undefined && v.opens_at===undefined && v.hours_today){
+    const pkt=new Date(Date.now()+5*3600*1000);
+    const mins=pkt.getUTCHours()*60+pkt.getUTCMinutes();
+    const toMins=t=>{ const m=/^(\d{1,2}):(\d{2})$/.exec(String(t||'')); return m?Number(m[1])*60+Number(m[2]):null; };
+    if(v.open_now && v.hours_today.close_time) v.closes_at=v.hours_today.close_time;
+    else if(!v.open_now && v.open && !v.hours_today.closed){
+      const o=toMins(v.hours_today.open_time);
+      if(o!==null && o>mins){ v.opens_at=v.hours_today.open_time; v.opens_in_days=0; }
+    }
   }
   if(Array.isArray(v.hours)) v.hours = v.hours.map(h => ({
     day: (h.day !== undefined ? h.day : h.day_of_week),
@@ -193,6 +202,47 @@ function animateCounters(){
   });
 }
 function stars(n){ if(n==null) return '<span class="muted">No ratings yet</span>'; return '<span class="stars">★ '+n+'/5</span>'; }
+// Accurate review wording: singular/plural, no "No ratings yet · 0
+// reviews" duplication, and sample listings (reviews off) never imply
+// reviews are merely missing.
+function reviewCountText(n){ n=Number(n)||0; return n===0?'No reviews yet':(n===1?'1 review':n+' reviews'); }
+function ratingsLine(v){
+  if(v.is_sample) return '<span class="muted">Sample listing — reviews off</span>';
+  const n=Number(v.ratings&&v.ratings.count)||0;
+  if(!n) return '<span class="muted">No reviews yet</span>';
+  return stars(v.ratings.overall)+' · '+reviewCountText(n);
+}
+// One honest open/closed status everywhere: green pulsing dot only
+// when actually open, red still dot when closed, grey when the hours
+// were never set (status unknown — do not claim "Closed").
+function vendorStatus(v){
+  if(v.open_now) return {kind:'open', text:'Open now'+(v.closes_at?(' · closes '+v.closes_at):'')};
+  if(v.open && v.hours_set===false) return {kind:'unknown', text:'Hours not set — call to check'};
+  let suffix='';
+  if(v.opens_at){
+    const d=v.opens_in_days;
+    const pktDay=new Date(Date.now()+5*3600*1000).getUTCDay();
+    const when=d===0?'today':d===1?'tomorrow':(typeof d==='number'?DAY_NAMES[(pktDay+d)%7]:'');
+    suffix=' · opens '+(when?when+' ':'')+v.opens_at;
+  }
+  return {kind:'closed', text:'Closed'+suffix};
+}
+function statusLine(v){
+  const s=vendorStatus(v);
+  return `<span class="status-line status-${s.kind}"><span class="status-dot" aria-hidden="true"></span>${esc(s.text)}</span>`;
+}
+// Small non-blocking toast (Share/Save feedback) instead of alert().
+// It lives on <body>, so it stays visible across a hash navigation
+// (e.g. Save -> Login) instead of vanishing with the page paint.
+let toastTimer=null;
+function showToast(msg){
+  let t=document.getElementById('zqToast');
+  if(!t){ t=document.createElement('div'); t.id='zqToast'; t.className='zq-toast';
+    t.setAttribute('role','status'); t.setAttribute('aria-live','polite'); document.body.appendChild(t); }
+  t.textContent=msg; t.classList.add('show');
+  if(toastTimer) clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),4200);
+}
 const app=document.getElementById('app');
 // Render generation: a slow page must never paint over a newer one.
 // render() bumps renderSeq on every navigation; each async page checks
@@ -348,12 +398,12 @@ function vendorCard(v, priceText, dishLine){
   const del = v.delivery_enabled ? (v.delivery_time ? esc(v.delivery_time) : 'Delivery available') : 'Dine-in / takeaway';
   const planBadge = v.is_sample ? '<span class="off-badge">Sample</span>' : '';
   const saved = savedIds.has(v.id);
-  const openLine = v.open_now ? `<span style="color:var(--green-dark);font-weight:700">● Open now${v.closes_at?(' · closes '+esc(v.closes_at)):''}</span>` : `<span class="muted">Closed${v.opens_at?(' · opens '+esc(v.opens_at)):''}</span>`;
+  const openLine = statusLine(v);
   return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}">${vendorVisual(v,'vimg')}</a><div class="vbody">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
     <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
     <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${halalBadge(v)}</div>
-    <p class="vmeta">${stars(v.ratings.overall)} · ${v.ratings.count} reviews</p>
+    <p class="vmeta">${ratingsLine(v)}</p>
     <p class="vmeta">${openLine}</p>
     ${dishLine||''}
     <p class="vdesc">${esc((v.description||'').slice(0,110))}</p>
@@ -368,7 +418,7 @@ function dealCard(plan, price, days, tagline, description, cta){
     <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
 async function renderHome(my){ my = my ?? ++renderSeq;
-  const cats=await fetch('/api/categories').then(r=>r.json()).catch(()=>({categories:[]}));
+  const cats=await fetch('/api/categories'+(state.city?('?city='+encodeURIComponent(state.city)):'')).then(r=>r.json()).catch(()=>({categories:[]}));
   const list=await loadVendors();
   if(!state.cat&&!state.city&&!state.q) allVendorsCache=list;
   const q = state.q.toLowerCase();
@@ -388,10 +438,20 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   });
   const fast = shown.filter(({v})=>v.delivery_enabled);
   const fastCards = fast.slice(0,8).map(({v,d})=>vendorCard(v, d.priceText, ''));
-  const catList=['', ...(cats.categories||[])];
+  // Hide categories with no listed places (in the selected city) so a
+  // tap never lands on zero results; show the honest count on the
+  // rest. The active category stays visible even at 0 so it can be
+  // cleared. Older API without counts: show all, no counts claimed.
+  const catCounts=(cats&&cats.counts&&typeof cats.counts==='object')?cats.counts:null;
+  const catCountOf=c=>c===''?Number(cats.total):Number(catCounts[c]);
+  const catList=['', ...(cats.categories||[])].filter(c=>
+    !catCounts || c==='' || c===state.cat || catCountOf(c)>0);
   const catRow = catList.map(c=>{
     const photo=CAT_PHOTOS[c]||CAT_PHOTOS['All'];
-    return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All food categories')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
+    const n=catCounts?catCountOf(c):null;
+    const countHtml=n===null?'':`<span class="cat-count">${n} place${n===1?'':'s'}</span>`;
+    const aria=(c===''?'All categories':c)+(n===null?'':(', '+n+' place'+(n===1?'':'s')));
+    return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" aria-label="${esc(aria)}" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span>${countHtml}</button>`;
   }).join('');
   // Plans & pricing is public (#/offers); home only links to it.
   paint(my, `
@@ -417,15 +477,25 @@ window.setSort=(val)=>{ state.sort=val||''; renderHome(); };
 window.toggleOpenOnly=()=>{ state.openOnly=!state.openOnly; renderHome(); };
 window.toggleSave=async(id, ev)=>{
   if(ev) ev.preventDefault();
-  if(!me){ location.hash='#/login'; return; }
-  if(me.role!=='customer'){ alert('Saving places is for customer accounts. Log in as a customer to save.'); return; }
+  // Clear message, not a silent bounce: say why login is needed. The
+  // toast survives the hash change, so it is readable on Login too.
+  if(!me){ showToast('Log in as a customer to save places — saved places stay in your account.'); location.hash='#/login'; return; }
+  if(me.role!=='customer'){
+    const role=me.role==='owner'?'admin':me.role;
+    showToast('You are signed in as '+role+' — saving places is for customer accounts. Sign out and log in as a customer to save.');
+    return;
+  }
   try{
     if(savedIds.has(id)){ await api('DELETE','/api/saved',{vendor_id:id}); savedIds.delete(id); }
     else { await api('POST','/api/saved',{vendor_id:id}); savedIds.add(id); }
+    const on=savedIds.has(id);
     document.querySelectorAll('[data-save-id="'+id+'"]').forEach(b=>{
-      const on=savedIds.has(id); b.classList.toggle('saved',on); b.textContent=on?'♥':'♡'; });
+      b.classList.toggle('saved',on); b.textContent=on?'♥':'♡';
+      b.setAttribute('aria-pressed',String(on));
+      b.title=on?'Saved — tap to remove':'Save this place'; });
+    showToast(on?'Saved to your places ♥':'Removed from saved places');
     if((location.hash.replace(/^#\//,'')||'')==='saved') render();
-  }catch(e){ alert(e.message); }
+  }catch(e){ showToast(e.message); }
 };
 window.cartAdd=(id, delta)=>{
   const item=(window.__menu||[]).find(m=>m.id===id); if(!item) return;
@@ -459,7 +529,7 @@ function renderCartBar(){
   const prev={}; ['ordName','ordPhone','ordAddress','ordNotes','ordPay'].forEach(id=>{ const el=document.getElementById(id); if(el) prev[id]=el.value; });
   let block='';
   if(v.is_sample) block='<p><b>Sample listing</b> — not a real restaurant, so ordering is off.</p>';
-  else if(!v.open_now) block=`<p><b>Closed right now</b>${v.opens_at?' — opens '+esc(v.opens_at):''}. You can browse the menu and order when it reopens.</p>`;
+  else if(!v.open_now) block=`<p><b>${esc(vendorStatus(v).text)}</b>. You can browse the menu and order when it is open.</p>`;
   else if(!v.delivery_enabled) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
   else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
   const cartItems=(window.__menu||[]).filter(m=>cart[m.id]).map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartRemove(${m.id})">Remove</button></span></div>`).join('');
@@ -565,7 +635,9 @@ window.reportListing=async(vendorId, type, menuItemId)=>{
   try{ await api('POST','/api/reports',{vendor_id:vendorId, menu_item_id:menuItemId||undefined, type:vals.type, message:vals.message}); alert('Thanks — we\'ll take a look.'); }
   catch(e){ alert(e.message); }
 };
-window.shareVendor=async(id)=>{ const url=location.origin+'/#/vendor/'+id; try{ await navigator.clipboard.writeText(url); alert('Link copied.'); }catch(e){ await openFormModal('Copy this link', [{key:'url', label:'Link', type:'text', value:url}], 'Done'); } };
+window.shareVendor=async(id)=>{ const url=location.origin+'/#/vendor/'+id;
+  try{ await navigator.clipboard.writeText(url); showToast('Link copied — paste it anywhere to share this place.'); }
+  catch(e){ await openFormModal('Copy this link', [{key:'url', label:'Link', type:'text', value:url}], 'Done'); } };
 async function renderSaved(my){ my = my ?? ++renderSeq;
   if(!me){ app.innerHTML='<p>Please <a href="#/login">log in</a> as a customer to save places.</p>'; return; }
   if(me.role!=='customer'){ app.innerHTML='<p>Saved places are for customer accounts. <a href="#/account">Go to your profile</a></p>'; return; }
@@ -611,7 +683,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <div class="map-overlay">
       <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
       <span class="map-pill">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
-      <span class="map-live"><span class="live-dot"></span>${v.open_now?('Open now'+(v.closes_at?(' · closes '+esc(v.closes_at)):'')):'Closed'+(v.opens_at?(' · opens '+esc(v.opens_at)):'' )}</span>
+      <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
     </div>
   </div>
   ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
@@ -619,8 +691,8 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <div class="sheet-head">
       ${vendorVisual(v,'sheet-thumb')}
       <div><h1>${esc(v.name)}</h1>
-      <p class="muted" style="margin:4px 0 0">${stars(v.ratings.overall)} · ${v.ratings.count} reviews · ${esc(v.category)} · ${esc(v.city)}</p></div>
-      <button class="heart-btn${savedIds.has(v.id)?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="Save this place" aria-label="Save ${esc(v.name)}" style="margin-left:auto">${savedIds.has(v.id)?'♥':'♡'}</button>
+      <p class="muted" style="margin:4px 0 0">${ratingsLine(v)} · ${esc(v.category)} · ${esc(v.city)}</p></div>
+      <button class="heart-btn${savedIds.has(v.id)?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${savedIds.has(v.id)?'Saved — tap to remove':'Save this place'}" aria-pressed="${savedIds.has(v.id)}" aria-label="${savedIds.has(v.id)?'Remove':'Save'} ${esc(v.name)}" style="margin-left:auto">${savedIds.has(v.id)?'♥':'♡'}</button>
     </div>
     <p style="margin:14px 0 4px">${esc(v.description||'')}</p>
     <p class="muted">${esc(v.address||'')} ${v.area?('· '+esc(v.area)):''}</p>
@@ -636,22 +708,22 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>
   <div class="panel"><h3>Opening hours</h3>
   ${v.hours && v.hours.length?`<table class="hours-table">${v.hours.map(h=>`<tr${h.day===pktDay?' class="today"':''}><td>${DAY_NAMES[h.day]}</td><td>${h.closed?'Closed':esc(h.open)+' – '+esc(h.close)}</td></tr>`).join('')}</table>`:'<p class="muted">Opening hours not set yet.</p>'}
-  <p>${v.open_now?`<span style="color:var(--green-dark);font-weight:800">● Open now${v.closes_at?(' · closes '+esc(v.closes_at)):''}</span>`:`<span class="muted">Currently closed${v.opens_at?(' · opens '+esc(v.opens_at)):''}</span>`}</p></div>
+  <p>${statusLine(v)}</p></div>
   ${v.ratings.count?`<div class="cards">
-    <div class="card"><div class="num">${v.ratings.overall??'—'}</div><div class="lbl">Overall (${v.ratings.count} reviews)</div></div>
+    <div class="card"><div class="num">${v.ratings.overall??'—'}</div><div class="lbl">Overall · ${reviewCountText(v.ratings.count)}</div></div>
     <div class="card"><div class="num">${v.ratings.food??'—'}</div><div class="lbl">Food</div></div>
     <div class="card"><div class="num">${v.ratings.hygiene??'—'}</div><div class="lbl">Hygiene</div></div>
     <div class="card"><div class="num">${v.ratings.value??'—'}</div><div class="lbl">Value</div></div>
     ${v.delivery_enabled?`<div class="card"><div class="num">${v.ratings.delivery??'—'}</div><div class="lbl">Delivery</div></div>`:''}
   </div>`:''}
-  <div class="panel"><div class="menu-head"><h3>Menu</h3>${v.is_sample?'<button class="btn whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':v.delivery_enabled&&v.open_now&&v.delivery_phone?'<button class="btn whatsapp-btn" type="button" onclick="directWhatsAppOrder()">💬 Direct WhatsApp order</button>':'<button class="btn whatsapp-btn" type="button" disabled>'+(!v.open_now?'💬 WhatsApp order — closed now':!v.delivery_enabled?'💬 WhatsApp order — no delivery':'💬 WhatsApp number not listed')+'</button>'}</div>
+  <div class="panel"><div class="menu-head"><h3>Menu</h3>${v.is_sample?'<button class="btn whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':v.delivery_enabled&&v.open_now&&v.delivery_phone?'<button class="btn whatsapp-btn" type="button" onclick="directWhatsAppOrder()">💬 Direct WhatsApp order</button>':'<button class="btn whatsapp-btn" type="button" disabled>'+(!v.open_now?(vendorStatus(v).kind==='unknown'?'💬 WhatsApp order — hours not set':'💬 WhatsApp order — closed now'):!v.delivery_enabled?'💬 WhatsApp order — no delivery':'💬 WhatsApp number not listed')+'</button>'}</div>
   <p class="muted">${v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Tap Direct WhatsApp order on a dish, fill your details, then send. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
   ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<button class="small whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>${v.delivery_enabled&&v.open_now&&v.delivery_phone?`<button class="small whatsapp-btn" type="button" onclick="directWhatsAppOrder(${m.id})">💬 WhatsApp order</button>`:''}`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
-  <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
+  <div class="panel"><h3>Reviews${v.ratings.count?(' ('+v.ratings.count+')'):''}</h3>${v.reviews.length&&v.ratings.count>v.reviews.length?`<p class="muted">Showing the latest ${v.reviews.length} of ${reviewCountText(v.ratings.count)}.</p>`:''}${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):(v.is_sample?'<p class="muted">No reviews — reviews are off for sample listings.</p>':'<p class="muted">No reviews yet. Reviews come from customers after a delivered order from this restaurant.</p>')}
   <h4>Write a review</h4>
-  ${v.is_sample?'<p class="muted">Reviews are off for sample listings — this is not a real restaurant.</p>':!me?`<p class="muted">Sign in as a customer to write a review. <a href="#/login">Log in</a> or <a href="#/register">register</a> to write one.</p>`:me.role!=='customer'?`<p class="muted">You are signed in as ${esc(me.role==='owner'?'admin':me.role)} — reviews are for customer accounts only. Sign out and use a customer account to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
+  ${v.is_sample?'<p class="muted">Reviews are off for sample listings — this is not a real restaurant.</p>':!me?`<p class="muted">Sign in as a customer to write a review — you can review after an order from this restaurant is marked delivered. <a href="#/login">Log in</a> or <a href="#/register">register</a>.</p>`:me.role!=='customer'?`<p class="muted">You are signed in as ${esc(me.role==='owner'?'admin':me.role)} — reviews are for customer accounts only, after a delivered order. Sign out and use a customer account to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
     <div class="row"><div><label>Overall (1-5)</label><input name="overall" type="number" min="1" max="5" required></div>
     <div><label>Food (1-5)</label><input name="food" type="number" min="1" max="5" required></div>
     <div><label>Hygiene (1-5)</label><input name="hygiene" type="number" min="1" max="5" required></div>
@@ -823,7 +895,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   const prev=window.__cartForm||{};
   let block='';
   if(v.is_sample) block='<p><b>Sample listing</b> — not a real restaurant, so ordering is off.</p>';
-  else if(!v.open_now) block=`<p><b>Closed right now</b>${v.opens_at?' — opens '+esc(v.opens_at):''}. You can keep this cart and order when it reopens.</p>`;
+  else if(!v.open_now) block=`<p><b>${esc(vendorStatus(v).text)}</b>. You can keep this cart and order when it is open.</p>`;
   else if(!v.delivery_enabled) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
   else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
   const lineHtml=lines.map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartPageQty(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartPageQty(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartPageRemove(${m.id})">Remove</button></span></div>`).join('');
@@ -1155,7 +1227,7 @@ function paintManager(){
   const secs={
   overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. Pay for a plan below and wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_started_at?`<span class="badge">Plan from ${esc(v.subscription_started_at.slice(0,10))}</span>`:''} ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''}</p>
   <div class="cards"><div class="card"><div class="num">${v.menu.length}</div><div class="lbl">Menu items</div></div><div class="card"><div class="num">${v.reviews.length}</div><div class="lbl">Reviews</div></div><div class="card"><div class="num">${v.payments.filter(p=>p.status==='approved').reduce((a,p)=>a+p.amount_pkr,0).toLocaleString()}</div><div class="lbl">PKR approved payments</div></div><div class="card"><div class="num">${pendingPay}</div><div class="lbl">Payments pending</div></div></div>
-  <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${v.open_now?'<span style="color:var(--green-dark);font-weight:800">● Open now</span>':'<span class="muted">Currently closed</span>'} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">See plans</a></p></div>
+  <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${statusLine(v)} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">See plans</a></p></div>
   ${pendingPay||pendingReq?`<div class="panel"><h3>Needs your attention</h3>${pendingPay?`<p>${pendingPay} payment(s) waiting for Zaiqa approval.</p>`:''}${pendingReq?`<p>${pendingReq} update request(s) waiting for Zaiqa approval.</p>`:''}</div>`:''}`,
   details:`<div class="panel"><h3>Edit details</h3><p class="muted">Description, area, address, city, category, open/closed and delivery settings change here instantly. Name, maps link, delivery phone, images need a Zaiqa-approved update request (see Update requests).</p>
   <form onsubmit="editDetails(event,${v.id})">
