@@ -3,7 +3,7 @@
 // No external dependencies; inline styles only.
 (function () {
   'use strict';
-  const APP_VERSION="1.2.0";
+  const APP_VERSION="1.2.1";
   var CHECK_MS = 30 * 60 * 1000;
   var scriptSrc = (document.currentScript && document.currentScript.src) || (location.origin + '/update.js');
   var dismissedVersion = null;
@@ -139,16 +139,25 @@
     chip.textContent = 'v' + APP_VERSION + ' \u00B7 Check for updates';
     chip.setAttribute('aria-label', 'Current version ' + APP_VERSION + '. Check for updates');
     chip.setAttribute('aria-live', 'polite');
-    chip.style.cssText = 'position:fixed;right:calc(10px + env(safe-area-inset-right,0px));' +
-      'bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:2147483645;' +
-      'background:rgba(17,24,39,.82);color:#fff;border:0;border-radius:999px;' +
-      'padding:6px 12px;font:500 12px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
-      'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:calc(100vw - 20px);box-sizing:border-box;';
+    // Chip lives in the footer flow when a footer exists, so it never
+    // overlays page content; fixed fallback only for footer-less pages.
+    var footer = document.querySelector('footer.footer') || document.querySelector('footer');
+    if (footer) {
+      chip.style.cssText = 'background:rgba(17,24,39,.82);color:#fff;border:0;border-radius:999px;' +
+        'padding:6px 12px;font:500 12px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+        'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:100%;box-sizing:border-box;';
+    } else {
+      chip.style.cssText = 'position:fixed;right:calc(10px + env(safe-area-inset-right,0px));' +
+        'bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:2147483645;' +
+        'background:rgba(17,24,39,.82);color:#fff;border:0;border-radius:999px;' +
+        'padding:6px 12px;font:500 12px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+        'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:calc(100vw - 20px);box-sizing:border-box;';
+    }
     chip.addEventListener('click', function () {
       setChipText('Checking\u2026', false);
       check(true);
     });
-    document.body.appendChild(chip);
+    if (footer) footer.appendChild(chip); else document.body.appendChild(chip);
     check(false);
     schedule();
   }

@@ -224,7 +224,7 @@ async function buildCityMenu(){
     const cities=[...new Set(allVendorsCache.map(v=>v.city).filter(Boolean))].sort();
     menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>'
       +cities.map(c=>`<button type="button" onclick="setCity('${esc(c)}')">${esc(c)}</button>`).join('')
-      +(cities.length?'':'<button type="button" disabled>No city listings yet</button>');
+      +(cities.length?'<div class="city-note">More cities appear here as real vendors join.</div>':'<button type="button" disabled>No city listings yet</button>');
   }catch(e){ /* All Pakistan stays available */ }
 }
 document.getElementById('deliverCityBtn').onclick=(e)=>{
@@ -641,9 +641,12 @@ function renderContact(){
   <label>Subject</label><input name="subject" required><label>Message (10+ characters)</label><textarea name="message" rows="4" required></textarea>
   <button class="btn" style="margin-top:10px">Send message</button><span id="cMsg" class="muted"></span></form></div>`;
 }
-window.sendContact=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/contact',{name:f.name.value,email:f.email.value,subject:f.subject.value,message:f.message.value}); document.getElementById('cMsg').textContent=' ✓ '+(j.message||j.note||'Message sent.'); f.reset(); }
-  catch(err){ document.getElementById('cMsg').textContent=' ✗ '+err.message; } };
+window.sendContact=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
+  try{ const el=n=>f.elements.namedItem(n); const j=await api('POST','/api/contact',{name:el('name').value,email:el('email').value,subject:el('subject').value,message:el('message').value});
+    f.reset(); for(const n of ['name','email','subject','message']){ const c=el(n); if(c) c.value=''; }
+    document.getElementById('cMsg').textContent=' ✓ '+(j.message||j.note||'Message sent.'); }
+  catch(err){ document.getElementById('cMsg').textContent=' ✗ '+err.message; }
+  finally{ if(btn) btn.disabled=false; } };
 function renderLogin(){
   app.innerHTML=`<h1>Log in</h1><div class="panel"><form onsubmit="doLogin(event)">
   <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
@@ -746,7 +749,7 @@ window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
 window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
-  if(!me){ app.innerHTML='<p>Please <a href="#/login">log in</a> as a manager first.</p>'; return; }
+  if(!me){ app.innerHTML='<h1>Manager sign-in</h1><div class="panel"><p>Manager accounts are created by the Portal Admin — managers cannot register themselves. Your setup/access code is emailed to you; activate it on the <a href="#/register">Register page</a>, then log in here. Staff use the code their manager sent them (see <a href="#/staff">Staff sign-in</a>).</p><p><a class="btn" href="#/login">Manager log in</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Activate setup code</a></p></div>'; return; }
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }
@@ -892,7 +895,7 @@ function paintManager(){
     catch(err){ document.getElementById('hoursMsg').textContent=' ✗ '+err.message; } };
 }
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
-  if(!me){ app.innerHTML='<p>Please <a href="#/login">log in</a> as the Portal Admin first.</p>'; return; }
+  if(!me){ app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>The admin panel is for the Portal Admin (owner) only — there is no admin self-registration or access code. Log in with the owner account; managers and staff use their own setup/access codes from the <a href="#/manager">Manager</a> / <a href="#/staff">Staff</a> pages.</p><p><a class="btn" href="#/login">Admin log in</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML='<div class="err">Admin panel is for the Portal Admin (owner) only. Your role: '+esc(me.role)+'</div>'; return; }
   const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),

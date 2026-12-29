@@ -130,3 +130,13 @@ photos fall back to a clear placeholder (no duplicate stock photos);
 account button uses a person icon; Manager tab hidden for customers
 (footer link kept); `#/staff` route explains staff sign-in. SAMPLE seed
 is deterministic (Chapli Kabab House + Burns Road Nihari only).
+
+## v1.2.1 (2026-12-29) real-user test fixes
+Version chip moved into the footer flow so it never overlays content;
+bottom-nav scroll clearance (`scroll-padding-bottom` + end padding);
+contact form explicitly clears after success and disables Send while
+sending (duplicate guard); manager/admin sign-in pages explain
+setup/access codes like the staff page; vendor hero fallback reduced
+(220px -> 140px); city menu notes more cities appear as real vendors
+join (list stays data-driven from actual listings). Registration still
+pauses honestly until `BREVO_API_KEY` + `BREVO_SENDER_EMAIL` are set.
