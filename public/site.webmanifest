@@ -1,0 +1,14 @@
+{
+  "name": "Zaiqa — Taste Pakistan",
+  "short_name": "Zaiqa",
+  "description": "Directory of approved food businesses across Pakistan.",
+  "lang": "en-PK",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2e7d32",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

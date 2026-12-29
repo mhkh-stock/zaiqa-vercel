@@ -325,17 +325,26 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists',appJs.includes("route==='staff'")&&indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.2.1',version.version==='1.2.2'&&pkg.version==='1.2.2');
+  check('version in sync 1.2.3',version.version==='1.2.3'&&pkg.version==='1.2.3');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('R2 chip in footer flow, not fixed overlay',updateJs.includes('footer.appendChild(chip)')&&updateJs.includes('APP_VERSION="1.2.2"'));
+  check('R2 chip in footer flow, not fixed overlay',updateJs.includes('footer.appendChild(chip)')&&updateJs.includes('APP_VERSION="1.2.3"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('R4 manager/admin gate guidance',appJs.includes('Manager accounts are created by the Portal Admin')&&appJs.includes('no admin self-registration or access code'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
   check('R6 city coverage note, data-driven list',appJs.includes('More cities appear here as real vendors join'));
   check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap to retry')&&updateJs.includes('chip.disabled = true'));
+
+  // v1.2.3 SEO
+  const robots=fs.readFileSync(path.join(DIR,'public/robots.txt'),'utf8');
+  const sitemap=fs.readFileSync(path.join(DIR,'public/sitemap.xml'),'utf8');
+  check('SEO title+description+canonical',indexHtml.includes('<title>Zaiqa — Taste Pakistan |')&&indexHtml.includes('name="description"')&&indexHtml.includes('rel="canonical" href="https://zaiqa-vercel.vercel.app/"'));
+  check('SEO OG+Twitter+theme+lang+viewport',indexHtml.includes('property="og:title"')&&indexHtml.includes('property="og:image"')&&indexHtml.includes('name="twitter:card" content="summary_large_image"')&&indexHtml.includes('name="theme-color" content="#2e7d32"')&&indexHtml.includes('<html lang="en">')&&indexHtml.includes('viewport-fit=cover'));
+  check('SEO JSON-LD WebSite+Organization, no fake rating',indexHtml.includes('application/ld+json')&&indexHtml.includes('"@type":"WebSite"')&&indexHtml.includes('"@type":"Organization"')&&!indexHtml.includes('aggregateRating')&&!indexHtml.includes('"@type":"Review"'));
+  check('SEO robots+sitemap+manifest+og image',robots.includes('Sitemap: https://zaiqa-vercel.vercel.app/sitemap.xml')&&robots.includes('Disallow: /api/')&&sitemap.includes('<loc>https://zaiqa-vercel.vercel.app/</loc>')&&fs.existsSync(path.join(DIR,'public/site.webmanifest'))&&fs.existsSync(path.join(DIR,'public/og-image.svg')));
+  check('SEO dynamic titles + img alt/lazy',appJs.includes('function setSeo')&&appJs.includes('SEO_TITLES')&&appJs.includes('loading="lazy"')&&appJs.includes('gallery photo'));
 }
 await handlerTests();
 await pgTests();

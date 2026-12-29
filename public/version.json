@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "buildDate": "2026-12-29",
-  "notes": "Update check: 8s timeout + retry + tap-to-retry feedback, no hung Checking state."
+  "notes": "Top-level SEO: meta/OG/Twitter/canonical/robots/sitemap/JSON-LD/manifest/OG image, dynamic titles, image alt+lazy."
 }

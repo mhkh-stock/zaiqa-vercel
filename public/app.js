@@ -35,7 +35,7 @@ const DEAL_PHOTOS = {
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function safeUrl(u){ try{ const x=new URL(String(u||'')); return (x.protocol==='https:'||x.protocol==='http:')?x.href:''; }catch(e){ return ''; } }
 function imgTag(src, cls, alt){
-  return `<img src="${esc(src||FALLBACK_IMG)}" class="${cls||''}" alt="${esc(alt||'')}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`;
+  return `<img src="${esc(src||FALLBACK_IMG)}" class="${cls||''}" alt="${esc(alt||'Food photo')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`;
 }
 function halalBadge(v){
   if(v.halal_verified) return '<span class="badge halal">✓ Halal verified by Zaiqa</span>';
@@ -152,6 +152,19 @@ function setActiveNav(){
   const active=map[hash]||'home';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ a.classList.toggle('active', a.dataset.bnav===active); });
 }
+
+// SEO: per-route document title + meta description (hash SPA, so this
+// helps shares/history/assistive tech; canonical stays the home URL).
+function setSeo(title, desc){
+  document.title = title;
+  const m=document.querySelector('meta[name="description"]');
+  if(m && desc) m.setAttribute('content', desc);
+}
+const SEO_TITLES={'':'Zaiqa — Taste Pakistan | Restaurants, Karahi, BBQ & Sweets Directory',
+about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
+terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans — Zaiqa',
+login:'Log in — Zaiqa',register:'Register — Zaiqa',account:'My account — Zaiqa',
+manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa',vendor:'Restaurant — Zaiqa'};
 async function render(){
   const my = ++renderSeq;
   // Clear the old page at once: without this, the previous page stays
@@ -175,6 +188,7 @@ async function render(){
   if(managerNav) managerNav.style.display=(me && ['manager','staff','owner'].includes(me.role))?'':'none';
   const hash=location.hash.replace(/^#\//,'')||'';
   const [route, param] = hash.split('/');
+  setSeo(SEO_TITLES[route]||'Zaiqa — Taste Pakistan');
   // A search belongs to the home page: entering a vendor page drops it,
   // so a stale query can never override the vendor route.
   if(route==='vendor'){ state.q=''; const s=document.getElementById('topSearch'); if(s) s.value=''; }
@@ -279,7 +293,7 @@ function vendorCard(v, priceText, dishLine){
 }
 
 function dealCard(plan, price, days, tagline){
-  return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
+  return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
     <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p>
     <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="#/manager">Claim</a></div></div></div>`;
 }
@@ -315,7 +329,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   const catList=['', ...(cats.categories||[])];
   const catRow = catList.map(c=>{
     const photo=CAT_PHOTOS[c]||CAT_PHOTOS['All'];
-    return `<button type="button" class="cat-item${state.cat===c?' active':''}" onclick="setCategory('${esc(c)}')"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All')}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
+    return `<button type="button" class="cat-item${state.cat===c?' active':''}" onclick="setCategory('${esc(c)}')"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All food categories')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
   }).join('');
   // Plans live only on the dedicated Plans page (#/offers) — they are for
   // restaurants, not for customers browsing food on the home page.
@@ -509,6 +523,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const j=await fetch('/api/vendors/'+id).then(r=>r.json());
   if(j.error){ paint(my, `<div class="err">${esc(j.error)}</div>`); return; }
   const v=normalizeVendor(j.vendor);
+  setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
   if(cartVendorId!==v.id){ for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=v.id; }
   const img=v.primary_image_url||FALLBACK_IMG;
@@ -572,8 +587,8 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   <p class="muted">${v.menu_last_updated?('Menu last updated '+esc(String(v.menu_last_updated).slice(0,10))):'Menu prices as listed by the restaurant.'} ${v.is_sample?'· SAMPLE menu for demonstration only — ordering is disabled.':v.delivery_enabled?('· Pay '+esc(v.payment_methods||'Cash on Delivery')+' · Pick dishes, add your name/address, then order on WhatsApp — the restaurant confirms in chat and you pay them directly (no commission).'):'· Dine-in / takeaway only — browse the menu here and pay at the restaurant; no delivery order is taken on Zaiqa.'}</p>
   ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${m.available?`<span class="qty"><button class="qty-btn" type="button" onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'} <button class="small ghost" onclick="reportListing(${v.id},'wrong_price',${m.id})">Price wrong?</button></span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
-  <div class="panel"><h3>Gallery</h3>${v.gallery.length?`<div class="gallery-row">${v.gallery.map(g=>`<img src="${esc(g.url)}" alt="" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`).join('')}</div>`:'<p class="muted">No gallery photos yet.</p>'}</div>
-  <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b> · ${stars(r.overall)} <span class="muted">${r.status==='flagged'?'(flagged for moderation)':''}</span><p>${esc(r.comment)}</p>${r.photo_url?`<p><img src="${esc(r.photo_url)}" alt="Review photo" style="max-width:220px;border-radius:12px" onerror="this.style.display='none'"></p>`:''}${r.admin_reply?`<p class="muted">↩ Admin reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">🚩 Flag this review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
+  <div class="panel"><h3>Gallery</h3>${v.gallery.length?`<div class="gallery-row">${v.gallery.map((g,i)=>`<img src="${esc(g.url)}" alt="${esc(v.name)} gallery photo ${i+1}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`).join('')}</div>`:'<p class="muted">No gallery photos yet.</p>'}</div>
+  <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b> · ${stars(r.overall)} <span class="muted">${r.status==='flagged'?'(flagged for moderation)':''}</span><p>${esc(r.comment)}</p>${r.photo_url?`<p><img src="${esc(r.photo_url)}" alt="Customer review photo" loading="lazy" decoding="async" style="max-width:220px;border-radius:12px" onerror="this.style.display='none'"></p>`:''}${r.admin_reply?`<p class="muted">↩ Admin reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">🚩 Flag this review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
   <h4>Write a review (customers only, one per vendor)</h4>
   ${(!me||me.role!=='customer')?`<p class="muted">Reviews are for signed-in customers only. <a href="#/login">Log in</a> or <a href="#/register">register</a> to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
     <div class="row"><div><label>Food (1-5)</label><input name="food" type="number" min="1" max="5" required></div>

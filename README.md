@@ -131,6 +131,17 @@ account button uses a person icon; Manager tab hidden for customers
 (footer link kept); `#/staff` route explains staff sign-in. SAMPLE seed
 is deterministic (Chapli Kabab House + Burns Road Nihari only).
 
+## v1.2.3 (2026-12-29) top-level SEO
+Full head metadata (title/description/robots/canonical/Open Graph/
+Twitter card/theme-color/manifest), `robots.txt` (API disallowed) +
+`sitemap.xml` (canonical home only — hash routes are not separate
+crawlable URLs), branded `og-image.svg`, JSON-LD WebSite +
+Organization (no LocalBusiness/rating/review schema: Zaiqa is a
+directory, SAMPLE listings are not real businesses, and no ratings
+are faked), noscript semantic summary, per-route dynamic document
+titles, image alt text + lazy loading, Unsplash preconnect. Real
+per-vendor SEO pages would need non-hash URLs/SSR — future step.
+
 ## v1.2.2 (2026-12-29) update-check fix
 Version fetch gets an 8s AbortController timeout + one retry and
 "Could not check — tap to retry" feedback; chip disabled while a
