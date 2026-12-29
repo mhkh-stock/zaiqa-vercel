@@ -16,7 +16,8 @@ const cart = {};
 let cartVendorId = null;
 // Cart persists in localStorage so an app update restart (and any
 // reload) keeps the user's cart exactly as it was.
-function saveCart(){ try{ localStorage.setItem('zaiqa-cart',JSON.stringify({vendorId:cartVendorId,items:cart})); }catch(e){} }
+function saveCart(){ try{ localStorage.setItem('zaiqa-cart',JSON.stringify({vendorId:cartVendorId,items:cart})); }catch(e){} updateCartNav(); }
+function updateCartNav(){ const n=Object.values(cart).reduce((a,b)=>a+b,0); document.querySelectorAll('.cart-count').forEach(el=>el.textContent=n?' ('+n+')':''); }
 try{ const savedCart=JSON.parse(localStorage.getItem('zaiqa-cart')||'null');
   if(savedCart&&savedCart.items){ cartVendorId=savedCart.vendorId||null;
     for(const [k,v] of Object.entries(savedCart.items)){ const q=Math.min(20,Math.max(0,Number(v)||0)); if(q) cart[k]=q; } } }catch(e){}
@@ -166,7 +167,7 @@ function paint(my, html){ if (my !== renderSeq) return; app.innerHTML = html;
 
 function setActiveNav(){
   const hash=(location.hash.replace(/^#\//,'')||'').split('/')[0];
-  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'profile','register':'profile','forgot-password':'profile','reset-password':'profile','saved':'saved'};
+  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'profile','register':'profile','forgot-password':'profile','reset-password':'profile','saved':'saved','cart':'cart','track':'track'};
   const active=map[hash]||'';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const on=a.dataset.bnav===active; a.classList.toggle('active',on); if(on)a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
 }
@@ -182,7 +183,7 @@ const SEO_TITLES={'':'Zaiqa — Taste Pakistan | Restaurants, Karahi, BBQ & Swee
 about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
 terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans — Zaiqa',
 login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot password — Zaiqa','reset-password':'Reset password — Zaiqa',account:'My account — Zaiqa',
-track:'Track order — Zaiqa',manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
+track:'Track order — Zaiqa',cart:'Your cart — Zaiqa',manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
 function syncHeaderHeight(){ const h=document.querySelector('.app-header'); if(h) document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px'); }
 window.addEventListener('resize',syncHeaderHeight);
 async function render(){
@@ -211,6 +212,10 @@ async function render(){
     const lbl=n.querySelector('[data-bnav-label]')||n.querySelector('span:last-child');
     if(lbl) lbl.textContent=me&&me.role==='staff'?'Staff':me&&me.role==='owner'?'Admin':'Manager'; });
   document.querySelectorAll('[data-bnav="saved"]').forEach(n=>n.style.display=(!me||me.role==='customer')?'':'none');
+  // Cart + Track order are for the public / customers; keep them visible
+  // in header + bottom nav for those users, hidden for team roles.
+  document.querySelectorAll('[data-bnav="cart"],[data-bnav="track"]').forEach(n=>n.style.display=(!me||me.role==='customer')?'':'none');
+  updateCartNav();
   setActiveNav(); syncHeaderHeight();
   const hash=location.hash.replace(/^#\//,'')||'';
   const [route, param] = hash.split('/');
@@ -236,6 +241,7 @@ async function render(){
     if(route==='admin-setup') return renderAdminSetup();
     if(route==='account') return renderAccount();
     if(route==='track') return renderTrack();
+    if(route==='cart') return await renderCartPage(my);
     app.innerHTML='<p>Page not found. <a href="#/">Back to directory</a></p>';
   }catch(e){ paint(my, `<div class="err">${esc(e.message)}</div>`); }
 }
@@ -689,6 +695,67 @@ async function loadMyOrders(){ const box=document.getElementById('myOrders'); if
 window.doChangePassword=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('POST','/api/auth/change-password',{current_password:f.old_password.value,new_password:f.new_password.value}); document.getElementById('cpMsg').textContent=' ✓ '+(j.note||j.message||'Password changed.'); f.reset(); }
   catch(err){ document.getElementById('cpMsg').textContent=' ✗ '+err.message; } };
+
+function captureCartForm(){ const prev={}; ['ordName','ordPhone','ordAddress','ordNotes','ordPay'].forEach(id=>{ const el=document.getElementById(id); if(el) prev[id]=el.value; }); window.__cartForm=prev; }
+window.cartPageQty=(id,delta)=>{ captureCartForm(); cartAdd(id,delta); renderCartPage(); };
+window.cartPageRemove=(id)=>{ captureCartForm(); cartRemove(id); renderCartPage(); };
+window.cartPageClear=()=>{ window.__cartForm={}; cartClear(); renderCartPage(); };
+async function renderCartPage(my){ my = my ?? ++renderSeq;
+  const n=Object.values(cart).reduce((a,b)=>a+b,0);
+  if(!n || !cartVendorId){
+    paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
+    <p class="muted">Add dishes from a restaurant menu and they will appear here for checkout.</p>
+    <p><a class="btn" href="#/">Browse restaurants</a> <a class="small ghost" href="#/track">Track order</a></p></div>`);
+    return;
+  }
+  let j;
+  try{ j=await fetch('/api/vendors/'+encodeURIComponent(cartVendorId)).then(r=>r.json()); }
+  catch(e){ j={error:'Could not load your cart restaurant. Check your connection and try again.'}; }
+  if(!j || j.error || !j.vendor){
+    paint(my, `<h1>Your cart</h1><div class="panel"><h3>Cart restaurant unavailable</h3>
+    <p class="muted">${esc((j&&j.error)||'This restaurant is no longer available, so this cart cannot be checked out.')}</p>
+    <p><button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button> <a class="btn" href="#/">Browse restaurants</a></p></div>`);
+    return;
+  }
+  const v=normalizeVendor(j.vendor);
+  window.__vendor=v; window.__menu=v.menu;
+  const lines=v.menu.filter(m=>cart[m.id]);
+  if(!lines.length){
+    paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
+    <p class="muted">The dishes saved in this cart are no longer on the menu.</p>
+    <p><button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button> <a class="btn" href="#/vendor/${v.id}">Back to ${esc(v.name)}</a></p></div>`);
+    return;
+  }
+  const total=cartTotal();
+  const fee=v.delivery_enabled ? (Number(v.delivery_fee_pkr)||0) : 0;
+  const methods=String(v.payment_methods||'Cash on Delivery').split(',').map(x=>x.trim()).filter(Boolean);
+  const prev=window.__cartForm||{};
+  let block='';
+  if(v.is_sample) block='<p><b>Sample listing</b> — not a real restaurant, so ordering is off.</p>';
+  else if(!v.open_now) block=`<p><b>Closed right now</b>${v.opens_at?' — opens '+esc(v.opens_at):''}. You can keep this cart and order when it reopens.</p>`;
+  else if(!v.delivery_enabled) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
+  else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
+  const lineHtml=lines.map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartPageQty(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartPageQty(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartPageRemove(${m.id})">Remove</button></span></div>`).join('');
+  paint(my, `<h1>Your cart</h1>
+  <div class="panel"><h3><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
+  <div class="cart-lines">${lineHtml}</div>
+  <p><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = PKR '+(total+fee):''}</b></p>
+  ${block}
+  ${block?'':`<h3>Checkout</h3>
+  <p class="muted">You'll finish your order with the restaurant on WhatsApp and pay them directly.</p>
+  <div style="display:grid;gap:6px;margin-top:8px">
+    <input id="ordName" placeholder="Your name" autocomplete="name" value="${esc(prev.ordName||'')}">
+    <input id="ordPhone" placeholder="Mobile, e.g. 0300-1234567" autocomplete="tel" value="${esc(prev.ordPhone||'')}">
+    <input id="ordAddress" placeholder="Complete delivery address" autocomplete="street-address" value="${esc(prev.ordAddress||'')}">
+    <input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
+    <select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+  </div>
+  <div id="ordMsg" aria-live="polite"></div>
+  <p><button class="btn" id="ordBtn" type="button" onclick="placeWhatsAppOrder()">Order on WhatsApp</button></p>`}
+  <p><a class="small ghost" href="#/vendor/${v.id}">Continue shopping</a>
+  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button>
+  <a class="small ghost" href="#/track">Track order</a></p></div>`);
+}
 function renderTrack(){
   app.innerHTML=`<h1>Track your order</h1><div class="panel"><p class="muted">Enter the reference, your mobile number and the tracking code shown when you ordered. Signed-in customers can also see status in Profile → My orders.</p>
   <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" required>

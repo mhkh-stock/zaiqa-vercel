@@ -315,3 +315,15 @@ by this change.
 - SAMPLE rows now read "SAMPLE — no plan needed / Public exception ·
   ordering off" instead of "No plan / Public"; a real approved
   restaurant with no active plan reads "Not public — needs active plan".
+
+## v1.4.6 (2026-12-29) cart page + Track order nav (local, not pushed)
+- `#/cart` is now a real page (was "Page not found"): empty state with
+  Browse/Track links, or the saved cart's restaurant, item lines with
+  quantity/remove, totals + delivery fee, honest block reasons
+  (sample/closed/no-delivery/minimum), and the same WhatsApp checkout
+  form/order flow as the restaurant page. Stale carts (restaurant or
+  dishes gone) explain themselves with a Clear cart action.
+- Visible **Cart** (with item count) and **Track order** links in the
+  desktop header nav, mobile bottom nav and footer for public/customer
+  users (hidden for manager/staff/admin), with active-state highlighting.
+- Tests 305 passed, build verify OK.

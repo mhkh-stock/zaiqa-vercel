@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.5",
+  "version": "1.4.6",
   "buildDate": "2026-12-29",
-  "notes": "Admin Vendors Assign plan action (audited, subscription dates); SAMPLE public exception labelled clearly."
+  "notes": "Cart page at #/cart with checkout, plus visible Cart and Track order links for customers."
 }
