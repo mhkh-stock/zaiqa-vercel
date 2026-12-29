@@ -88,7 +88,7 @@ async function getCsrf(){
 function normalizeVendor(v){
   if(!v) return v;
   if(!v.ratings) v.ratings = { overall: (v.rating ?? null), count: v.review_count || 0,
-    food: null, hygiene: null, value: null, delivery: null };
+    food: v.rating_food ?? null, hygiene: v.rating_hygiene ?? null, value: v.rating_value ?? null, delivery: v.rating_delivery ?? null };
   if(Array.isArray(v.payment_methods)) v.payment_methods = v.payment_methods.join(', ');
   if(v.is_demo === undefined) v.is_demo = !!v.is_sample;
   if(v.hours_today){
@@ -626,7 +626,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   const plans = plansJ&&plansJ.plans && Object.keys(plansJ.plans).length ? plansJ.plans : null;
   if(!plans){ paint(my, `<h1>Plans for restaurants</h1><p class="muted">Plans are not published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p>`); return; }
   const methods = plansJ&&Array.isArray(plansJ.methods) ? plansJ.methods : [];
-  const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT FOR 90 DAYS',Featured:'TOP SPOT IN THE DIRECTORY'};
+  const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT IN THE DIRECTORY',Featured:'TOP SPOT IN THE DIRECTORY'};
   paint(my, `<h1>Plans for restaurants</h1>
   <p class="muted">Your listing stays live while your plan is active. Pay from your dashboard and we\'ll confirm it.</p>
   <div class="deals-row">${Object.entries(plans).map(([n,p])=>dealCard(n,p.price,p.days,dealTaglines[n]||n)).join('')}</div>
@@ -653,14 +653,20 @@ function renderAccount(){
   <form onsubmit="doProfile(event)"><label>Your name</label><input name="name" value="${esc(me.name)}" required>
   <button class="btn" style="margin-top:10px">Save settings</button><span id="profMsg" class="muted"></span></form>
   <p>${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> ':''}${me.role==='manager'||me.role==='staff'?'<a class="btn" href="#/manager">'+(me.role==='staff'?'Staff dashboard':'Restaurant dashboard')+'</a> ':''}${me.role==='owner'?'<a class="btn" href="#/admin">Admin dashboard</a> ':''}</p></div>
+  <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
   ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
   <div class="panel" style="margin-top:16px"><p class="muted">Signed in as ${esc(me.name)}. Changing your password signs you out on other devices.</p>
   <form onsubmit="doChangePassword(event)"><label>Old password</label><input name="old_password" type="password" required>
   <label>New password (8+ characters)</label><input name="new_password" type="password" required>
   <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted"></span></form>
   <p style="margin-top:16px"><button class="small ghost" onclick="logout()">Log out</button></p></div>${deleteBox}`;
-  if(me.role==='customer') loadMyOrders();
+  loadNotifs(); if(me.role==='customer') loadMyOrders();
 }
+async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!box) return;
+  try{ const j=await api('GET','/api/notifications');
+    box.innerHTML=j.notifications.length?j.notifications.map(n=>`<p>${n.is_read?'':'<b>● </b>'}<b>${esc(n.title)}</b> ${esc(n.body||'')} <span class="muted">${esc(String(n.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No notifications yet.</p>';
+  }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
+window.markNotifsRead=async()=>{ try{ await api('POST','/api/notifications/read',{}); loadNotifs(); updateBellDot(); }catch(e){ alert(e.message); } };
 window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('PATCH','/api/auth/profile',{name:f.name.value}); me=j.user;
     document.getElementById('profMsg').textContent=' ✓ Settings saved.'; }
@@ -778,7 +784,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
       <p class="muted"><a href="#" onclick="doLoginResend();return false">Code did not arrive? Send a new one</a></p>`;
       return;
     }
-    csrfToken=j.csrf_token||csrfToken; document.getElementById('lMsg').textContent=' ✓ Logged in as '+j.user.role; location.hash = j.user.role==='owner' ? '#/admin' : j.user.role==='manager' ? '#/manager' : '#/';
+    csrfToken=j.csrf_token||csrfToken; document.getElementById('lMsg').textContent=' ✓ Logged in as '+j.user.role; location.hash = j.user.role==='owner' ? '#/admin' : ['manager','staff'].includes(j.user.role) ? '#/manager' : '#/';
   }catch(err){ document.getElementById('lMsg').textContent=' ✗ '+err.message; } };
 window.doLoginResend=async()=>{
   try{ const j=await api('POST','/api/auth/login',window.__loginCreds||{});
@@ -792,11 +798,11 @@ window.doLoginVerify=async(e,email)=>{ e.preventDefault();
   try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value}); csrfToken=j.csrf_token||csrfToken;
     location.hash = j.user.role==='owner' ? '#/admin' : j.user.role==='manager' ? '#/manager' : j.user.role==='staff' ? '#/manager' : '#/';
   }catch(err){ alert(err.message); } };
-function renderForgot(){
+async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_configured;
   app.innerHTML=`<h1>Forgot password</h1><div class="panel"><form onsubmit="doForgot(event)">
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
   <button class="btn" style="margin-top:10px">Email me a reset link</button><span id="fpMsg" class="muted"></span></form>
-  <p class="muted">The link expires in 30 minutes.</p>
+  ${paused?'<p class="err">Password reset by email is paused right now. Please contact Zaiqa for help.</p>':'<p class="muted">The link expires in 30 minutes.</p>'}
   <p class="muted">Remembered it? <a href="#/login">Log in</a>.</p></div>`;
 }
 window.doForgot=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelector('button'); btn.disabled=true;
@@ -819,12 +825,12 @@ window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelec
     document.getElementById('rpMsg').innerHTML=' ✓ '+esc(j.note||'Password reset.')+' <a href="#/login">Log in</a>'; f.reset();
   }catch(err){ document.getElementById('rpMsg').textContent=' ✗ '+err.message; }
   finally{ btn.disabled=false; } };
-function renderRegister(){
+async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_configured;
   app.innerHTML=`<h1>Register</h1>
   <div class="panel"><h3>Create your account</h3><form onsubmit="doRegCustomer(event)">
   <label>Name</label><input name="name" required>
   <input type="hidden" name="ctype" value="email">
-  <p class="muted">We\'ll email you a verification code.</p>
+  ${paused?'<p class="err">New customer registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code.</p>'}
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
   <label>Password (8+ characters)</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Register as customer</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
@@ -889,7 +895,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }
-    const sv=normalizeVendor((j0.vendors||[])[0]);
+    const chosenS=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const sv=normalizeVendor((j0.vendors||[]).find(v=>Number(v.id)===chosenS)||(j0.vendors||[])[0]);
     if(!sv){ paint(my, '<p>No vendor assigned to your staff account yet. Ask your manager.</p>'); return; }
     const j={vendor:sv, menu:sv.menu};
     const menuHtml = `<div class="panel"><h3>Menu — ${esc(j.vendor.name)}</h3><p class="muted">You can manage menu and availability for your assigned vendor only.</p>${j.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" onclick="staffToggle(${m.id},${m.available?0:1})">Toggle availability</button> <button class="small danger" onclick="staffDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`;
@@ -901,7 +907,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
   }
   if(me.role!=='manager'){ paint(my, '<p>This panel is for managers. Admins use <a href="#/admin">Admin</a>.</p>'); return; }
   const jv=await api('GET','/api/manager/vendors');
-  const mv=normalizeVendor((jv.vendors||[])[0]);
+  const chosen=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const mv=normalizeVendor((jv.vendors||[]).find(v=>Number(v.id)===chosen)||(jv.vendors||[])[0]); if(mv) mv._all=(jv.vendors||[]).map(x=>({id:x.id,name:x.name}));
   const j={vendor:mv};
   if(mv){
     const [payJ,certJ]=await Promise.all([
@@ -911,7 +917,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     mv.certificates=certJ.certificates||[];
     // Vercel API has no manager-side list for update requests / listing
     // reports yet; shown empty rather than faked.
-    mv.update_requests=[]; mv.reports=[];
+    const [urJ,rpJ]=await Promise.all([api('GET','/api/manager/update-requests').catch(()=>({update_requests:[]})),api('GET','/api/manager/reports').catch(()=>({reports:[]}))]); mv.update_requests=(urJ.update_requests||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.reports=(rpJ.reports||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.gallery=mv.gallery_all||mv.gallery; mv.certificates=mv.certificates.filter(x=>Number(x.vendor_id)===Number(mv.id));
   }
   if(!j.vendor){
     paint(my, `<h1>Restaurant dashboard</h1><p class="muted">No vendor assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your restaurant</h3><form onsubmit="submitVendor(event)">
@@ -947,7 +953,7 @@ function paintManager(){
   const pendingPay=(v.payments||[]).filter(p=>p.status==='pending').length;
   const pendingReq=(v.update_requests||[]).filter(r=>r.status==='pending').length;
   const secs={
-  overview:`<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''}</p>
+  overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. Pay for a plan below and wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''}</p>
   <div class="cards"><div class="card"><div class="num">${v.menu.length}</div><div class="lbl">Menu items</div></div><div class="card"><div class="num">${v.reviews.length}</div><div class="lbl">Reviews</div></div><div class="card"><div class="num">${v.payments.filter(p=>p.status==='approved').reduce((a,p)=>a+p.amount_pkr,0).toLocaleString()}</div><div class="lbl">PKR approved payments</div></div><div class="card"><div class="num">${pendingPay}</div><div class="lbl">Payments pending</div></div></div>
   <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${v.open_now?'<span style="color:var(--green-dark);font-weight:800">● Open now</span>':'<span class="muted">Currently closed</span>'} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">See plans</a></p></div>
   ${pendingPay||pendingReq?`<div class="panel"><h3>Needs your attention</h3>${pendingPay?`<p>${pendingPay} payment(s) waiting for Zaiqa approval.</p>`:''}${pendingReq?`<p>${pendingReq} update request(s) waiting for Zaiqa approval.</p>`:''}</div>`:''}`,
@@ -991,7 +997,7 @@ function paintManager(){
     <h4>Payments</h4>${v.payments.map(p=>`<p>${esc(p.plan)} — PKR ${p.amount_pkr} — ${esc(p.method)} — ${esc(p.status)}</p>`).join('')||'<p class="muted">No payments yet.</p>'}</div>`,
   requests:`<div class="panel"><h3>Sensitive-field update request</h3><p class="muted">Name, Google Maps URL, delivery phone, image URLs can only change after Zaiqa approval.</p>
   <form onsubmit="updateReq(event,${v.id})"><label>New business name (optional)</label><input name="name"><label>New delivery / WhatsApp phone (optional)</label><input name="delivery_phone" placeholder="03xxxxxxxxx"><label>New Google Maps URL (optional)</label><input name="google_maps_url"><label>Main photo URL (optional)</label><input name="primary_image_url" placeholder="https://…"><label>Banner photo URL (optional)</label><input name="banner_url" placeholder="https://…"><button class="btn" style="margin-top:10px">Request update</button><span id="urMsg" class="muted"></span></form>
-  <h4>Update requests</h4><p class="muted">Submitted requests are decided by the Zaiqa team; this panel will appear here once decided.</p></div>`,
+  <h4>Update requests</h4>${v.update_requests.length?v.update_requests.map(r=>`<p>#${r.id} — ${esc(r.status)} — ${esc(r.fields_json)}${r.admin_note?' — '+esc(r.admin_note):''}</p>`).join(''):'<p class="muted">No update requests yet.</p>'}</div>`,
   certificates:`<div class="panel"><h3>Certificates</h3><form onsubmit="addCert(event,${v.id})"><label>Certificate type</label><input name="cert_type" required placeholder="e.g. Food Licence"><label>Certificate file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="cert_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf"><button class="btn" style="margin-top:10px">Submit certificate</button><span id="certMsg" class="muted"></span></form>
   ${v.certificates.map(c=>`<p>${esc(c.cert_type)} — ${esc(c.status)}</p>`).join('')||'<p class="muted">No certificates yet.</p>'}</div>`,
   gallery:`<div class="panel"><h3>Gallery photo (needs Zaiqa approval before it shows publicly)</h3><form onsubmit="addGallery(event)">
@@ -999,7 +1005,7 @@ function paintManager(){
   <label>…or paste an image URL</label><input name="url" placeholder="https://…"><label>Caption</label><input name="caption"><button class="btn" style="margin-top:10px">Submit gallery photo</button><span id="galMsg" class="muted"></span></form>
   <h4>Gallery</h4><div class="gallery-row">${v.gallery.map(g=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||'Gallery photo')}<figcaption>${esc(g.caption||'')} ${esc(g.status||'')}</figcaption></figure>`).join('')||'<p class="muted">No gallery photos yet.</p>'}</div></div>`,
   reviews:`<div class="panel"><h3>Reviews for ${esc(v.name)}</h3>${v.reviews.length?v.reviews.map(r=>`<p><b>${esc(r.customer_name||'Customer')}</b> — ★ ${esc(r.overall)}/5 — ${esc(r.comment||'')} <span class="muted">${esc(String(r.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No reviews yet.</p>'}</div>`,
-  reports:`<div class="panel"><h3>Reports about your listing</h3><p class="muted">If a visitor reports something wrong with your listing, the Zaiqa team will check it with you.</p></div>`,
+  reports:`<div class="panel"><h3>Reports about your listing</h3>${v.reports.length?v.reports.map(r=>`<p>#${r.id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)}</p>`).join(''):'<p class="muted">No reports about your listing.</p>'}</div>`,
   staff:`<div class="panel"><h3>Add staff (menu/availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can manage the menu and availability for your restaurant.</p></div>`,
   };
@@ -1050,11 +1056,11 @@ function paintManager(){
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   if(!me){ app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML='<div class="err">This area is for the Zaiqa team only.</div>'; return; }
-  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, auditJ] = await Promise.all([
+  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, auditJ, ordersJ] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),
     api('GET','/api/admin/update-requests'), api('GET','/api/admin/reviews'),
     api('GET','/api/admin/certificates'), api('GET','/api/admin/gallery'), api('GET','/api/admin/users'), api('GET','/api/admin/contacts'),
-    api('GET','/api/admin/plans'), api('GET','/api/admin/audit-log').catch(()=>({log:[]})),
+    api('GET','/api/admin/plans'), api('GET','/api/admin/audit-log').catch(()=>({log:[]})), api('GET','/api/admin/order-intents').catch(()=>({order_intents:[]})),
   ]).catch(e=>{ paint(my, `<div class="err">${esc(e.message)}</div>`); return []; });
   if(!vendors) return;
   // Vercel API has no admin totals/activity/audit-log endpoints yet:
@@ -1082,12 +1088,12 @@ async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
       .map(v=>({name:v.name,city:v.city,avg_overall:v.ratings.overall,n:v.ratings.count})),
     category_totals:Object.entries(catTotals).map(([category,n])=>({category,n})),
     stale_menus:[]};
-  adminData={rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans};
+  adminData={rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, ordersJ};
   paintAdmin();
 }
 function paintAdmin(){
   const my=adminMy, d=adminData; if(!d) return;
-  const {rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans}=d;
+  const {rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, ordersJ}=d;
   const t=rep.totals;
   const pendingVendors=vendors.vendors.filter(v=>v.status==='pending'||v.status==='pending_update').length;
   const pendingPays=pays.payments.filter(p=>p.status==='pending').length;
@@ -1136,18 +1142,21 @@ function paintAdmin(){
   approvals:`<div class="panel"><h3>Certificates</h3>${certs.certificates.map(c=>`<p>#${c.id} Manager #${c.manager_id} — ${esc(c.cert_type)} — ${esc(c.status)} ${c.status==='pending'?`<button class="small" onclick="adminCert(${c.id},'approve')">Approve</button> <button class="small ghost" onclick="adminCert(${c.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No certificates.</p>'}</div>
   <div class="panel"><h3>Gallery images (pending approval)</h3>${gallery.gallery.filter(g=>g.status==='pending').map(g=>`<div class="gallery-fig">${imgTag(g.url,'','Pending gallery photo for vendor '+g.vendor_id)}<p>#${g.id} Vendor #${g.vendor_id} ${esc(g.caption||'')} <button class="small" onclick="adminGallery(${g.id},'approve')">Approve</button> <button class="small ghost" onclick="adminGallery(${g.id},'reject')">Reject</button></p></div>`).join('')||'<p class="muted">No pending gallery images.</p>'}</div>
   <div class="panel"><h3>Update requests</h3>${reqs.requests.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.status)} — ${esc(r.fields_json)} ${r.status==='pending'?`<button class="small" onclick="adminUpd(${r.id},'approve')">Approve</button> <button class="small ghost" onclick="adminUpd(${r.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">None.</p>'}</div>`,
-  reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3><p class="muted">Resolve/dismiss actions are not available here yet; reports are listed for review.</p>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,
+  reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)} ${r.status==='pending'?`<button class="small" onclick="adminReport(${r.id},'resolve')">Resolve</button> <button class="small ghost" onclick="adminReport(${r.id},'dismiss')">Dismiss</button>`:''}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,
+  orders:`<div class="panel"><h3>Order intents (${(ordersJ.order_intents||[]).length})</h3>${(ordersJ.order_intents||[]).map(o=>`<p><b>ZQ-${o.id}</b> Vendor #${o.vendor_id} — ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — ${esc(o.status)}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join('')||'<p class="muted">No order intents yet.</p>'}</div>`,
   reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3>${reviews.reviews.map(r=>`<p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))} — ★ ${esc(r.overall)}/5 — ${esc(r.status)} — ${esc(String(r.comment||'').slice(0,160))} <button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button> <button class="small" onclick="adminReview(${r.id},'restore')">Restore (admin only)</button></p>`).join('')||'<p class="muted">No reviews.</p>'}</div>`,
-  messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.slice(0,20).map(c=>`<p>${esc(c.name)} (${esc(c.email)}) — ${esc(c.subject)}: ${esc(c.message.slice(0,100))}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
-  audit:`<div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div>`,
+  messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.map(c=>`<p><b>${esc(c.name)}</b> (${esc(c.email)}) — ${esc(c.subject)}<br>${esc(c.message)}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
+  audit:`<div class="panel"><h3>Backup export</h3><p class="muted">Download a JSON backup (no passwords/codes/sessions).</p><p><button class="btn" onclick="adminExport()">Download export</button></p></div><div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div>`,
   };
-  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['managers','Accounts'],['plans','Plans'],['payments','Payments',pendingPays||null],['approvals','Approvals',pendingApprovals||null],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['audit','Audit log']];
+  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['managers','Accounts'],['plans','Plans'],['payments','Payments',pendingPays||null],['approvals','Approvals',pendingApprovals||null],['reports','Reports',pendingReports||null],['orders','Orders'],['reviews','Reviews'],['messages','Messages'],['audit','Audit log']];
   paint(my, dashShell('Admin Dashboard', 'Zaiqa team overview.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));
   animateCounters();
   window.adminVendor=async(id,act)=>{ await api('POST',`/api/admin/vendors/${id}/${act}`,{}); renderAdmin(); };
   window.adminVendorReason=async(id,act)=>{ const noun=act==='reject'?'rejection':act==='suspend'?'suspension':act; const vals=await openFormModal('Reason for '+noun, [{key:'reason', label:'Reason (required)', type:'textarea', required:true}], 'Send'); if(!vals) return; await api('POST',`/api/admin/vendors/${id}/${act}`,{reason:vals.reason}); renderAdmin(); };
   window.adminPay=async(id,act)=>{ const body={}; if(act==='reject'){ const vals=await openFormModal('Reject payment', [{key:'reason', label:'Rejection reason', type:'textarea', required:true}], 'Reject payment'); if(!vals) return; body.reason=vals.reason; } await api('POST',`/api/admin/payments/${id}/${act}`,body); renderAdmin(); };
   window.adminUpd=async(id,act)=>{ const body={}; if(act==='reject'){ const vals=await openFormModal('Reject update request', [{key:'reason', label:'Rejection reason', type:'textarea', required:true}], 'Reject request'); if(!vals) return; body.reason=vals.reason; } await api('POST',`/api/admin/update-requests/${id}/${act}`,body); renderAdmin(); };
+  window.adminReport=async(id,act)=>{ await api('POST',`/api/admin/reports/${id}/${act}`,{}); renderAdmin(); };
+  window.adminExport=async()=>{ const j=await api('GET','/api/admin/export'); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'})); a.download='zaiqa-export.json'; a.click(); };
   window.adminReview=async(id,act)=>{ await api('POST',`/api/admin/reviews/${id}/${act}`,{reason:'Moderated from admin panel'}); renderAdmin(); };
   window.adminCert=async(id,act)=>{ const body={}; if(act==='reject'){ const vals=await openFormModal('Reject certificate', [{key:'reason', label:'Rejection reason', type:'textarea', required:true}], 'Reject certificate'); if(!vals) return; body.reason=vals.reason; } await api('POST',`/api/admin/certificates/${id}/${act}`,body); renderAdmin(); };
   window.adminGallery=async(id,act)=>{ await api('POST',`/api/admin/gallery/${id}/${act}`,{}); renderAdmin(); };

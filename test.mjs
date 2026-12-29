@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.9',r.status===200&&r.data.version==='1.3.9'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.0',r.status===200&&r.data.version==='1.4.0'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.9',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.0',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -324,9 +324,9 @@ async function handlerTests(){
   r=await cust.req('POST','/api/reviews',{vendor_id:2,food:5,hygiene:5,value_rating:5,overall:5,delivery:9,comment:'long enough comment'});
   check('review delivery score range enforced',r.status===400,r.data);
   const liveReview=store._data.reviews.find(x=>x.status==='active');
-  r=await anon.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam'});
+  r=await cust.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam'});
   check('flag review once ok',r.status===200,r.data);
-  r=await anon.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam again'});
+  r=await cust.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam again'});
   check('flag already-flagged 409, no pile-on',r.status===409,r.data);
   r=await anon.req('POST','/api/contact',{name:'A',email:'a@example.com',subject:'hi',message:'short'});
   check('contact message 10+ enforced',r.status===400,r.data);
@@ -528,11 +528,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.9',version.version==='1.3.9'&&pkg.version==='1.3.9');
+  check('version in sync 1.3.9',version.version==='1.4.0'&&pkg.version==='1.4.0');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.9"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.0"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -625,11 +625,17 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.3.8 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
   const schemaSql=fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8');
   check('v1.3.8 customer_id column before its index (old DB heal)',schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')>-1&&schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')<schemaSql.indexOf('idx_order_intents_customer'));
-  check('v1.3.9 sample add-to-cart disabled',appJs.includes('Sample — add to cart off')&&appJs.includes('dishes cannot be added to the cart')&&appJs.includes('cartVendorId!==v.id||v.is_sample'));
-  check('v1.3.9 review copy role-aware',appJs.includes('Reviews are off for sample listings')&&appJs.includes('Sign in as a customer to write a review')&&appJs.includes('reviews are for customer accounts only'));
+  check('v1.4.0 sample add-to-cart disabled',appJs.includes('Sample — add to cart off')&&appJs.includes('dishes cannot be added to the cart')&&appJs.includes('cartVendorId!==v.id||v.is_sample'));
+  check('v1.4.0 review copy role-aware',appJs.includes('Reviews are off for sample listings')&&appJs.includes('Sign in as a customer to write a review')&&appJs.includes('reviews are for customer accounts only'));
   const updateJs2=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('v1.3.9 update indicator no false badge',updateJs2.includes('latest = null; hideBanner()')&&updateJs2.includes('if (remote && !isNewer(remote, APP_VERSION)) latest = null'));
-  check('v1.3.9 admin assign staff UI/API',appJs.includes('adminAssignStaff')&&appJs.includes('Assign staff')&&coreJs.includes('assign-staff'));
+  check('v1.4.0 update indicator no false badge',updateJs2.includes('latest = null; hideBanner()')&&updateJs2.includes('if (remote && !isNewer(remote, APP_VERSION)) latest = null'));
+  check('v1.4.0 admin assign staff UI/API',appJs.includes('adminAssignStaff')&&appJs.includes('Assign staff')&&coreJs.includes('assign-staff'));
+  check('v1.4.0 reviews customer-only + flag signed-in',coreJs.includes('Reviews are for customer accounts only')&&coreJs.includes('sign in to report a review'));
+  check('v1.4.0 notifications UI + mark read',appJs.includes('myNotifs')&&appJs.includes('markNotifsRead')&&appJs.includes('/api/notifications/read'));
+  check('v1.4.0 manager real update-requests/reports/gallery',coreJs.includes("path==='/api/manager/update-requests'")&&coreJs.includes("path==='/api/manager/reports'")&&coreJs.includes('gallery_all'));
+  check('v1.4.0 admin reports resolve + orders + export UI',appJs.includes('adminReport')&&appJs.includes('adminExport'));
+  check('v1.4.0 rating subscores + approved-not-public warning',coreJs.includes('rating_food')&&appJs.includes('NOT public yet'));
+  check('v1.4.0 email-paused register/forgot copy',appJs.includes('New customer registration is paused')&&appJs.includes('Password reset by email is paused'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

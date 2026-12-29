@@ -187,7 +187,7 @@ workers get an honest cache-clear restart fallback.
 ## v1.3.1 (2026-12-29) pro polish
 Clean real-app UI: dev/extra details hidden from users (no Portal Admin/Vercel API/config wording, no home stats/activity clutter, single header Update control, no footer version chip, staff hidden from footer), sample honesty kept once and clearly, broken review-photo field removed, reset code hidden when the email link carries it, plain-English privacy/about/errors. All functions kept.
 
-## v1.3.2 (2026-12-29) store-ready PWA
+## v1.4.0 (2026-12-29) store-ready PWA
 Full manifest (id/lang/dir/categories/shortcuts, 192/512/maskable SVG
 icons, labelled illustrative SVG screenshots, related-applications
 false), standalone legal pages for store links (`/privacy.html`,
@@ -204,7 +204,7 @@ owner's remaining blockers (developer accounts/fees, signing keys,
 PNG icons/screenshots, custom domain, real restaurant data, privacy
 contact, Brevo/admin env). SAMPLE honesty kept.
 
-## v1.3.2 (2026-12-29) store readiness + attraction photos + small-bug sweep
+## v1.4.0 (2026-12-29) store readiness + attraction photos + small-bug sweep
 Store readiness: full Privacy/Terms/Delete-account pages (standalone
 URLs + in-app), in-app account deletion for customers/staff (manager/
 owner refused honestly with the transfer route), richer PWA manifest

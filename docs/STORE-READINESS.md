@@ -1,4 +1,4 @@
-# Zaiqa — Store Readiness (v1.3.2, 2026-12-29)
+# Zaiqa — Store Readiness (v1.4.0, 2026-12-29)
 
 Store-ready PWA audit + code fixes, done **locally**. Nothing here is a
 store submission: developer accounts, fees, signing keys, real
@@ -22,7 +22,7 @@ labelled, phone-less, halal-unverified, ordering/reviews off.
 | Data safety declarations | PASS (filled below) | Owner copies into Play Console / App Store Connect and re-checks against live behaviour |
 | Age rating / content | PASS (notes below) | Questionnaire answers prepared; final rating is the stores' |
 | Permissions | PASS | None requested — see audit below |
-| Version sync | PASS | 1.3.2 in `package.json`, `lib/core.mjs`, `public/version.json`, `public/update.js`, `public/sw.js`, tests |
+| Version sync | PASS | 1.4.0 in `package.json`, `lib/core.mjs`, `public/version.json`, `public/update.js`, `public/sw.js`, tests |
 | Tests/build | PASS | `npm test` + `npm run build` (counts in the ship report) |
 
 ## PNG icons/screenshots for stores (owner step)
