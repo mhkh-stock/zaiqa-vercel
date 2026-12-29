@@ -404,3 +404,20 @@ by this change.
   Messages, Accounts, Audit log last; vendor Approve/Reject first
   in row actions, Users before Clean old test accounts, Audit log
   before Backup export.
+
+## v1.4.11 (2026-12-29) Mark-as-real fix + test cleanup guidance (local, not pushed)
+- Root cause: seeded SAMPLE listings have no manager, no phone and a
+  SAMPLE name, but Mark as real only asked for a verification reason and
+  then 409'd on those missing fields — there was no UI path to supply
+  them, so Sample status silently never changed.
+- Fix: one guided modal (real name, manager account ID, real
+  delivery/WhatsApp phone, verification reason) -> backend validates
+  active manager + PK phone + non-SAMPLE/TEST name, flips `is_demo`
+  off, updates name/slug/phone/manager, de-samples menu dish names,
+  audits the reason, and returns `is_sample:false` + next step
+  (assign/verify an active plan before it goes public). Failures show
+  "Not marked real: <exact reason>".
+- Admin vendor list now carries explicit `is_demo`.
+- Test-residue cleanup guidance in Admin -> Accounts: suspend TEST
+  vendors, unpublish TEST plans, check TEST orders/reviews, delete old
+  test accounts, confirm in Audit log.

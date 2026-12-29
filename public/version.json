@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.10",
+  "version": "1.4.11",
   "buildDate": "2026-12-29",
-  "notes": "Options in a clearer order everywhere — profile, login/register, restaurant, cart and dashboards. Log out stays last."
+  "notes": "Mark as real now works in one guided step: real name, manager and phone together, with a clear result."
 }

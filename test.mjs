@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.10'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.11'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.10',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.11',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -500,10 +500,27 @@ async function handlerTests(){
   check('invalid base64 upload rejected',r.status===400,r.data);
   r=await owner.req('POST','/api/admin/vendors/'+mgr2Vid+'/reject',{});
   check('admin reject needs reason',r.status===400,r.data);
+  await owner.req('POST',`/api/admin/users/${mgrId}/activate`,{});
   await store.update('vendors',1,{manager_id:mgrId,delivery_phone:'03001234567'});
   r=await owner.req('POST','/api/admin/vendors/1/mark-real',{});
   check('mark-real blocked while name says SAMPLE',r.status===409&&/SAMPLE/.test(r.data.error),r.data);
   await store.update('vendors',1,{manager_id:null,delivery_phone:''});
+  // v1.4.11 guided Mark-as-real: seeded SAMPLE has no manager/phone and a
+  // SAMPLE name; one call with real name+manager+phone+reason must flip it.
+  r=await owner.req('POST','/api/admin/vendors/3/mark-real',{name:'Burns Road Nihari',manager_id:mgrId,delivery_phone:'03007654321'});
+  check('v1411 mark-real needs verification reason',r.status===400,r.data);
+  r=await owner.req('POST','/api/admin/vendors/3/mark-real',{name:'SAMPLE Nihari',manager_id:mgrId,delivery_phone:'03007654321',reason:'visited and verified'});
+  check('v1411 mark-real rejects SAMPLE name clearly',r.status===409&&/real restaurant name/.test(r.data.error),r.data);
+  r=await owner.req('POST','/api/admin/vendors/3/mark-real',{name:'Burns Road Nihari',manager_id:mgrId,delivery_phone:'03007654321',reason:'visited, phone and prices verified'});
+  check('v1411 mark-real flips sample in one step',r.status===200&&r.data.is_sample===false&&r.data.is_demo===false&&r.data.slug==='burns-road-nihari'&&r.data.is_public===false&&/active plan/.test(r.data.next_step),r.data);
+  check('v1411 mark-real stored real fields + menu de-sampled',
+    (await store.get('vendors',3)).is_demo===0&&(await store.get('vendors',3)).manager_id===mgrId
+    &&(await store.get('menu_items',4)).name==='Beef Nihari');
+  r=await owner.req('GET','/api/admin/vendors');
+  const admReal=r.data.vendors.find(v=>v.id===3);
+  check('v1411 admin list shows real not sample',admReal&&admReal.is_sample===false&&admReal.is_demo===false&&admReal.delivery_phone==='03007654321',admReal);
+  r=await anon.req('GET','/api/vendors?q=Burns%20Road%20Nihari');
+  check('v1411 converted real hidden until active plan',!r.data.vendors.some(v=>v.id===3),r.data);
 
   // v1.3.4 admin bootstrap: token setup, DB hash first, disabled after,
   // admin creates/deletes dashboard accounts, no Brevo needed.
@@ -812,11 +829,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.10',version.version==='1.4.10'&&pkg.version==='1.4.10');
+  check('version in sync 1.4.11',version.version==='1.4.11'&&pkg.version==='1.4.11');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.10"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.11"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1043,6 +1060,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     && seq(appJs,['<h3>Audit log','<h3>Backup export</h3>']));
   check('v1.4.10 admin vendor decision before assign, emergency last',
     seq(appJs,['>Approve</button>','>Assign manager</button>','>Emergency rename</button>']));
+  check('v1411 mark-real guided modal + cleanup guidance',
+    appJs.includes('Real restaurant name (no SAMPLE/TEST)')&&appJs.includes('Manager account ID (see Accounts)')
+    &&appJs.includes('Not marked real: ')&&appJs.includes('Test-residue cleanup order'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
