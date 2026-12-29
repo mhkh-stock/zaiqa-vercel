@@ -150,9 +150,11 @@ INSERT INTO vendors (name,slug,category,city,area,description,status,open,delive
    'Sample listing to show how Zaiqa looks. Not a real restaurant; ordering is off.',
    'approved',1,0,0,0,'',now(),1,'Cash on Delivery');
 INSERT INTO menu_items (vendor_id,name,description,price_pkr,category,available)
-  SELECT id,'SAMPLE Chapli Kabab (plate)','Sample dish',450,'Desi',1 FROM vendors WHERE slug='sample-chapli-kabab-house';
+  SELECT id,'SAMPLE Chapli Kabab (plate)','Sample dish',450,'Desi',1 FROM vendors WHERE slug='sample-chapli-kabab-house'
+  AND NOT EXISTS (SELECT 1 FROM menu_items WHERE name='SAMPLE Chapli Kabab (plate)');
 INSERT INTO menu_items (vendor_id,name,description,price_pkr,category,available)
-  SELECT id,'SAMPLE Beef Nihari','Sample dish',650,'Desi',1 FROM vendors WHERE slug='sample-burns-road-nihari';
+  SELECT id,'SAMPLE Beef Nihari','Sample dish',650,'Desi',1 FROM vendors WHERE slug='sample-burns-road-nihari'
+  AND NOT EXISTS (SELECT 1 FROM menu_items WHERE name='SAMPLE Beef Nihari');
 INSERT INTO vendor_hours (vendor_id,day_of_week,open_time,close_time,closed) VALUES
   ((SELECT id FROM vendors WHERE slug='sample-chapli-kabab-house'),0,'11:00','23:00',0),
   ((SELECT id FROM vendors WHERE slug='sample-chapli-kabab-house'),1,'11:00','23:00',0),

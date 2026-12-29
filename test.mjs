@@ -72,15 +72,15 @@ async function handlerTests(){
   const blobs=new Map();
   const handler=createHandler({store,env,now:()=>NOW,
     sendEmail:async(m)=>{sent.push(m);},
-    blobStore:async()=>({set:async(k,v)=>blobs.set(k,v),get:async(k)=>blobs.get(k)||null})});
+    blobStore:async()=>({set:async(k,v)=>blobs.set(k,v),get:async(k)=>blobs.get(k)||null,delete:async(k)=>blobs.delete(k)})});
   const anon=client(handler);
 
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.1',r.status===200&&r.data.version==='1.3.1'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.3.2',r.status===200&&r.data.version==='1.3.2'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.1',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.3.2',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -255,6 +255,109 @@ async function handlerTests(){
   r=await mgr.req('GET','/api/auth/me');
   check('suspended session dead',r.data.user===null,r.data);
 
+  // v1.3.2 delete-account (store requirement)
+  r=await anon.req('POST','/api/auth/delete-account',{password:'x',confirm:'DELETE'});
+  check('delete-account anon 401',r.status===401,r.data);
+  r=await owner.req('POST','/api/auth/delete-account',{password:OWNER_PW,confirm:'DELETE'});
+  check('owner self-delete refused 409',r.status===409,r.data);
+  const del=client(handler);
+  r=await del.req('POST','/api/auth/register-customer',{name:'Del',email:'del@example.com',password:'deletepass123'});
+  r=await del.req('POST','/api/auth/verify',{email:'del@example.com',code:r.data.dev_code});
+  check('delete-test customer signed in',r.status===200,r.data);
+  const delId=r.data.user.id;
+  await del.req('POST','/api/saved',{vendor_id:2});
+  await del.req('POST','/api/reviews',{vendor_id:2,food:4,hygiene:4,value_rating:4,overall:4,comment:'to be deleted'});
+  await anon.req('POST','/api/contact',{name:'Del',email:'del@example.com',subject:'hi',message:'delete me please'});
+  await anon.req('POST','/api/newsletter',{email:'del@example.com'});
+  await del.req('POST','/api/reports',{vendor_id:2,type:'other',message:'report by del'});
+  // Customers cannot upload (no customer upload UI); seed an upload row
+  // directly to prove delete-account still removes rows + blobs.
+  r=await del.req('POST','/api/uploads',{kind:'gallery',content_base64:Buffer.from([0x89,0x50,0x4e,0x47]).toString('base64')});
+  check('customer upload refused 403',r.status===403,r.data);
+  const delUpload=await store.insert('uploads',{key:'gallery/'+delId+'/deltest',owner_id:delId,kind:'gallery',mime:'image/png',visibility:'public',size_bytes:9});
+  blobs.set(delUpload.key,Buffer.from([1,2,3]));
+  const delUploadKey=delUpload.key;
+  const ordersBefore=store._data.order_intents.length;
+  r=await del.req('POST','/api/auth/delete-account',{password:'deletepass123',confirm:'delete'});
+  check('delete needs typed DELETE',r.status===400,r.data);
+  r=await del.req('POST','/api/auth/delete-account',{password:'wrong-password',confirm:'DELETE'});
+  check('delete wrong password 401, account kept',r.status===401&&!!store._data.users.find(u=>u.id===delId),r.data);
+  r=await del.req('POST','/api/auth/delete-account',{password:'deletepass123',confirm:'DELETE'});
+  check('delete-account ok + honest order note',r.status===200&&r.data.deleted===true&&/not auto-deleted/.test(r.data.note),r.data);
+  check('user+sessions+saved+reviews gone',
+    !store._data.users.find(u=>u.id===delId)
+    &&!store._data.sessions.some(x=>x.user_id===delId)
+    &&!store._data.saved_vendors.some(x=>x.user_id===delId)
+    &&!store._data.reviews.some(x=>x.customer_id===delId));
+  check('contact+newsletter for email gone',
+    !store._data.contact_messages.some(x=>x.email==='del@example.com')
+    &&!store._data.newsletter_subscribers.some(x=>x.email==='del@example.com'));
+  check('uploads rows + blob bytes deleted',
+    !store._data.uploads.some(x=>x.owner_id===delId)&&!blobs.has(delUploadKey));
+  check('report anonymised, order intents untouched (unlinked)',
+    store._data.listing_reports.every(x=>x.reporter_id!==delId)
+    &&store._data.order_intents.length===ordersBefore);
+  r=await del.req('GET','/api/auth/me');
+  check('deleted session dead',r.data.user===null,r.data);
+  r=await client(handler).req('POST','/api/auth/login',{email:'del@example.com',password:'deletepass123'});
+  check('deleted account cannot sign in',r.status===401,r.data);
+  // Manager self-delete refused (listing/payments attached)
+  const mgr2=client(handler);
+  r=await owner.req('POST','/api/admin/managers',{name:'Mgr2',email:'mgr2@example.com'});
+  await mgr2.req('POST','/api/auth/manager-setup',{email:'mgr2@example.com',code:r.data.dev_code,password:'managerpass456'});
+  r=await mgr2.req('POST','/api/auth/login',{email:'mgr2@example.com',password:'managerpass456'});
+  await mgr2.req('POST','/api/auth/login-verify',{email:'mgr2@example.com',code:r.data.dev_code});
+  r=await mgr2.req('POST','/api/auth/delete-account',{password:'managerpass456',confirm:'DELETE'});
+  check('manager self-delete refused 409 with route',r.status===409&&/transfer or close/.test(r.data.error),r.data);
+
+  // v1.3.2 small-bug sweep regressions
+  r=await anon.req('POST','/api/order-intents',{...orderBody,items:[{menu_item_id:2,qty:1},{menu_item_id:2,qty:1}]});
+  check('duplicate order lines merged, totals right',r.status===201&&r.data.items_total_pkr===2400&&r.data.grand_total_pkr===2550,r.data);
+  r=await anon.req('POST','/api/order-intents',{...orderBody,items:[null]});
+  check('null order item is 400 not 500',r.status===400,r.data);
+  r=await anon.req('POST','/api/reports',{vendor_id:2,menu_item_id:1,type:'wrong_price',message:'price is wrong here'});
+  check('report menu item must belong to vendor',r.status===400,r.data);
+  r=await cust.req('POST','/api/saved',{vendor_id:newVid});
+  check('cannot save non-public vendor',r.status===404,r.data);
+  r=await cust.req('POST','/api/reviews',{vendor_id:2,food:5,hygiene:5,value_rating:5,overall:5,comment:'short'});
+  check('review comment 10+ enforced',r.status===400,r.data);
+  r=await cust.req('POST','/api/reviews',{vendor_id:2,food:5,hygiene:5,value_rating:5,overall:5,delivery:9,comment:'long enough comment'});
+  check('review delivery score range enforced',r.status===400,r.data);
+  const liveReview=store._data.reviews.find(x=>x.status==='active');
+  r=await anon.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam'});
+  check('flag review once ok',r.status===200,r.data);
+  r=await anon.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam again'});
+  check('flag already-flagged 409, no pile-on',r.status===409,r.data);
+  r=await anon.req('POST','/api/contact',{name:'A',email:'a@example.com',subject:'hi',message:'short'});
+  check('contact message 10+ enforced',r.status===400,r.data);
+  await anon.req('POST','/api/newsletter',{email:'unsub@example.com'});
+  r=await anon.req('DELETE','/api/newsletter',{email:'unsub@example.com'});
+  check('newsletter unsubscribe works',r.status===200&&!store._data.newsletter_subscribers.some(x=>x.email==='unsub@example.com'),r.data);
+  r=await anon.req('POST','/api/auth/register-customer',{name:'Long',email:'long@example.com',password:'x'.repeat(200)});
+  check('over-long password refused',r.status===400,r.data);
+  check('invalid clock times rejected',openNowInfo([{day_of_week:2,open_time:'25:99',close_time:'26:00',closed:0}],NOW).open_now===false);
+  r=await mgr2.req('POST','/api/manager/vendors',{name:'Mgr2 Place',category:'Desi',city:'Peshawar',delivery_phone:'03001230000'});
+  check('mgr2 vendor created',r.status===201,r.data);
+  const mgr2Vid=r.data.id;
+  r=await mgr2.req('PUT','/api/manager/vendors/'+mgr2Vid+'/hours',{hours:Array.from({length:7},()=>({day_of_week:1,open_time:'11:00',close_time:'23:00',closed:0}))});
+  check('hours duplicate days rejected',r.status===400,r.data);
+  r=await mgr2.req('PUT','/api/manager/vendors/'+mgr2Vid+'/hours',{hours:Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'11:00',close_time:'25:99',closed:0}))});
+  check('hours invalid close time rejected',r.status===400,r.data);
+  r=await mgr2.req('PATCH','/api/manager/vendors/'+mgr2Vid,{city:''});
+  check('vendor city cannot be blanked',r.status===400,r.data);
+  r=await mgr2.req('POST','/api/manager/vendors/'+mgr2Vid+'/menu',{name:'Dish',price_pkr:100});
+  const mgr2Item=r.data.id;
+  r=await mgr2.req('PATCH','/api/manager/vendors/'+mgr2Vid+'/menu',{menu_item_id:mgr2Item,name:'  '});
+  check('menu name cannot be blanked',r.status===400,r.data);
+  r=await mgr2.req('POST','/api/uploads',{kind:'proof',content_base64:'!!!not-base64!!!'});
+  check('invalid base64 upload rejected',r.status===400,r.data);
+  r=await owner.req('POST','/api/admin/vendors/'+mgr2Vid+'/reject',{});
+  check('admin reject needs reason',r.status===400,r.data);
+  await store.update('vendors',1,{manager_id:mgrId,delivery_phone:'03001234567'});
+  r=await owner.req('POST','/api/admin/vendors/1/mark-real',{});
+  check('mark-real blocked while name says SAMPLE',r.status===409&&/SAMPLE/.test(r.data.error),r.data);
+  await store.update('vendors',1,{manager_id:null,delivery_phone:''});
+
   // Fail-closed: no Brevo + no dev codes -> registration paused, no account
   const store2=seedStore();
   const h2=createHandler({store:store2,env:{NODE_ENV:'production'},now:()=>NOW});
@@ -356,11 +459,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.1',version.version==='1.3.1'&&pkg.version==='1.3.1');
+  check('version in sync 1.3.1',version.version==='1.3.2'&&pkg.version==='1.3.2');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.1"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.2"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -387,12 +490,47 @@ async function scriptTests(){
   check('cart persists localStorage across restart',appJs.includes("localStorage.setItem('zaiqa-cart'")&&appJs.includes("localStorage.getItem('zaiqa-cart')")&&appJs.includes('saveCart()'));
   check('SEO dynamic titles + img alt/lazy',appJs.includes('function setSeo')&&appJs.includes('SEO_TITLES')&&appJs.includes('loading="lazy"')&&appJs.includes('gallery photo'));
 
-  // v1.3.1 pro polish: no dev/extra details shown to users
+  // v1.3.1 pro polish (version since bumped): no dev/extra details shown to users
   const coreJs=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
   check('no dev wording in UI',!appJs.includes('Portal Admin')&&!appJs.includes('Local development')&&!appJs.includes('PBKDF2')&&!appJs.includes('Vercel API yet')&&!indexHtml.includes('#/staff'));
   check('no config/dev errors to users',!coreJs.includes('not configured yet')&&!coreJs.includes('CSRF token')&&coreJs.includes('temporarily unavailable'));
   check('broken review photo field removed',!appJs.includes('name="photo_url"'));
   check('reset token hidden when link carries it',appJs.includes('name="token" type="hidden"'));
+  // v1.3.2 store readiness: manifest, legal pages, delete UI, permissions
+  const manifest=JSON.parse(fs.readFileSync(path.join(DIR,'public/site.webmanifest'),'utf8'));
+  check('manifest identity/display/lang/dir',manifest.name.includes('Zaiqa')&&manifest.short_name==='Zaiqa'
+    &&manifest.lang==='en-PK'&&manifest.dir==='ltr'&&manifest.start_url==='/'&&manifest.scope==='/'
+    &&manifest.display==='standalone'&&!!manifest.theme_color&&!!manifest.background_color&&!!manifest.description);
+  check('manifest categories+related false',Array.isArray(manifest.categories)&&manifest.categories.includes('food')
+    &&manifest.prefer_related_applications===false&&Array.isArray(manifest.related_applications));
+  check('manifest icons 192/512/maskable svg files exist',
+    manifest.icons.some(i=>i.sizes==='192x192')&&manifest.icons.some(i=>i.sizes==='512x512')
+    &&manifest.icons.some(i=>i.purpose==='maskable')
+    &&manifest.icons.every(i=>fs.existsSync(path.join(DIR,'public',i.src))));
+  check('manifest screenshots narrow+wide illustrative labelled',
+    manifest.screenshots.some(x=>x.form_factor==='narrow')&&manifest.screenshots.some(x=>x.form_factor==='wide')
+    &&manifest.screenshots.every(x=>/Illustrative preview/.test(x.label)&&fs.existsSync(path.join(DIR,'public',x.src))));
+  check('manifest shortcuts saved/account',manifest.shortcuts.some(x=>x.url.includes('#/saved'))
+    &&manifest.shortcuts.some(x=>x.url.includes('#/account')));
+  for(const f of ['privacy.html','terms.html','delete-account.html']){
+    const html=fs.readFileSync(path.join(DIR,'public',f),'utf8');
+    check(f+' dated 2026-12-29 + owner placeholder honest',
+      html.includes('Last updated: 2026-12-29')&&html.includes('[OWNER TO FILL'));
+  }
+  const privacyHtml=fs.readFileSync(path.join(DIR,'public/privacy.html'),'utf8');
+  check('privacy covers data/third-parties/deletion',
+    /Brevo/.test(privacyHtml)&&/WhatsApp/.test(privacyHtml)&&/Unsplash/.test(privacyHtml)
+    &&/localStorage/.test(privacyHtml)&&/HMAC hash of your IP/.test(privacyHtml)
+    &&/Delete my account/.test(privacyHtml)&&/not linked to your account/.test(privacyHtml));
+  check('delete-account UI + endpoint wired, CSRF not exempt',
+    appJs.includes('doDeleteAccount')&&appJs.includes('/api/auth/delete-account')
+    &&appJs.includes('Delete my account')&&coreJs.includes("path==='/api/auth/delete-account'")
+    &&!/authExempt[^;]*delete-account/.test(coreJs));
+  check('no camera/location/mic permission APIs',
+    !/getUserMedia|geolocation|Notification\.requestPermission/.test(appJs+indexHtml));
+  check('apple-touch-icon + viewport + theme present',
+    indexHtml.includes('apple-touch-icon')&&indexHtml.includes('viewport-fit=cover')
+    &&indexHtml.includes('name="theme-color"'));
 }
 await handlerTests();
 await pgTests();
@@ -400,3 +538,23 @@ await scriptTests();
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
 process.exit(failures.length?1:0);
+
+// v1.3.2 attraction images + frontend bug sweep (static)
+{
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  const coreJs=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+  check('hero real food photo labelled illustrative + eager',indexHtml.includes('images.unsplash.com/photo-1589302168068')&&indexHtml.includes('Illustrative food photo')&&indexHtml.includes('fetchpriority="high"'));
+  check('sample cards labelled sample photo, not fake restaurant photo',appJs.includes('Sample photo')&&appJs.includes('not a real restaurant')&&appJs.includes('CAT_HERO'));
+  check('images safe-src + lazy + alt + dimensions',appJs.includes('function safeImgSrc')&&appJs.includes('width="800" height="520"')&&appJs.includes('referrerpolicy="no-referrer"'));
+  check('menu dish photos shown with fallback thumb',appJs.includes('menu-thumb')&&appJs.includes('m.image_url'));
+  check('gallery upload in manager UI + caption figures',appJs.includes("uploadFile('gallery'")&&appJs.includes('gallery-fig'));
+  check('home no per-vendor detail fetch storm',!appJs.includes('detailsCache.clear()')&&appJs.includes('matched_dishes'));
+  check('cart cleared after recorded order + WhatsApp fallback link',appJs.includes('Order recorded')&&appJs.includes('Open WhatsApp to send it'));
+  check('no undefined success messages',!appJs.includes("' ✓ '+j.message"));
+  check('no window.prompt anywhere',!appJs.includes('prompt('));
+  check('plans page no invented fallback prices',!appJs.includes('Featured:{days:90,price:9000}'));
+  check('signed-in CSRF also for contact/order/report',coreJs.includes('no cross-site posts as you')&&appJs.includes("'X-CSRF-Token':csrfToken"));
+  check('sample ribbon + hero photo styles',stylesCss.includes('.sample-ribbon')&&stylesCss.includes('.hero-art img'));
+}

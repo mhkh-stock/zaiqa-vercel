@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy Policy — Zaiqa</title>
+<meta name="description" content="How Zaiqa collects, uses, shares, retains and deletes your personal data.">
+<meta name="theme-color" content="#2e7d32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<style>
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;margin:0;background:#f4f8f2;color:#1d241a;line-height:1.6}
+main{max-width:820px;margin:0 auto;padding:28px 20px 64px}
+h1{color:#1b5e20}h2{color:#2e7d32;margin-top:32px}
+a{color:#2e7d32}.panel{background:#fff;border-radius:16px;padding:24px 28px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.placeholder{background:#fff8e1;border:2px dashed #f9a825;border-radius:12px;padding:14px 18px}
+.muted{color:#616161}
+</style>
+</head>
+<body>
+<main>
+<p><a href="/">← Back to Zaiqa</a></p>
+<div class="panel">
+<h1>Privacy Policy</h1>
+<p class="muted">Last updated: 2026-12-29</p>
+<p>Zaiqa is a directory of food businesses across Pakistan. This policy explains what personal data Zaiqa collects, why, who it is shared with, how long it is kept, and the choices you have. We do not sell your personal data, and Zaiqa has no advertising or third-party analytics trackers.</p>
+
+<h2>Who is responsible</h2>
+<div class="placeholder">
+<p><b>[OWNER TO FILL BEFORE STORE SUBMISSION: legal/operator name, postal address, privacy contact email, and phone/WhatsApp if offered.]</b></p>
+<p>Until the owner fills this in, use the <a href="/#/contact">Contact form</a> in the app for privacy questions. Do not submit this app to an app store with this placeholder still showing.</p>
+</div>
+
+<h2>Data we collect and why</h2>
+<ul>
+<li><b>Account:</b> your name and email address, your role (customer, restaurant manager, staff or owner), account status and creation date. Your password is never stored in plain text — only a salted PBKDF2 hash. Email verification, login and password-reset codes/tokens are also stored only as hashes, with short expiry times. We use this to create and secure your account and to email you sign-in and reset codes.</li>
+<li><b>Sessions:</b> a hashed session token, a CSRF token and an expiry time, matched to an HttpOnly cookie in your browser. Sessions last up to 7 days and are revoked when you log out, change/reset your password, are suspended, or delete your account.</li>
+<li><b>Orders (WhatsApp order intents):</b> when you order, we record your name, mobile number, delivery address, any instructions, the dishes and quantities, prices, delivery fee, total and chosen payment method, plus the restaurant. We record this first, then open WhatsApp with a pre-filled message so the restaurant can confirm. Zaiqa takes no online payment — you pay the restaurant directly (for example cash on delivery). Order records are <b>not linked to your account</b> (you can order without an account), which matters for deletion — see below.</li>
+<li><b>Contact messages:</b> name, email, subject and message, so we can reply.</li>
+<li><b>Newsletter:</b> your email address, only if you subscribe.</li>
+<li><b>Saved places:</b> which restaurants a signed-in customer saved.</li>
+<li><b>Reviews and flags:</b> your star ratings and comment (linked to your account; shown publicly without your name), and any review flags/reports you send.</li>
+<li><b>Listing reports:</b> the restaurant, report type and your message, linked to your account if you were signed in.</li>
+<li><b>Notifications:</b> in-app notices for your account (for example order-intent or review alerts for restaurant managers).</li>
+<li><b>Restaurant/manager data:</b> business name, category, city, area, address, description, delivery phone/WhatsApp number, map and photo links, menu items and prices, opening hours, halal declaration/verification status, gallery photos, certificates and subscription payment references/proofs that managers submit. Public listing details are shown publicly; payment proofs and certificates are private (owner and uploader only).</li>
+<li><b>Uploads:</b> files managers upload (payment proofs, certificates, gallery/menu/vendor images), stored with their type and size. Private files are served only to the owner or the uploader.</li>
+<li><b>Abuse prevention:</b> for rate-limiting sign-ups, logins, orders, contact, newsletter, reports and reviews, we store a one-way HMAC hash of your IP address with the action type and time — not the raw IP address. These throttle records are pruned after about 24 hours.</li>
+<li><b>Audit log:</b> administrative actions (for example approvals, suspensions, exports, account deletions) with the actor's role, so the service can be run safely.</li>
+<li><b>On your device:</b> your cart and chosen city are kept in your browser's localStorage so they survive reloads and app updates; a short-lived sessionStorage flag supports the update restart. Clearing your browser/app data removes these. We do not use advertising cookies.</li>
+</ul>
+<p>Zaiqa does <b>not</b> collect your precise device location, contacts, camera or microphone data, and does not ask for camera, location or notification permission. A delivery address is only what you type into the order form.</p>
+
+<h2>Who data is shared with</h2>
+<ul>
+<li><b>The restaurant you order from:</b> your WhatsApp order message (name, phone, address, dishes, total) goes to that restaurant through WhatsApp, and the recorded order intent is visible to that restaurant's manager/staff and the Zaiqa owner. WhatsApp's own privacy policy applies to the chat.</li>
+<li><b>Vercel</b> hosts the app and its functions; <b>Neon (Postgres)</b> stores the database, including upload bytes. They process data on our behalf to run the service.</li>
+<li><b>Brevo</b> sends account emails (verification, login, setup and password-reset codes/links) to your email address.</li>
+<li><b>Unsplash</b> serves some generic food/category photos; loading those images sends your IP address and browser details to Unsplash, as with any image host. Restaurant-provided photo/map links may similarly load from their hosts.</li>
+<li>We may disclose data if required by law, or to protect users and the service from fraud or abuse. We do not sell personal data and do not share it for advertising.</li>
+</ul>
+
+<h2>Security</h2>
+<p>Data travels over HTTPS (TLS) between your device and Zaiqa. Passwords and codes are hashed, sessions use HttpOnly cookies with CSRF protection, private uploads are access-checked, and sensitive actions are rate-limited. No system is perfectly secure; tell us promptly via the contact route above if you suspect misuse of your account.</p>
+
+<h2>How long we keep data</h2>
+<ul>
+<li>Account, saved places, reviews and notifications: until you delete your account (below) or ask us to remove them.</li>
+<li>Sessions: up to 7 days, or until revoked. Verification/login codes: about 10 minutes. Password-reset links: 30 minutes.</li>
+<li>IP-hash throttle records: pruned after about 24 hours.</li>
+<li>Order intents, contact messages, newsletter emails, listing reports, restaurant records, payment references/proofs and audit entries: kept while needed to run the service, resolve disputes, prevent fraud and meet legal/tax obligations, then deleted or anonymised. The owner must publish exact retention periods here before store submission: <b>[OWNER TO FILL: retention period for order records, contact messages, payment proofs and audit log.]</b></li>
+<li>Backups/exports, if the owner makes them, may retain deleted data until those backups rotate out: <b>[OWNER TO FILL: backup rotation period.]</b></li>
+</ul>
+
+<h2>Deleting your account and your data</h2>
+<p>Signed-in <b>customers</b> (and staff) can delete their own account in the app: <b>Profile → Delete my account</b>, confirm with your password and by typing DELETE. Deletion immediately revokes all sessions and deletes your account, saved places, reviews, notifications and uploaded files, deletes contact messages and any newsletter subscription matching your account email, and anonymises your identity on reports/flags/audit entries.</p>
+<p>Honest limits: order intents are not linked to accounts, so they are <b>not</b> auto-deleted by account deletion; the WhatsApp message already sent to a restaurant is in that chat and cannot be recalled by Zaiqa. To request deletion of an order record, contact us with the order reference (for example ZQ-123) and the phone number used. Restaurant <b>manager</b> accounts cannot self-delete because listings, payments and certificates hang off them — a manager asks the owner to transfer or close the listing first, then the owner deletes/anonymises the account. The owner account is controlled by server configuration and cannot be deleted in the app.</p>
+<p>See also the <a href="/delete-account.html">account deletion page</a>.</p>
+
+<h2>Your rights and choices</h2>
+<p>You can ask us to access, correct, export or delete your personal data, object to or restrict its use, and withdraw consent where consent was the basis (for example newsletter emails — every subscription can be removed on request). Contact us via the route at the top; we may need to verify it is you (for example from your account email) before acting. You can also delete your account yourself as above, clear localStorage/cart in your browser, and stop using WhatsApp ordering by contacting restaurants directly instead.</p>
+
+<h2>Children</h2>
+<p>Zaiqa is a general-audience food directory and is not directed at children. Accounts and ordering are for people old enough to enter a purchase arrangement under applicable law. If a child's data was provided without appropriate consent, contact us and we will delete it.</p>
+
+<h2>Sample listings</h2>
+<p>Listings marked <b>Sample</b> are examples, not real restaurants. They have no real phone number, are not halal-verified, and cannot take orders or reviews.</p>
+
+<h2>Changes</h2>
+<p>We will update this page when our data practices change and change the “Last updated” date above. Material changes will be announced in the app where practical.</p>
+
+<p><a href="/terms.html">Terms of Use</a> · <a href="/delete-account.html">Delete your account</a> · <a href="/">Zaiqa home</a></p>
+</div>
+</main>
+</body>
+</html>

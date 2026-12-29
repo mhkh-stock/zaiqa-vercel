@@ -21,27 +21,46 @@ try{ const savedCart=JSON.parse(localStorage.getItem('zaiqa-cart')||'null');
   if(savedCart&&savedCart.items){ cartVendorId=savedCart.vendorId||null;
     for(const [k,v] of Object.entries(savedCart.items)){ const q=Math.min(20,Math.max(0,Number(v)||0)); if(q) cart[k]=q; } } }catch(e){}
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-const FALLBACK_IMG = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800';
+const FALLBACK_IMG = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80';
+// Generic category food photos (Unsplash, same licensed pattern as the
+// category circles) — used ONLY as clearly-labelled illustrative art,
+// never presented as a specific restaurant's own photo.
+const CAT_HERO = {
+  'Desi':'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=900&q=80',
+  'BBQ':'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=80',
+  'Karahi':'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=900&q=80',
+  'Fast Food':'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=900&q=80',
+  'Sweets':'https://images.unsplash.com/photo-1551024506-0bccd828d307?auto=format&fit=crop&w=900&q=80',
+  'Chinese':'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=900&q=80',
+  'Bakery':'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=900&q=80',
+  'Beverages':'https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=900&q=80',
+};
 const CAT_PHOTOS = {
-  'All': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=200',
-  'Desi': 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?w=200',
-  'BBQ': 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=200',
-  'Karahi': 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=200',
-  'Fast Food': 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=200',
-  'Sweets': 'https://images.unsplash.com/photo-1551024506-0bccd828d307?w=200',
-  'Chinese': 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?w=200',
-  'Bakery': 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=200',
-  'Beverages': 'https://images.unsplash.com/photo-1544145945-f90425340c7e?w=200',
+  'All': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=200&q=80',
+  'Desi': 'https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=200&q=80',
+  'BBQ': 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=200&q=80',
+  'Karahi': 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=200&q=80',
+  'Fast Food': 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=200&q=80',
+  'Sweets': 'https://images.unsplash.com/photo-1551024506-0bccd828d307?auto=format&fit=crop&w=200&q=80',
+  'Chinese': 'https://images.unsplash.com/photo-1603894584373-5ac82b2ae398?auto=format&fit=crop&w=200&q=80',
+  'Bakery': 'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=200&q=80',
+  'Beverages': 'https://images.unsplash.com/photo-1544145945-f90425340c7e?auto=format&fit=crop&w=200&q=80',
 };
 const DEAL_PHOTOS = {
-  'Basic': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?w=800',
-  'Premium': 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800',
-  'Featured': 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?w=800',
+  'Basic': 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80',
+  'Premium': 'https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=800&q=80',
+  'Featured': 'https://images.unsplash.com/photo-1565557623262-b51c2513a641?auto=format&fit=crop&w=800&q=80',
 };
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function safeUrl(u){ try{ const x=new URL(String(u||'')); return (x.protocol==='https:'||x.protocol==='http:')?x.href:''; }catch(e){ return ''; } }
-function imgTag(src, cls, alt){
-  return `<img src="${esc(src||FALLBACK_IMG)}" class="${cls||''}" alt="${esc(alt||'Food photo')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`;
+function safeImgSrc(u){
+  const x=String(u||'');
+  if(x.startsWith('/api/uploads')||x.startsWith('/placeholder.svg')) return x;
+  return safeUrl(x);
+}
+function imgTag(src, cls, alt, eager){
+  const url=safeImgSrc(src)||FALLBACK_IMG;
+  return `<img src="${esc(url)}" class="${cls||''}" alt="${esc(alt||'Food photo')}" width="800" height="520" loading="${eager?'eager':'lazy'}"${eager?' fetchpriority="high"':''} decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`;
 }
 function halalBadge(v){
   if(v.halal_verified) return '<span class="badge halal">✓ Halal verified by Zaiqa</span>';
@@ -49,9 +68,16 @@ function halalBadge(v){
   return '<span class="badge warn">Halal status not verified</span>';
 }
 function vendorVisual(v, cls){
-  if(v.primary_image_url) return imgTag(v.primary_image_url, cls||'vimg', v.name);
+  const photo=safeImgSrc(v.primary_image_url)||safeImgSrc(v.banner_url);
+  if(photo) return imgTag(photo, cls||'vimg', v.name+' — restaurant photo');
+  if(v.is_sample){
+    // Decent front-page picture, honestly labelled: a generic category
+    // food photo, never claimed as this (sample) restaurant's own.
+    const art=CAT_HERO[v.category]||FALLBACK_IMG;
+    return `<span class="sample-art ${cls||''}">${imgTag(art, cls||'vimg', 'Illustrative '+(v.category||'food')+' photo — sample listing, not a real restaurant')}<span class="sample-ribbon">Sample photo</span></span>`;
+  }
   const initial=esc((v.category||'Z').trim()[0]||'Z');
-  return `<div class="vendor-placeholder ${cls||''}" role="img" aria-label="${esc(v.name)} — no photo provided"><span class="vp-initial">${initial}</span><span class="vp-label">${esc(v.category||'Food')} · ${esc(v.city||'Pakistan')}<br><small>${v.is_sample?'Sample listing':'Photo coming soon'}</small></span></div>`;
+  return `<div class="vendor-placeholder ${cls||''}" role="img" aria-label="${esc(v.name)} — no photo provided"><span class="vp-initial">${initial}</span><span class="vp-label">${esc(v.category||'Food')} · ${esc(v.city||'Pakistan')}<br><small>Photo coming soon</small></span></div>`;
 }
 async function getCsrf(){
   // Vercel API: the session CSRF token rides on /api/auth/me.
@@ -100,7 +126,7 @@ async function api(method, path, body){
   return j;
 }
 async function refreshMe(){
-  try{ const j = await fetch('/api/auth/me',{credentials:'include'}).then(r=>r.json()); me=j.user; csrfToken=j.csrf_token||csrfToken; }catch(e){ me=null; }
+  try{ const j = await fetch('/api/auth/me',{credentials:'include'}).then(r=>r.json()); me=j.user; csrfToken=j.csrf_token||null; }catch(e){ me=null; }
   const av = document.getElementById('avatarBox');
   if(av) av.textContent = me ? (me.name||'Z').trim()[0].toUpperCase() : 'Z';
   updateBellDot();
@@ -113,35 +139,19 @@ async function updateBellDot(){
   dot.hidden = true;
   if(!me) return;
   try{
-    if(me.role === 'owner'){
-      const rep = await api('GET','/api/admin/vendors');
-      if((rep.vendors||[]).some(v=>v.status==='pending'||v.status==='pending_update')) dot.hidden = false;
-    } else if(me.role === 'manager'){
-      const j = await api('GET','/api/manager/payments');
-      if((j.payments||[]).some(p=>p.status==='pending')) dot.hidden = false;
-    }
+    const j = await api('GET','/api/notifications');
+    if((j.unread||0) > 0) dot.hidden = false;
   }catch(e){ /* bell dot is best-effort only */ }
 }
 document.getElementById('bellBtn').onclick = ()=>{
   location.hash = me ? '#/account' : '#/login';
 };
-async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} me=null; location.hash='#/'; render(); }
+async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} me=null; csrfToken=null; savedIds=new Set(); location.hash='#/'; render(); }
 function animateCounters(){
   document.querySelectorAll('[data-count]').forEach(el=>{
     const target=Number(el.dataset.count)||0; let cur=0;
     const step=()=>{ cur+=Math.max(1,Math.round(target/25)); if(cur>=target) el.textContent=target; else { el.textContent=cur; requestAnimationFrame(step); } };
     step();
-  });
-}
-function drawChart(canvas, labels, values){
-  if(!canvas) return; const ctx=canvas.getContext('2d');
-  const W=canvas.width=canvas.offsetWidth*2, H=canvas.height=440;
-  ctx.clearRect(0,0,W,H); ctx.fillStyle='#e6f4e3'; ctx.fillRect(0,0,W,H);
-  const max=Math.max(1,...values); const bw=W/(values.length*1.6);
-  values.forEach((v,i)=>{ const h=(v/max)*(H-90); const x=20+i*(bw*1.6)+10;
-    ctx.fillStyle='#43a047'; ctx.fillRect(x,H-50-h,bw,h);
-    ctx.fillStyle='#1d241a'; ctx.font='22px sans-serif'; ctx.fillText(String(v),x,H-60-h);
-    ctx.fillStyle='#6b7280'; ctx.font='20px sans-serif'; ctx.fillText(String(labels[i]),x,H-18);
   });
 }
 function stars(n){ if(n==null) return '<span class="muted">No ratings yet</span>'; return '<span class="stars">★ '+n+'/5</span>'; }
@@ -199,21 +209,21 @@ async function render(){
   // so a stale query can never override the vendor route.
   if(route==='vendor'){ state.q=''; const s=document.getElementById('topSearch'); if(s) s.value=''; }
   try{
-    if(route==='' ) return renderHome(my);
-    if(route==='vendor') return renderVendor(param, my);
-    if(route==='offers') return renderOffers(my);
-    if(route==='saved') return renderSaved(my);
+    if(route==='' ) return await renderHome(my);
+    if(route==='vendor') return await renderVendor(param, my);
+    if(route==='offers') return await renderOffers(my);
+    if(route==='saved') return await renderSaved(my);
     if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/manager">List it on Zaiqa</a>.</p>');
     if(route==='contact') return renderContact();
-    if(route==='privacy') return renderStatic('Privacy Policy','<p>We store only what Zaiqa needs to work: your account details, saved places, reviews and messages, and the business details restaurants provide.</p><p>Passwords are stored securely and are never visible to us. We do not sell your personal data.</p>');
-    if(route==='terms') return renderStatic('Terms of Use','<p>Listings must be real food businesses, and restaurants are responsible for their menu prices and delivery promises.</p><p>Reviews must be honest and must not contain abuse, threats, spam or anyone\'s private contact details. We may remove reviews that break these rules.</p>');
+    if(route==='privacy') return renderPrivacy();
+    if(route==='terms') return renderTerms();
     if(route==='login') return renderLogin();
     if(route==='register') return renderRegister();
     if(route==='forgot-password') return renderForgot();
     if(route==='reset-password') return renderReset();
-    if(route==='manager') return renderManager(my);
+    if(route==='manager') return await renderManager(my);
     if(route==='staff') return renderStaff();
-    if(route==='admin') return renderAdmin(my);
+    if(route==='admin') return await renderAdmin(my);
     if(route==='account') return renderAccount();
     app.innerHTML='<p>Page not found. <a href="#/">Back to directory</a></p>';
   }catch(e){ paint(my, `<div class="err">${esc(e.message)}</div>`); }
@@ -222,16 +232,20 @@ async function loadVendors(){
   const params=new URLSearchParams();
   if(state.cat) params.set('category',state.cat);
   if(state.city) params.set('city',state.city);
-  const j=await fetch('/api/vendors?'+params.toString()).then(r=>r.json());
+  if(state.q) params.set('q',state.q);
+  const r=await fetch('/api/vendors?'+params.toString());
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error||'Could not load restaurants. Check your connection and try again.');
   vendorsCache=(j.vendors||[]).map(normalizeVendor); return vendorsCache;
 }
 window.scrollToVendors=()=>{ const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth'}); };
 window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth',block:'center'}); } return false; };
+function goHome(){ if((location.hash.replace(/^#\//,'')||'')===''){ renderHome(); } else { location.hash='#/'; } }
 window.clearFilters=()=>{ state.q=''; state.cat=''; state.city=''; state.openOnly=false; state.sort='';
   try{ localStorage.removeItem('zaiqa-city'); }catch(e){}
   const s=document.getElementById('topSearch'); if(s) s.value='';
   const ct=document.getElementById('deliverCityText'); if(ct) ct.textContent='All Pakistan';
-  renderHome(); };
+  goHome(); };
 window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; scrollToResults=true;
   // Search results live on the home page: from any other page, go home
   // through the route instead of painting home content under a vendor URL
@@ -242,10 +256,11 @@ async function buildCityMenu(){
   const menu=document.getElementById('cityMenu'); if(!menu) return;
   menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>';
   try{
-    if(!allVendorsCache){ const j=await fetch('/api/vendors').then(r=>r.json()); allVendorsCache=(j.vendors||[]).map(normalizeVendor); }
+    const j=await fetch('/api/vendors').then(r=>r.json());
+    allVendorsCache=(j.vendors||[]).map(normalizeVendor);
     const cities=[...new Set(allVendorsCache.map(v=>v.city).filter(Boolean))].sort();
     menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>'
-      +cities.map(c=>`<button type="button" onclick="setCity('${esc(c)}')">${esc(c)}</button>`).join('')
+      +cities.map(c=>`<button type="button" onclick="setCity(decodeURIComponent('${encodeURIComponent(c)}'))">${esc(c)}</button>`).join('')
       +(cities.length?'<div class="city-note">More cities coming soon.</div>':'<button type="button" disabled>No city listings yet</button>');
   }catch(e){ /* All Pakistan stays available */ }
 }
@@ -264,25 +279,14 @@ window.setCity=(city)=>{
   try{ if(state.city) localStorage.setItem('zaiqa-city',state.city); else localStorage.removeItem('zaiqa-city'); }catch(e){}
   document.getElementById('deliverCityText').textContent = state.city||'All Pakistan';
   const menu=document.getElementById('cityMenu'); if(menu) menu.hidden=true;
-  renderHome();
+  goHome();
 };
-window.setCategory=(cat)=>{ state.cat=cat||''; renderHome(); };
+window.setCategory=(cat)=>{ state.cat=cat||''; goHome(); };
 function priceRangeText(menu){
   const prices=(menu||[]).map(m=>Number(m.price_pkr)).filter(n=>Number.isFinite(n));
   if(!prices.length) return 'Prices on menu page';
   const lo=Math.min(...prices), hi=Math.max(...prices);
   return lo===hi ? ('PKR '+lo) : ('PKR '+lo+' – '+hi);
-}
-const detailsCache = new Map();
-async function getVendorDetails(v){
-  if(detailsCache.has(v.id)) return detailsCache.get(v.id);
-  let d = { priceText: 'Prices on menu page', dishes: [], menuLastUpdated: null };
-  try{ const j=await fetch('/api/vendors/'+v.id).then(r=>r.json()); if(j.vendor && j.vendor.menu){ d.priceText = priceRangeText(j.vendor.menu); d.dishes = j.vendor.menu.filter(m=>m.available).map(m=>({id:m.id,name:m.name,price:m.price_pkr})); d.menuLastUpdated = j.vendor.menu_last_updated; } }catch(e){}
-  detailsCache.set(v.id, d); return d;
-}
-async function priceRangeFor(v){
-  try{ const j=await fetch('/api/vendors/'+v.id).then(r=>r.json()); if(j.vendor && j.vendor.menu) return priceRangeText(j.vendor.menu); }catch(e){}
-  return 'Prices on menu page';
 }
 function vendorCard(v, priceText, dishLine){
   const del = v.delivery_enabled ? (v.delivery_time ? esc(v.delivery_time) : 'Delivery available') : 'Dine-in / takeaway';
@@ -291,7 +295,7 @@ function vendorCard(v, priceText, dishLine){
   const openLine = v.open_now ? `<span style="color:var(--green-dark);font-weight:700">● Open now${v.closes_at?(' · closes '+esc(v.closes_at)):''}</span>` : `<span class="muted">Closed${v.opens_at?(' · opens '+esc(v.opens_at)):''}</span>`;
   return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}">${vendorVisual(v,'vimg')}</a><div class="vbody">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
-    <button class="heart-btn${saved?' saved':''}" type="button" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-label="Save">${saved?'♥':'♡'}</button></div>
+    <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
     <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${halalBadge(v)}</div>
     <p class="vmeta">${stars(v.ratings.overall)} · ${v.ratings.count} reviews</p>
     <p class="vmeta">${openLine}</p>
@@ -308,18 +312,11 @@ function dealCard(plan, price, days, tagline){
 async function renderHome(my){ my = my ?? ++renderSeq;
   const cats=await fetch('/api/categories').then(r=>r.json()).catch(()=>({categories:[]}));
   const list=await loadVendors();
-  if(!allVendorsCache){ try{ const aj=await fetch('/api/vendors').then(r=>r.json()); allVendorsCache=(aj.vendors||[]).map(normalizeVendor); }catch(e){ allVendorsCache=list; } }
-  const realAll=allVendorsCache.filter(v=>!v.is_sample), sampleAll=allVendorsCache.filter(v=>v.is_sample);
-  detailsCache.clear();
-  const details = await Promise.all(list.map(v=>getVendorDetails(v)));
+  if(!state.cat&&!state.city&&!state.q) allVendorsCache=list;
   const q = state.q.toLowerCase();
-  let shown = list.map((v,i)=>({v, d:details[i]}));
-  if(q){
-    shown = shown.filter(({v,d})=>{
-      const hay = [v.name, v.description, v.city, v.area, v.category].join(' ').toLowerCase();
-      return hay.includes(q) || d.dishes.some(di=>di.name.toLowerCase().includes(q));
-    });
-  }
+  const priceTextOf=(v)=>v.price_from_pkr==null?'Prices on menu page'
+    :(v.price_from_pkr===v.price_to_pkr?('PKR '+v.price_from_pkr):('PKR '+v.price_from_pkr+' – '+v.price_to_pkr));
+  let shown = list.map(v=>({v, d:{priceText:priceTextOf(v), dishes:(v.matched_dishes||[]).map(m=>({name:m.name,price:m.price_pkr}))}}));
   if(state.openOnly) shown = shown.filter(({v})=>v.open_now);
   const sort=state.sort;
   if(sort==='rating') shown.sort((a,b)=>(b.v.ratings.overall??-1)-(a.v.ratings.overall??-1));
@@ -337,7 +334,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   const catList=['', ...(cats.categories||[])];
   const catRow = catList.map(c=>{
     const photo=CAT_PHOTOS[c]||CAT_PHOTOS['All'];
-    return `<button type="button" class="cat-item${state.cat===c?' active':''}" onclick="setCategory('${esc(c)}')"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All food categories')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
+    return `<button type="button" class="cat-item${state.cat===c?' active':''}" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All food categories')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
   }).join('');
   // Plans live only on the dedicated Plans page (#/offers) — they are for
   // restaurants, not for customers browsing food on the home page.
@@ -355,7 +352,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     </select></span></div>
   <div class="grid">${cards.length?cards.join(''):'<div class="panel"><p class="muted">No restaurants match your search yet.</p><button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button></div>'}</div>
   <div class="panel"><h3>Stay in the loop</h3><p class="muted">New restaurants and food updates, now and then.</p><form onsubmit="subscribe(event)"><label>Email</label><input name="email" type="email" required placeholder="you@example.com"><button class="btn" style="margin-top:10px">Subscribe</button><span id="nlMsg" class="muted"></span></form>
-  <p class="muted" style="font-size:13px">No spam. Unsubscribe any time.</p></div>`);
+  <p class="muted" style="font-size:13px">No spam. <a href="#" onclick="unsubscribe(event)">Unsubscribe</a> any time with the same email.</p></div>`);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 
@@ -368,7 +365,9 @@ window.toggleSave=async(id, ev)=>{
   try{
     if(savedIds.has(id)){ await api('DELETE','/api/saved',{vendor_id:id}); savedIds.delete(id); }
     else { await api('POST','/api/saved',{vendor_id:id}); savedIds.add(id); }
-    render();
+    document.querySelectorAll('[data-save-id="'+id+'"]').forEach(b=>{
+      const on=savedIds.has(id); b.classList.toggle('saved',on); b.textContent=on?'♥':'♡'; });
+    if((location.hash.replace(/^#\//,'')||'')==='saved') render();
   }catch(e){ alert(e.message); }
 };
 window.cartAdd=(id, delta)=>{
@@ -418,7 +417,9 @@ window.placeWhatsAppOrder=async()=>{
   const items=Object.entries(cart).map(([id,qty])=>({menu_item_id:Number(id),qty}));
   if(btn){ btn.disabled=true; btn.textContent='Recording order…'; }
   try{
-    const r=await fetch('/api/order-intents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+    if(me&&!csrfToken) await getCsrf();
+    const r=await fetch('/api/order-intents',{method:'POST',credentials:'include',
+      headers:{'Content-Type':'application/json',...(csrfToken?{'X-CSRF-Token':csrfToken}:{})},body:JSON.stringify({
       vendor_id:v.id, items,
       customer_name:document.getElementById('ordName').value,
       customer_phone:document.getElementById('ordPhone').value,
@@ -427,8 +428,11 @@ window.placeWhatsAppOrder=async()=>{
       payment_method:document.getElementById('ordPay').value })});
     const j=await r.json();
     if(!r.ok){ if(msg) msg.innerHTML='<p>'+esc(j.error||'Order could not be placed.')+'</p>'; return; }
-    if(msg) msg.innerHTML='<p>✅ Order sent — the restaurant will confirm on WhatsApp.</p>';
-    window.open(j.whatsapp_url,'_blank','noopener');
+    if(msg) msg.innerHTML='<p>✅ Order recorded — the restaurant will confirm on WhatsApp.</p>'
+      +(j.whatsapp_url?'<p><a class="btn" href="'+esc(j.whatsapp_url)+'" target="_blank" rel="noopener">Open WhatsApp to send it</a></p>':'');
+    for(const k of Object.keys(cart)) delete cart[k]; saveCart();
+    document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0');
+    if(j.whatsapp_url) window.open(j.whatsapp_url,'_blank','noopener');
   }catch(e){ if(msg) msg.innerHTML='<p>Couldn\'t send your order. Check your connection and try again, or call the restaurant.</p>'; }
   finally{ if(btn){ btn.disabled=false; btn.textContent='Order on WhatsApp'; } }
 };
@@ -468,6 +472,7 @@ function openFormModal(title, fields, submitLabel){
     card.appendChild(form); overlay.appendChild(card); document.body.appendChild(overlay);
     const close=(val)=>{ overlay.remove(); resolve(val); };
     cancel.onclick=()=>close(null);
+    overlay.addEventListener('keydown',e=>{ if(e.key==='Escape') close(null); });
     overlay.addEventListener('click',e=>{ if(e.target===overlay) close(null); });
     form.onsubmit=(e)=>{ e.preventDefault();
       const out={}; let ok=true;
@@ -499,26 +504,20 @@ async function renderSaved(my){ my = my ?? ++renderSeq;
   if(me.role!=='customer'){ app.innerHTML='<p>Saved places are for customer accounts. <a href="#/account">Go to your profile</a></p>'; return; }
   const j=await api('GET','/api/saved');
   const list=(j.vendors||[]).map(normalizeVendor);
-  const details=await Promise.all(list.map(v=>getVendorDetails(v)));
+  const details=list.map(v=>({priceText:v.price_from_pkr==null?'Prices on menu page':('PKR '+v.price_from_pkr+(v.price_to_pkr&&v.price_to_pkr!==v.price_from_pkr?(' – '+v.price_to_pkr):''))}));
   paint(my, `<h1>Saved places</h1><p class="muted">Your favourite restaurants — tap the heart again on any card to remove it.</p>
   <div class="grid">${list.length?list.map((v,i)=>vendorCard(v, details[i].priceText, '')).join(''):'<p class="muted">Nothing saved yet. Tap ♡ on any restaurant to save it here.</p>'}</div>`);
 }
-function showTopRated(list){
-  const el=document.getElementById('floatOrder'); if(!el) return;
-  const rated=list.filter(v=>v.ratings.overall!=null).sort((a,b)=>(b.ratings.overall-a.ratings.overall)||(b.ratings.count-a.ratings.count));
-  if(!rated.length){ el.hidden=true; return; }
-  const v=rated[0];
-  el.innerHTML=`<a href="#/vendor/${v.id}">${imgTag(v.primary_image_url||FALLBACK_IMG,'',v.name)}</a>
-    <div class="fo-body"><div class="fo-title"><span class="live-dot"></span>Top rated</div>
-    <div class="fo-sub">${esc(v.name)} · ★ ${v.ratings.overall} · ${esc(v.delivery_time||v.city)}</div></div>
-    <button class="fo-close" type="button" onclick="document.getElementById('floatOrder').hidden=true" aria-label="Dismiss">✕</button>`;
-  el.hidden=false;
-}
+window.unsubscribe=async(e)=>{ e.preventDefault();
+  const vals=await openFormModal('Unsubscribe from Zaiqa emails', [{key:'email', label:'Email to unsubscribe', type:'text', required:true, placeholder:'you@example.com'}], 'Unsubscribe');
+  if(!vals) return;
+  try{ await api('DELETE','/api/newsletter',{email:vals.email}); alert('Unsubscribed. You will not get Zaiqa newsletter emails.'); }
+  catch(err){ alert(err.message); } };
 window.subscribe=async(e)=>{ e.preventDefault(); const email=e.target.email.value;
   try{ const j=await api('POST','/api/newsletter',{email}); document.getElementById('nlMsg').textContent=' ✓ '+(j.message||j.note||'Subscribed.'); }
   catch(err){ document.getElementById('nlMsg').textContent=' ✗ '+err.message; } };
 async function renderVendor(id, my){ my = my ?? ++renderSeq;
-  const j=await fetch('/api/vendors/'+id).then(r=>r.json());
+  const j=await fetch('/api/vendors/'+encodeURIComponent(id)).then(r=>r.json());
   if(j.error){ paint(my, `<div class="err">${esc(j.error)}</div>`); return; }
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
@@ -551,7 +550,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
       ${vendorVisual(v,'sheet-thumb')}
       <div><h1>${esc(v.name)}</h1>
       <p class="muted" style="margin:4px 0 0">${stars(v.ratings.overall)} · ${v.ratings.count} reviews · ${esc(v.category)} · ${esc(v.city)}</p></div>
-      <button class="heart-btn${savedIds.has(v.id)?' saved':''}" type="button" onclick="toggleSave(${v.id}, event)" title="Save this place" aria-label="Save" style="margin-left:auto">${savedIds.has(v.id)?'♥':'♡'}</button>
+      <button class="heart-btn${savedIds.has(v.id)?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="Save this place" aria-label="Save ${esc(v.name)}" style="margin-left:auto">${savedIds.has(v.id)?'♥':'♡'}</button>
     </div>
     <p style="margin:14px 0 4px">${esc(v.description||'')}</p>
     <p class="muted">${esc(v.address||'')} ${v.area?('· '+esc(v.area)):''}</p>
@@ -577,10 +576,10 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>`:''}
   <div class="panel"><h3>Menu</h3>
   <p class="muted">${v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Add dishes, then order on WhatsApp. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
-  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${m.available?`<span class="qty"><button class="qty-btn" type="button" onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
+  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
-  ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<img src="${esc(g.url)}" alt="${esc(v.name)} gallery photo ${i+1}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`).join('')}</div></div>`:''}
-  <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b> · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p><img src="${esc(r.photo_url)}" alt="Customer review photo" loading="lazy" decoding="async" style="max-width:220px;border-radius:12px" onerror="this.style.display='none'"></p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
+  ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
+  <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b> · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
   <h4>Write a review</h4>
   ${(!me||me.role!=='customer')?`<p class="muted">Sign in to write a review. <a href="#/login">Log in</a> or <a href="#/register">register</a> to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
     <div class="row"><div><label>Food (1-5)</label><input name="food" type="number" min="1" max="5" required></div>
@@ -601,17 +600,25 @@ window.postReview=async(e,id,delEnabled)=>{ e.preventDefault(); const f=e.target
   catch(err){ document.getElementById('revMsg').textContent=' ✗ '+err.message; } };
 async function fileToBase64(file){
   if(!file) return null;
-  const buf = await file.arrayBuffer();
-  let bin=''; const bytes=new Uint8Array(buf);
-  for(let i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
+  if(file.size>5_000_000) throw new Error('File is over 5 MB — choose a smaller photo.');
+  if(file.type&&!['image/png','image/jpeg','image/webp','application/pdf'].includes(file.type))
+    throw new Error('Only PNG, JPEG, WebP or PDF files are accepted.');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  let bin='';
+  for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
   return btoa(bin);
+}
+async function uploadFile(kind,file){
+  const up=await api('POST','/api/uploads',{kind,content_base64:await fileToBase64(file)});
+  return up;
 }
 async function renderOffers(my){ my = my ?? ++renderSeq;
   // Plans are for restaurant managers only — customers and visitors
   // never see prices here.
   if(!me || me.role!=='manager'){ paint(my, `<h1>Plans for restaurants</h1><p>Plans are only for restaurant managers. Please <a href="#/login">log in</a> as a manager to see them.</p><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p>`); return; }
   const plansJ=await fetchPlans();
-  const plans = plansJ&&plansJ.plans && Object.keys(plansJ.plans).length ? plansJ.plans : {Basic:{days:30,price:1500},Premium:{days:90,price:4500},Featured:{days:90,price:9000}};
+  const plans = plansJ&&plansJ.plans && Object.keys(plansJ.plans).length ? plansJ.plans : null;
+  if(!plans){ paint(my, `<h1>Plans for restaurants</h1><p class="muted">Plans are not published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p>`); return; }
   const methods = plansJ&&plansJ.methods ? plansJ.methods : ['Bank Transfer','Easypaisa','JazzCash','Sadapay','Nayapay','Manual Reference'];
   const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT FOR 90 DAYS',Featured:'TOP SPOT IN THE DIRECTORY'};
   paint(my, `<h1>Plans for restaurants</h1>
@@ -619,27 +626,85 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   <div class="deals-row">${Object.entries(plans).map(([n,p])=>dealCard(n,p.price,p.days,dealTaglines[n]||n)).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
-    <li><b>1 · Ask us to create your manager account</b><span>You get a setup code by email — activate it on the Register page, then submit your one vendor listing.</span></li>
+    <li><b>1 · Ask us to create your manager account</b><span>You get a setup code by email — activate it on the Register page, then submit your vendor listing.</span></li>
     <li><b>2 · Pay for a plan</b><span>${esc(methods.join(' · '))} — attach the payment proof (PNG/JPEG/PDF, under 5 MB).</span></li>
     <li><b>3 · We approve</b><span>Your subscription extends by the plan days and your listing goes public.</span></li>
   </ul><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p></div>`);
 }
 function renderAccount(){
   if(!me){ app.innerHTML='<h1>Profile</h1><div class="panel"><p>You are not signed in yet. Log in to see your account, saved places and password settings — or register as a customer in one minute.</p><p><a class="btn" href="#/login">Log in</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
+  const deleteBox = (me.role==='customer'||me.role==='staff')
+    ? `<div class="panel" style="margin-top:16px;border:2px solid #ef9a9a"><h3>Delete my account</h3>
+  <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere. Order records are not linked to your account, so they are not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
+  <form onsubmit="doDeleteAccount(event)"><label>Your password</label><input name="password" type="password" required autocomplete="current-password">
+  <label>Type DELETE to confirm</label><input name="confirm" required autocomplete="off" placeholder="DELETE">
+  <button class="btn" style="margin-top:10px;background:#c62828">Delete my account permanently</button><span id="delMsg" class="muted"></span></form></div>`
+    : `<div class="panel" style="margin-top:16px"><h3>Delete my account</h3>
+  <p class="muted">${me.role==='manager'?'Manager accounts cannot self-delete because your listing, payments and certificates are attached. Ask the Zaiqa owner to transfer or close the listing first, then the owner deletes your account.':'The owner account is controlled by server configuration and cannot be deleted in the app.'} See <a href="/delete-account.html">account deletion</a>.</p></div>`;
   app.innerHTML=`<h1>Profile</h1><div class="panel"><p class="muted">Signed in as ${esc(me.name)}. Changing your password signs you out on other devices.</p>
   <form onsubmit="doChangePassword(event)"><label>Old password</label><input name="old_password" type="password" required>
   <label>New password (8+ characters)</label><input name="new_password" type="password" required>
   <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted"></span></form>
-  <p style="margin-top:16px"><button class="small ghost" onclick="logout()">Log out</button></p></div>`;
+  <p style="margin-top:16px"><button class="small ghost" onclick="logout()">Log out</button></p></div>${deleteBox}`;
 }
 window.doChangePassword=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/auth/change-password',{current_password:f.old_password.value,new_password:f.new_password.value}); document.getElementById('cpMsg').textContent=' ✓ '+j.message; f.reset(); }
+  try{ const j=await api('POST','/api/auth/change-password',{current_password:f.old_password.value,new_password:f.new_password.value}); document.getElementById('cpMsg').textContent=' ✓ '+(j.note||j.message||'Password changed.'); f.reset(); }
   catch(err){ document.getElementById('cpMsg').textContent=' ✗ '+err.message; } };
 function renderStaff(){
   if(me && me.role==='staff'){ location.hash='#/manager'; return; }
   app.innerHTML=`<h1>Staff sign-in</h1><div class="panel"><p>Your manager sets up your staff account and emails you a setup code. You can manage the menu for your restaurant.</p><p>${me?'You are signed in with a different account.':'Please <a href="#/login">log in</a> with your staff email and password, or activate your setup code on the <a href="#/register">Register page</a>.'}</p><p><a class="btn" href="#/login">Staff log in</a></p></div>`;
 }
 function renderStatic(title, html){ app.innerHTML=`<h1>${title}</h1><div class="panel">${html}</div>`; }
+window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
+  try{ await api('POST','/api/auth/delete-account',{password:f.password.value,confirm:f.confirm.value});
+    me=null; csrfToken=null; savedIds=new Set();
+    try{ localStorage.removeItem('zaiqa-cart'); localStorage.removeItem('zaiqa-city'); }catch(err){}
+    for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=null;
+    alert('Your account has been deleted. Thank you for using Zaiqa.');
+    location.hash='#/'; render();
+  }catch(err){ document.getElementById('delMsg').textContent=' ✗ '+err.message; if(btn) btn.disabled=false; } };
+// Full legal pages also live as standalone URLs for app stores:
+// /privacy.html, /terms.html, /delete-account.html (same date/content).
+function renderPrivacy(){ renderStatic('Privacy Policy',`
+<p class="muted">Last updated: 2026-12-29 · Full page: <a href="/privacy.html">privacy.html</a></p>
+<p>Zaiqa does not sell your personal data and has no advertising or third-party analytics trackers.</p>
+<p><b>[OWNER TO FILL BEFORE STORE SUBMISSION: legal/operator name, postal address and privacy contact email.]</b> Until then, use the <a href="#/contact">Contact form</a> for privacy questions.</p>
+<h3>What we collect and why</h3>
+<ul>
+<li><b>Account:</b> name, email, role and status. Passwords and emailed codes/tokens are stored only as salted hashes, never in plain text.</li>
+<li><b>Sessions:</b> hashed session token in an HttpOnly cookie, up to 7 days, revoked on logout, password change/reset, suspension or account deletion.</li>
+<li><b>Orders:</b> name, mobile, delivery address, instructions, dishes, totals and payment method are recorded, then sent to the restaurant as a WhatsApp message for confirmation. Zaiqa takes no online payment. Order records are not linked to your account.</li>
+<li><b>Contact / newsletter:</b> name, email, subject and message; newsletter email only if you subscribe.</li>
+<li><b>Saved places, reviews, flags, listing reports, notifications:</b> linked to your account where you were signed in; reviews show publicly without your name.</li>
+<li><b>Restaurant data:</b> business details, menu, hours, halal status, gallery photos, certificates and subscription payment references/proofs managers submit. Proofs/certificates are private (owner + uploader only).</li>
+<li><b>Abuse prevention:</b> a one-way hash of your IP address with action type/time for rate-limiting, pruned after about 24 hours — not your raw IP.</li>
+<li><b>On your device:</b> cart and chosen city in localStorage; clear browser/app data to remove them. No advertising cookies.</li>
+</ul>
+<p>Zaiqa does not collect precise device location, contacts, camera or microphone data, and asks for no camera/location/notification permission. A delivery address is only what you type.</p>
+<h3>Sharing</h3>
+<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). We may disclose data if required by law. We never sell it or share it for advertising.</p>
+<h3>Security and retention</h3>
+<p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. <b>[OWNER TO FILL: exact retention for order records, contact messages, payment proofs, audit log and backups.]</b></p>
+<h3>Delete your account</h3>
+<p>Customers (and staff): <b>Profile → Delete my account</b> with password + typing DELETE. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. Order records are not linked to accounts and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. Managers ask the owner to transfer/close the listing first. See <a href="/delete-account.html">account deletion</a>.</p>
+<h3>Your rights</h3>
+<p>Ask us to access, correct, export or delete your data, or to stop newsletter emails, via the contact route above; we may verify it is you first. Zaiqa is not directed at children. Sample listings are examples, not real restaurants, and cannot take orders.</p>`); }
+function renderTerms(){ renderStatic('Terms of Use',`
+<p class="muted">Last updated: 2026-12-29 · Full page: <a href="/terms.html">terms.html</a></p>
+<p>By using Zaiqa you agree to these terms and the <a href="#/privacy">Privacy Policy</a>.</p>
+<p><b>[OWNER TO FILL BEFORE STORE SUBMISSION: legal/operator name, postal address, support email, governing law and manager-subscription refund policy.]</b> Until then, use the <a href="#/contact">Contact form</a>.</p>
+<h3>Directory and sample listings</h3>
+<p>Listings marked <b>Sample</b> are examples, not real restaurants, and cannot take orders or reviews. Real listings are reviewed before they appear, but menu, prices, hours, delivery promises and halal declarations are the restaurant's responsibility. “Halal verified by Zaiqa”, “as listed by restaurant” and “not verified” mean exactly what they say.</p>
+<h3>Ordering and payment</h3>
+<p>Ordering records your order, then opens WhatsApp to the restaurant, which confirms availability, price and delivery. No order is confirmed until the restaurant says so. Zaiqa takes no online payment — you pay the restaurant directly. Give correct contact/address details; fake or abusive orders may be blocked.</p>
+<h3>Accounts and deletion</h3>
+<p>Keep your password and emailed codes private; you are responsible for your account. Manager/staff accounts are created by the Zaiqa team/restaurant, not self-registered. We may suspend accounts that break these terms. Customers/staff can delete their account in Profile; managers ask the owner to transfer/close the listing first.</p>
+<h3>Reviews and content</h3>
+<p>Reviews must be honest and free of abuse, threats, spam and private contact details. Only submit content you have the right to share; you licence Zaiqa to display and moderate it. We may hide/remove content that breaks these rules.</p>
+<h3>Restaurants</h3>
+<p>Listings must be real businesses you may represent, with accurate details and truthful halal claims. Name/phone/link changes need approval. Listing plans are paid manually by reference/proof for verification — no card gateway — and start/extend only after approval.</p>
+<h3>Fair use and liability</h3>
+<p>Do not scrape, overload, attack or misuse the service or access others' accounts/private files. Zaiqa is provided “as is” without guarantee that a restaurant is open or details are error-free; confirm important details with the restaurant. To the extent allowed by law, Zaiqa is not liable for restaurants' food, delivery or payment handling.</p>`); }
 function renderContact(){
   app.innerHTML=`<h1>Contact Zaiqa</h1><div class="panel"><form onsubmit="sendContact(event)">
   <label>Name</label><input name="name" required><label>Email</label><input name="email" type="email" required>
@@ -669,7 +734,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
       const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>'
         : 'A login code was emailed to your email — check your inbox (and spam).';
       document.getElementById('otpBox').innerHTML=`<div class="ok">${note}</div>
-      <form onsubmit="doLoginVerify(event,'${esc(j.email||window.__loginCreds.email)}')"><label>Login code (6 digits)</label><input name="code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button></form>
+      <form onsubmit="doLoginVerify(event,decodeURIComponent('${encodeURIComponent(j.email||window.__loginCreds.email)}'))"><label>Login code (6 digits)</label><input name="code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button></form>
       <p class="muted"><a href="#" onclick="doLoginResend();return false">Code did not arrive? Send a new one</a></p>`;
       return;
     }
@@ -760,7 +825,7 @@ window.doRequestCode=async()=>{
   }catch(err){ alert(err.message); }
 };
 window.doVerify=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value}); csrfToken=j.csrf_token||csrfToken; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; }
+  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value}); csrfToken=j.csrf_token||csrfToken; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; location.hash='#/'; render(); }
   catch(err){ document.getElementById('vMsg').textContent=' ✗ '+err.message; } };
 // ---- Dashboards v2 (2026-11-20): glass sidebar shell ---------------------
 // Every account dashboard (admin / manager / staff) now opens as a sidebar
@@ -809,7 +874,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     mv.update_requests=[]; mv.reports=[];
   }
   if(!j.vendor){
-    paint(my, `<h1>Restaurant dashboard</h1><p class="muted">No vendor assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your vendor (one only)</h3><form onsubmit="submitVendor(event)">
+    paint(my, `<h1>Restaurant dashboard</h1><p class="muted">No vendor assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your restaurant</h3><form onsubmit="submitVendor(event)">
     <label>Business name</label><input name="name" required>
     <div class="row"><div><label>Category</label><select name="category"><option>Desi</option><option>BBQ</option><option>Karahi</option><option>Fast Food</option><option>Sweets</option><option>Chinese</option><option>Bakery</option><option>Beverages</option></select></div>
     <div><label>City</label><input name="city" required></div></div>
@@ -869,23 +934,29 @@ function paintManager(){
   <input name="open_${d}" type="time" value="${h&&h.open?esc(h.open):'11:00'}" style="width:120px">
   <input name="close_${d}" type="time" value="${h&&h.close?esc(h.close):'23:00'}" style="width:120px"></div>`; }).join('')}
   <button class="btn" style="margin-top:10px">Save hours</button><span id="hoursMsg" class="muted"></span></form></div>`,
-  menu:`<div class="panel"><h3>Add menu item</h3><form onsubmit="addMenu(event)"><div class="row"><div><label>Name</label><input name="name" required></div><div><label>Price (PKR)</label><input name="price_pkr" type="number" required></div></div><button class="btn" style="margin-top:10px">Add item</button></form>
+  menu:`<div class="panel"><h3>Add menu item</h3><form onsubmit="addMenu(event)"><div class="row"><div><label>Name</label><input name="name" required></div><div><label>Price (PKR)</label><input name="price_pkr" type="number" min="0" required></div><div><label>Category</label><input name="category" placeholder="e.g. Karahi"></div></div>
+  <label>Description</label><input name="description" placeholder="Short, tasty description">
+  <label>Dish photo (PNG/JPEG/WebP, under 5 MB, optional)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
+  <label><input type="checkbox" name="available" style="width:auto" checked> Available now</label>
+  <button class="btn" style="margin-top:10px">Add item</button><span id="menuMsg" class="muted"></span></form>
   <h4>Menu</h4>${v.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" onclick="mgrToggle(${m.id},${m.available?0:1})">Toggle</button> <button class="small danger" onclick="mgrDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`,
   payments:`<div class="panel"><h3>Subscription payment</h3><form onsubmit="payPlan(event,${v.id})">
     <div class="row"><div><label>Plan</label><select name="plan">${plansJ&&plansJ.plans?Object.keys(plansJ.plans).map(n=>`<option>${esc(n)}</option>`).join(''):'<option>Basic</option><option>Premium</option><option>Featured</option>'}</select></div>
     <div><label>Method</label><select name="method"><option>Bank Transfer</option><option>Easypaisa</option><option>JazzCash</option><option>Sadapay</option><option>Nayapay</option><option>Manual Reference</option></select></div>
     <div><label>Reference / transaction ID</label><input name="reference_text" required></div></div>
-    <label>Payment proof file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="proof_file" type="file" accept=".png,.jpg,.jpeg,.pdf">
+    <label>Payment proof file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="proof_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf">
     <p class="muted">${esc(planLine)}. We check every proof before approving it.</p>
     <button class="btn">Submit payment</button><span id="payMsg" class="muted"></span></form>
     <h4>Payments</h4>${v.payments.map(p=>`<p>${esc(p.plan)} — PKR ${p.amount_pkr} — ${esc(p.method)} — ${esc(p.status)}</p>`).join('')||'<p class="muted">No payments yet.</p>'}</div>`,
   requests:`<div class="panel"><h3>Sensitive-field update request</h3><p class="muted">Name, Google Maps URL, delivery phone, image URLs can only change after Zaiqa approval.</p>
-  <form onsubmit="updateReq(event,${v.id})"><label>New business name (optional)</label><input name="name"><label>New Google Maps URL (optional)</label><input name="google_maps_url"><button class="btn" style="margin-top:10px">Request update</button><span id="urMsg" class="muted"></span></form>
+  <form onsubmit="updateReq(event,${v.id})"><label>New business name (optional)</label><input name="name"><label>New delivery / WhatsApp phone (optional)</label><input name="delivery_phone" placeholder="03xxxxxxxxx"><label>New Google Maps URL (optional)</label><input name="google_maps_url"><label>Main photo URL (optional)</label><input name="primary_image_url" placeholder="https://…"><label>Banner photo URL (optional)</label><input name="banner_url" placeholder="https://…"><button class="btn" style="margin-top:10px">Request update</button><span id="urMsg" class="muted"></span></form>
   <h4>Update requests</h4><p class="muted">Submitted requests are decided by the Zaiqa team; this panel will appear here once decided.</p></div>`,
-  certificates:`<div class="panel"><h3>Certificates</h3><form onsubmit="addCert(event,${v.id})"><label>Certificate type</label><input name="cert_type" required placeholder="e.g. Food Licence"><label>Certificate file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="cert_file" type="file" accept=".png,.jpg,.jpeg,.pdf"><button class="btn" style="margin-top:10px">Submit certificate</button><span id="certMsg" class="muted"></span></form>
+  certificates:`<div class="panel"><h3>Certificates</h3><form onsubmit="addCert(event,${v.id})"><label>Certificate type</label><input name="cert_type" required placeholder="e.g. Food Licence"><label>Certificate file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="cert_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf"><button class="btn" style="margin-top:10px">Submit certificate</button><span id="certMsg" class="muted"></span></form>
   ${v.certificates.map(c=>`<p>${esc(c.cert_type)} — ${esc(c.status)}</p>`).join('')||'<p class="muted">No certificates yet.</p>'}</div>`,
-  gallery:`<div class="panel"><h3>Gallery photo (needs Zaiqa approval before it shows publicly)</h3><form onsubmit="addGallery(event)"><label>Image URL</label><input name="url" required placeholder="https://…"><label>Caption</label><input name="caption"><button class="btn" style="margin-top:10px">Submit gallery photo</button><span id="galMsg" class="muted"></span></form>
-  <h4>Gallery</h4>${v.gallery.map(g=>`<p>${esc(g.url.slice(0,60))} — ${esc(g.status)}</p>`).join('')||'<p class="muted">No gallery photos yet.</p>'}</div>`,
+  gallery:`<div class="panel"><h3>Gallery photo (needs Zaiqa approval before it shows publicly)</h3><form onsubmit="addGallery(event)">
+  <label>Upload a photo (PNG/JPEG/WebP, under 5 MB)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
+  <label>…or paste an image URL</label><input name="url" placeholder="https://…"><label>Caption</label><input name="caption"><button class="btn" style="margin-top:10px">Submit gallery photo</button><span id="galMsg" class="muted"></span></form>
+  <h4>Gallery</h4><div class="gallery-row">${v.gallery.map(g=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||'Gallery photo')}<figcaption>${esc(g.caption||'')} ${esc(g.status||'')}</figcaption></figure>`).join('')||'<p class="muted">No gallery photos yet.</p>'}</div></div>`,
   reports:`<div class="panel"><h3>Reports about your listing</h3><p class="muted">If a visitor reports something wrong with your listing, the Zaiqa team will check it with you.</p></div>`,
   staff:`<div class="panel"><h3>Add staff (menu/availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can manage the menu and availability for your restaurant.</p></div>`,
@@ -904,14 +975,23 @@ function paintManager(){
       const j=await api('POST','/api/manager/payments',body); document.getElementById('payMsg').textContent=' ✓ Payment submitted (PKR '+j.amount_pkr+', pending Zaiqa approval).'; renderManager(); }
     catch(err){ document.getElementById('payMsg').textContent=' ✗ '+err.message; } };
   window.addGallery=async(e)=>{ e.preventDefault(); const f=e.target;
-    try{ await api('POST','/api/manager/vendors/'+v.id+'/gallery',{url:f.url.value,caption:f.caption.value}); renderManager(); }catch(err){ document.getElementById('galMsg').textContent=' ✗ '+err.message; } };
+    try{ let url=f.url.value.trim();
+      const file=f.photo_file.files[0];
+      if(file){ const up=await uploadFile('gallery',file); url=up.url; }
+      if(!url) throw new Error('Choose a photo file or paste an image URL.');
+      await api('POST','/api/manager/vendors/'+v.id+'/gallery',{url,caption:f.caption.value}); renderManager(); }
+    catch(err){ document.getElementById('galMsg').textContent=' ✗ '+err.message; } };
   window.addStaff=async(e)=>{ e.preventDefault(); const f=e.target;
     try{ const j=await api('POST','/api/manager/staff',{vendor_id:v.id,name:f.name.value,email:f.email.value}); document.getElementById('staffMsg').textContent=' ✓ Staff added. '+(j.note||''); f.reset(); }
     catch(err){ document.getElementById('staffMsg').textContent=' ✗ '+err.message; } };
-  window.updateReq=async(e,id)=>{ e.preventDefault(); const f=e.target; const body={}; if(f.name.value) body.name=f.name.value; if(f.google_maps_url.value) body.google_maps_url=f.google_maps_url.value;
+  window.updateReq=async(e,id)=>{ e.preventDefault(); const f=e.target; const body={}; for(const k of ['name','delivery_phone','google_maps_url','primary_image_url','banner_url']) if(f[k].value.trim()) body[k]=f[k].value.trim(); if(!Object.keys(body).length){ document.getElementById('urMsg').textContent=' ✗ Fill at least one field to request a change.'; return; }
     try{ const r=await api('PATCH','/api/manager/vendors/'+id,body); document.getElementById('urMsg').textContent=' ✓ '+(r.note||'Update requested.'); renderManager(); }catch(err){ document.getElementById('urMsg').textContent=' ✗ '+err.message; } };
   window.addMenu=async(e)=>{ e.preventDefault(); const f=e.target;
-    try{ await api('POST','/api/manager/vendors/'+v.id+'/menu',{name:f.name.value,price_pkr:+f.price_pkr.value}); renderManager(); }catch(err){ alert(err.message); } };
+    try{ const body={name:f.name.value,price_pkr:+f.price_pkr.value,category:f.category.value,description:f.description.value,available:f.available.checked};
+      const file=f.photo_file.files[0];
+      if(file){ const up=await uploadFile('menu',file); body.image_url=up.url; }
+      await api('POST','/api/manager/vendors/'+v.id+'/menu',body); renderManager(); }
+    catch(err){ const m=document.getElementById('menuMsg'); if(m) m.textContent=' ✗ '+err.message; else alert(err.message); } };
   window.mgrToggle=async(id,avail)=>{ await api('PATCH','/api/manager/vendors/'+v.id+'/menu',{menu_item_id:id,available:!!avail}); renderManager(); };
   window.mgrDelete=async(id)=>{ const vals=await openFormModal('Delete this dish from the menu?', [], 'Delete'); if(!vals) return; await api('DELETE','/api/manager/vendors/'+v.id+'/menu',{menu_item_id:id}); renderManager(); };
   window.addCert=async(e,id)=>{ e.preventDefault(); const f=e.target;
@@ -1006,7 +1086,7 @@ function paintAdmin(){
   <button class="btn" style="margin-top:10px">Add plan (published)</button><span id="planMsg" class="muted"></span></form></div>`,
   payments:`<div class="panel"><h3>Payments</h3>${pays.payments.map(p=>`<p>#${p.id} Manager #${p.manager_id} — ${esc(p.plan)} PKR ${Number(p.amount_pkr).toLocaleString()} — ${esc(p.method)} — ${esc(p.status)} ${p.status==='pending'?`<button class="small" onclick="adminPay(${p.id},'approve')">Approve</button> <button class="small ghost" onclick="adminPay(${p.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No payments.</p>'}</div>`,
   approvals:`<div class="panel"><h3>Certificates</h3>${certs.certificates.map(c=>`<p>#${c.id} Manager #${c.manager_id} — ${esc(c.cert_type)} — ${esc(c.status)} ${c.status==='pending'?`<button class="small" onclick="adminCert(${c.id},'approve')">Approve</button> <button class="small ghost" onclick="adminCert(${c.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No certificates.</p>'}</div>
-  <div class="panel"><h3>Gallery images (pending approval)</h3>${gallery.gallery.filter(g=>g.status==='pending').map(g=>`<p>#${g.id} Vendor #${g.vendor_id} — ${esc(g.url.slice(0,60))} <button class="small" onclick="adminGallery(${g.id},'approve')">Approve</button> <button class="small ghost" onclick="adminGallery(${g.id},'reject')">Reject</button></p>`).join('')||'<p class="muted">No pending gallery images.</p>'}</div>
+  <div class="panel"><h3>Gallery images (pending approval)</h3>${gallery.gallery.filter(g=>g.status==='pending').map(g=>`<div class="gallery-fig">${imgTag(g.url,'','Pending gallery photo for vendor '+g.vendor_id)}<p>#${g.id} Vendor #${g.vendor_id} ${esc(g.caption||'')} <button class="small" onclick="adminGallery(${g.id},'approve')">Approve</button> <button class="small ghost" onclick="adminGallery(${g.id},'reject')">Reject</button></p></div>`).join('')||'<p class="muted">No pending gallery images.</p>'}</div>
   <div class="panel"><h3>Update requests</h3>${reqs.requests.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.status)} — ${esc(r.fields_json)} ${r.status==='pending'?`<button class="small" onclick="adminUpd(${r.id},'approve')">Approve</button> <button class="small ghost" onclick="adminUpd(${r.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">None.</p>'}</div>`,
   reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3><p class="muted">Resolve/dismiss actions are not available here yet; reports are listed for review.</p>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,
   reviews:`<div class="panel"><h3>Reviews — moderation</h3>${reviews.reviews.slice(0,20).map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — Customer #${r.customer_id} — ${esc(r.status)} — ${esc(r.comment.slice(0,80))} <button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button> <button class="small" onclick="adminReview(${r.id},'restore')">Restore (admin only)</button></p>`).join('')||'<p class="muted">No reviews.</p>'}</div>`,
@@ -1025,7 +1105,7 @@ function paintAdmin(){
   window.adminGallery=async(id,act)=>{ await api('POST',`/api/admin/gallery/${id}/${act}`,{}); renderAdmin(); };
   window.adminUser=async(id,act)=>{ await api('POST',`/api/admin/users/${id}/${act}`,{}); renderAdmin(); };
   window.adminVerifyHalal=async(id)=>{ await api('POST',`/api/admin/vendors/${id}/verify-halal`,{}); renderAdmin(); };
-  window.adminMarkReal=async(id)=>{ const reason=prompt('How did you verify this restaurant is real? (real phone/prices/hours checked)'); if(!reason) return; try{ await api('POST',`/api/admin/vendors/${id}/mark-real`,{reason}); renderAdmin(); }catch(e){ alert(e.message); } };
+  window.adminMarkReal=async(id)=>{ const vals=await openFormModal('Mark as real restaurant', [{key:'reason', label:'How did you verify it is real? (real phone/prices/hours checked)', type:'textarea', required:true}], 'Mark as real'); if(!vals) return; try{ await api('POST',`/api/admin/vendors/${id}/mark-real`,{reason:vals.reason}); renderAdmin(); }catch(e){ alert(e.message); } };
   window.adminAssign=async(id)=>{ const vals=await openFormModal('Assign vendor to a manager', [{key:'manager_id', label:'Manager ID (see Managers)', type:'text', required:true, placeholder:'e.g. 3'}], 'Assign'); if(!vals) return; try{ await api('POST',`/api/admin/vendors/${id}/assign-manager`,{manager_id:Number(vals.manager_id)}); renderAdmin(); }catch(e){ alert(e.message); } };
     window.adminEmergencyEdit=async(id)=>{ const vals=await openFormModal('Emergency rename', [{key:'reason', label:'Safety reason (5+ characters, required)', type:'textarea', required:true}, {key:'name', label:'New vendor name', type:'text', required:true}], 'Save edit'); if(!vals) return; if(vals.reason.trim().length<5){ alert('Safety reason must be 5+ characters.'); return; } try{ await api('PATCH','/api/manager/vendors/'+id,{name:vals.name}); renderAdmin(); }catch(e){ alert(e.message); } };
   window.adminCreateManager=async(e)=>{ e.preventDefault(); const f=e.target;

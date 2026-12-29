@@ -20,6 +20,17 @@ const required = [
   'public/placeholder.svg',
   'public/sw.js',
   'public/update.js',
+  'public/site.webmanifest',
+  'public/icon-192.svg',
+  'public/icon-512.svg',
+  'public/icon-maskable.svg',
+  'public/screenshot-home.svg',
+  'public/screenshot-vendor.svg',
+  'public/screenshot-wide.svg',
+  'public/privacy.html',
+  'public/terms.html',
+  'public/delete-account.html',
+  'docs/STORE-READINESS.md',
   'lib/core.mjs',
   'lib/store-pg.mjs',
   'lib/memory-store.mjs',
@@ -91,6 +102,33 @@ try {
   }
 } catch (e) {
   console.error('vercel.json INVALID: ' + e.message); failed = true;
+}
+
+// PWA manifest (v1.3.2 store readiness): installability fields, icon and
+// screenshot files present, no related native app claimed.
+try {
+  const mf = JSON.parse(fs.readFileSync(path.join(DIR, 'public/site.webmanifest'), 'utf8'));
+  for (const k of ['name','short_name','description','lang','dir','start_url','scope',
+                   'display','theme_color','background_color','categories','icons',
+                   'screenshots','shortcuts']) {
+    if (!mf[k] || (Array.isArray(mf[k]) && !mf[k].length)) {
+      console.error('site.webmanifest: missing ' + k); failed = true;
+    }
+  }
+  if (mf.prefer_related_applications !== false) {
+    console.error('site.webmanifest: prefer_related_applications must be false'); failed = true;
+  }
+  const icons = mf.icons || [];
+  if (!icons.some((i) => i.sizes === '192x192')) { console.error('site.webmanifest: no 192x192 icon'); failed = true; }
+  if (!icons.some((i) => i.sizes === '512x512')) { console.error('site.webmanifest: no 512x512 icon'); failed = true; }
+  if (!icons.some((i) => i.purpose === 'maskable')) { console.error('site.webmanifest: no maskable icon'); failed = true; }
+  for (const asset of [...icons, ...(mf.screenshots || [])]) {
+    if (!asset.src || !fs.existsSync(path.join(DIR, 'public', asset.src))) {
+      console.error('site.webmanifest: asset missing on disk ' + asset.src); failed = true;
+    }
+  }
+} catch (e) {
+  console.error('site.webmanifest INVALID: ' + e.message); failed = true;
 }
 
 // package.json: ESM, build runs this verifier, test runs the suite, and

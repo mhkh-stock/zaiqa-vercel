@@ -1,15 +1,122 @@
 {
+  "id": "/",
   "name": "Zaiqa — Taste Pakistan",
   "short_name": "Zaiqa",
-  "description": "Directory of approved food businesses across Pakistan.",
+  "description": "Directory of approved food businesses across Pakistan: restaurants, karahi houses, BBQ spots and sweet shops with menus, PKR prices, opening hours and honest halal status. Sample listings are clearly labelled and cannot take orders.",
   "lang": "en-PK",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui",
+    "browser"
+  ],
+  "orientation": "portrait",
   "background_color": "#ffffff",
   "theme_color": "#2e7d32",
+  "categories": [
+    "food",
+    "shopping",
+    "lifestyle"
+  ],
+  "prefer_related_applications": false,
+  "related_applications": [],
   "icons": [
-    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
-    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/screenshot-home.svg",
+      "sizes": "540x960",
+      "type": "image/svg+xml",
+      "form_factor": "narrow",
+      "label": "Illustrative preview of the Zaiqa home screen layout (sample layout, not a real restaurant)"
+    },
+    {
+      "src": "/screenshot-vendor.svg",
+      "sizes": "540x960",
+      "type": "image/svg+xml",
+      "form_factor": "narrow",
+      "label": "Illustrative preview of a Zaiqa restaurant page layout (sample layout, not a real restaurant)"
+    },
+    {
+      "src": "/screenshot-wide.svg",
+      "sizes": "1280x720",
+      "type": "image/svg+xml",
+      "form_factor": "wide",
+      "label": "Illustrative preview of the Zaiqa directory layout (sample layout, not a real restaurant)"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Browse restaurants",
+      "short_name": "Restaurants",
+      "description": "Browse approved food businesses across Pakistan",
+      "url": "/#/",
+      "icons": [
+        {
+          "src": "/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "Saved places",
+      "short_name": "Saved",
+      "description": "Open your saved restaurants",
+      "url": "/#/saved",
+      "icons": [
+        {
+          "src": "/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    },
+    {
+      "name": "My account",
+      "short_name": "Account",
+      "description": "Open your Zaiqa account",
+      "url": "/#/account",
+      "icons": [
+        {
+          "src": "/icon-192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
   ]
 }

@@ -1,14 +1,16 @@
-// Zaiqa service worker — real-app update + offline shell (v1.3.1).
+// Zaiqa service worker — real-app update + offline shell (v1.3.2).
 // Shell/static: cache-first with background refresh. API: network-first
 // (never serve stale prices/orders; /api/version is never cached).
 // A new worker WAITS until the user presses Update in the app, which
 // posts SKIP_WAITING; the page then does a small restart (reload) with
 // the hash route + cart (localStorage) preserved — like a real app.
 'use strict';
-var VERSION = '1.3.1';
+var VERSION = '1.3.2';
 var CACHE = 'zaiqa-v' + VERSION;
 var SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/update.js',
-  '/version.json', '/favicon.svg', '/icon.svg', '/bg.svg', '/site.webmanifest', '/placeholder.svg'];
+  '/version.json', '/favicon.svg', '/icon.svg', '/icon-192.svg', '/icon-512.svg',
+  '/icon-maskable.svg', '/bg.svg', '/site.webmanifest', '/placeholder.svg',
+  '/privacy.html', '/terms.html', '/delete-account.html'];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(

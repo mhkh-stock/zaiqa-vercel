@@ -107,11 +107,14 @@ This app checks for updates automatically: `public/update.js` compares its
 and shows an "Update now" banner when a newer version is live. A small
 version chip in the bottom-right corner also lets users check manually.
 
-On every push, bump the version in all three places so they stay in sync:
+On every push, bump the version in all five places so they stay in sync
+(tests enforce this):
 
 1. `public/version.json` — `version` (and `buildDate` / `notes`)
 2. `public/update.js` — `APP_VERSION`
 3. `package.json` — `version`
+4. `lib/core.mjs` — `VERSION` (backend `/api/version`)
+5. `public/sw.js` — `VERSION` (service-worker cache name)
 
 Pushing to GitHub (`main`) auto-deploys on Vercel; once the deploy is live,
 users on the old version get the update banner and can update in one tap.
@@ -182,3 +185,57 @@ workers get an honest cache-clear restart fallback.
 
 ## v1.3.1 (2026-12-29) pro polish
 Clean real-app UI: dev/extra details hidden from users (no Portal Admin/Vercel API/config wording, no home stats/activity clutter, single header Update control, no footer version chip, staff hidden from footer), sample honesty kept once and clearly, broken review-photo field removed, reset code hidden when the email link carries it, plain-English privacy/about/errors. All functions kept.
+
+## v1.3.2 (2026-12-29) store-ready PWA
+Full manifest (id/lang/dir/categories/shortcuts, 192/512/maskable SVG
+icons, labelled illustrative SVG screenshots, related-applications
+false), standalone legal pages for store links (`/privacy.html`,
+`/terms.html`, `/delete-account.html`, dated 2026-12-29, operator
+details as explicit `[OWNER TO FILL]` placeholders — nothing
+invented) with matching in-app `#/privacy` / `#/terms`, and real
+in-app account deletion (`POST /api/auth/delete-account`, Profile UI,
+password + typed DELETE; customer/staff data deleted/anonymised,
+sessions revoked, manager/owner refused with the honest route; order
+intents are unlinked and documented as not auto-deleted). Filled
+Google Play data-safety + Apple App Privacy tables, age-rating notes
+and a no-permissions audit live in `docs/STORE-READINESS.md`, with the
+owner's remaining blockers (developer accounts/fees, signing keys,
+PNG icons/screenshots, custom domain, real restaurant data, privacy
+contact, Brevo/admin env). SAMPLE honesty kept.
+
+## v1.3.2 (2026-12-29) store readiness + attraction photos + small-bug sweep
+Store readiness: full Privacy/Terms/Delete-account pages (standalone
+URLs + in-app), in-app account deletion for customers/staff (manager/
+owner refused honestly with the transfer route), richer PWA manifest
+(192/512/maskable icons, labelled illustrative screenshots, shortcuts).
+Attraction frontend: decent real food photo on the front hero
+(Unsplash, captioned "Illustrative food photo"), sample cards show a
+generic category food photo with a clear "Sample photo" ribbon (never
+claimed as the sample restaurant's own), dish photos on menu items,
+gallery upload (file or URL) in the manager dashboard with captions,
+admin gallery photo previews, safe image URLs + lazy loading + alt
+text + dimensions everywhere.
+Small-bug sweep (frontend/backend/DB/flow): home no longer fetches
+every vendor's detail (price/matched dishes from the list API); cart
+clears after a recorded order with a WhatsApp fallback link; stale
+CSRF token cleared on logout/session loss; "✓ undefined" success
+messages fixed; no `window.prompt`; plans page no longer invents
+fallback prices; city/category/login inline-handler quoting fixed for
+apostrophes; async page errors paint instead of stuck "Loading…".
+Backend: invalid clock times (25:99) rejected, duplicate order lines
+merged + bulk cap, null order items 400 not 500, reports must target
+a public vendor and its own menu item, saved only for public vendors,
+review comment/delivery validation, one flag per review pile-on
+guard, contact 10+ chars, newsletter unsubscribe, password length
+cap, code-verify throttling, signed-in CSRF for contact/report/order,
+upload role + strict base64 + proof/certificate kind checks, gallery
+must reference a public upload, hours must cover 7 distinct days,
+vendor city/menu name cannot be blanked, admin reject/suspend needs
+a reason, mark-real blocked while the name still says SAMPLE,
+update-request approval whitelists sensitive fields, notifications
+queried per-user (no 200-row window miss), expired sessions cleaned.
+DB: index migration for notifications/orders/payments/uploads/saved/
+reports/etc.; schema DDL now runs idempotently on every cold start so
+partial schemas heal and new indexes reach existing databases;
+seed dishes guarded against duplication; `scripts/migrate.mjs` is
+tracked + re-runnable with baselining. 171 tests.
