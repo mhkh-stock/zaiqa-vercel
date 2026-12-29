@@ -40,7 +40,7 @@ saved/uploads/menu-item use shallower shapes (`POST /api/saved`
 | `DATABASE_URL` | Neon pooled Postgres URL. Unset/unmigrated = DB endpoints return honest 503; `/health` reports `db_configured`. |
 | `ADMIN_EMAIL` | Owner email. With `ADMIN_PASSWORD` creates owner at first sign-in. |
 | `ADMIN_PASSWORD` | Optional fallback before setup (12+ chars). After one-time setup the DB hash wins and env password stops working. |
-| `ADMIN_SETUP_TOKEN` | Generated 32+ char one-time token. Open `/#/admin-setup`, enter token + chosen admin password (password fields); setup then permanently disables. Remove token env after setup. |
+| `ADMIN_SETUP_TOKEN` | Generated 32+ char one-time token. Open `/#/admin-setup`, enter token + chosen admin password, 8-128 chars (password fields); setup then permanently disables. Remove token env after setup. |
 | `ADMIN_NAME` | Optional owner display name. |
 | `BREVO_API_KEY` | Brevo HTTPS API key for OTP/setup emails. |
 | `BREVO_SENDER_EMAIL` | Verified Brevo sender. Without both, registration/login-OTP pause with honest 503. |

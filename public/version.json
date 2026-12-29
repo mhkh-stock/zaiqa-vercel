@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.3.4",
+  "version": "1.3.5",
   "buildDate": "2026-12-29",
-  "notes": "Secure admin setup and account management."
+  "notes": "Admin setup password fix."
 }

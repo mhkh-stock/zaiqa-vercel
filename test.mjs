@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.4',r.status===200&&r.data.version==='1.3.4'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.3.5',r.status===200&&r.data.version==='1.3.5'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.4',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.3.5',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -377,16 +377,18 @@ async function handlerTests(){
     check('delete-test admin-only',r.status===401,r.data);
     r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'wrong',password:'chosen-admin-pass-1'});
     check('setup wrong token 401',r.status===401,r.data);
-    r=await boss.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'chosen-admin-pass-1'});
-    check('setup sets DB password + session',r.status===200&&r.data.user.role==='owner'&&!!r.data.csrf_token,r.data);
+    r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'short12'});
+    check('setup rejects under-8 password',r.status===400&&/8-128/.test(r.data.error),r.data);
+    r=await boss.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'short123'});
+    check('setup accepts 8-char chosen password + session',r.status===200&&r.data.user.role==='owner'&&!!r.data.csrf_token,r.data);
     r=await anon4.req('GET','/health');
     check('setup disabled in health after set',r.data.admin_setup_available===false,r.data);
     r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'another-admin-pass-1'});
     check('setup second time 410 disabled',r.status===410,r.data);
     r=await client(h4).req('POST','/api/auth/login',{email:'boss@zaiqa.pk',password:'env-fallback-pass-123'});
     check('env password no longer works after setup (DB first)',r.status===401,r.data);
-    r=await client(h4).req('POST','/api/auth/login',{email:'boss@zaiqa.pk',password:'chosen-admin-pass-1'});
-    check('chosen DB password logs in without Brevo OTP',r.status===200&&r.data.user.role==='owner',r.data);
+    r=await client(h4).req('POST','/api/auth/login',{email:'boss@zaiqa.pk',password:'short123'});
+    check('chosen 8-char DB password logs in without Brevo OTP',r.status===200&&r.data.user.role==='owner',r.data);
     r=await boss.req('POST','/api/admin/accounts/delete-test',{confirm:'nope'});
     check('delete-test needs typed confirm',r.status===400,r.data);
     r=await boss.req('POST','/api/admin/accounts/delete-test',{confirm:'DELETE TEST ACCOUNTS'});
@@ -512,11 +514,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.1',version.version==='1.3.4'&&pkg.version==='1.3.4');
+  check('version in sync 1.3.5',version.version==='1.3.5'&&pkg.version==='1.3.5');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.4"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.5"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -590,7 +592,9 @@ await pgTests();
 await scriptTests();
 check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes("route==='admin-setup'")
     &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('autocomplete="new-password"')
-    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('First-time admin setup'));
+    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('First-time admin setup')
+    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('New admin password (8+ characters)')
+    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('minlength="8"'));
   check('admin accounts UI create/delete-test',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('adminCreateAccount')
     &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('Delete old test accounts'));
   check('home no undefined realAll crash', !fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('realAll'));

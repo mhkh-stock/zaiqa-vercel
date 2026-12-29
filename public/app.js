@@ -723,8 +723,8 @@ function renderAdminSetup(){
   <form onsubmit="doAdminSetup(event)">
   <label>Admin email</label><input name="email" type="email" autocomplete="username" required>
   <label>Setup token</label><input name="token" type="password" autocomplete="one-time-code" required>
-  <label>New admin password (12+ characters)</label><input name="password" type="password" autocomplete="new-password" minlength="12" required>
-  <label>Confirm password</label><input name="confirm" type="password" autocomplete="new-password" minlength="12" required>
+  <label>New admin password (8+ characters)</label><input name="password" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+  <label>Confirm password</label><input name="confirm" type="password" autocomplete="new-password" minlength="8" maxlength="128" required>
   <button class="btn" style="margin-top:12px">Set admin password</button><span id="asMsg" class="muted"></span></form></div>`;
   window.doAdminSetup=async(e)=>{ e.preventDefault(); const f=e.target,msg=document.getElementById('asMsg');
     if(f.password.value!==f.confirm.value){ msg.textContent=' ✗ Passwords do not match.'; return; }
