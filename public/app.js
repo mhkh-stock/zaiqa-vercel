@@ -187,7 +187,7 @@ async function render(){
   // visible while refreshMe() + the new page's fetches are still running
   // (seen as a stale-render flash when tapping Home from another page).
   // A short loading line keeps the area from collapsing empty meanwhile.
-  app.innerHTML='<p class="muted" style="padding:16px">Loading…</p>';
+  app.innerHTML='<div class="loading-box" role="status" aria-live="polite" aria-busy="true"><span class="spinner" aria-hidden="true"></span>Loading…</div>';
   // Hide the home hero at once too — it lives outside #app, so clearing
   // #app alone left the old hero visible on the new route (vendor direction).
   const hero0=document.getElementById('homeHero');
@@ -201,7 +201,12 @@ async function render(){
   const offersNav=document.querySelector('[data-bnav="offers"]');
   if(offersNav) offersNav.style.display=(me && me.role==='manager')?'':'none';
   const managerNav=document.querySelector('[data-bnav="manager"]');
-  if(managerNav) managerNav.style.display=(me && ['manager','staff','owner'].includes(me.role))?'':'none';
+  if(managerNav){ managerNav.style.display=(me && ['manager','staff','owner'].includes(me.role))?'':'none';
+    managerNav.href=me&&me.role==='owner'?'#/admin':'#/manager';
+    const lbl=managerNav.querySelector('span:last-child');
+    if(lbl) lbl.textContent=me&&me.role==='staff'?'Staff':me&&me.role==='owner'?'Admin':'Manager'; }
+  const savedNav=document.querySelector('[data-bnav="saved"]');
+  if(savedNav) savedNav.style.display=(!me||me.role==='customer')?'':'none';
   const hash=location.hash.replace(/^#\//,'')||'';
   const [route, param] = hash.split('/');
   setSeo(SEO_TITLES[route]||'Zaiqa — Taste Pakistan');
@@ -619,7 +624,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   const plansJ=await fetchPlans();
   const plans = plansJ&&plansJ.plans && Object.keys(plansJ.plans).length ? plansJ.plans : null;
   if(!plans){ paint(my, `<h1>Plans for restaurants</h1><p class="muted">Plans are not published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p>`); return; }
-  const methods = plansJ&&plansJ.methods ? plansJ.methods : ['Bank Transfer','Easypaisa','JazzCash','Sadapay','Nayapay','Manual Reference'];
+  const methods = plansJ&&Array.isArray(plansJ.methods) ? plansJ.methods : [];
   const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT FOR 90 DAYS',Featured:'TOP SPOT IN THE DIRECTORY'};
   paint(my, `<h1>Plans for restaurants</h1>
   <p class="muted">Your listing stays live while your plan is active. Pay from your dashboard and we\'ll confirm it.</p>
@@ -635,18 +640,35 @@ function renderAccount(){
   if(!me){ app.innerHTML='<h1>Profile</h1><div class="panel"><p>You are not signed in yet. Log in to see your account, saved places and password settings — or register as a customer in one minute.</p><p><a class="btn" href="#/login">Log in</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   const deleteBox = (me.role==='customer'||me.role==='staff')
     ? `<div class="panel" style="margin-top:16px;border:2px solid #ef9a9a"><h3>Delete my account</h3>
-  <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere. Order records are not linked to your account, so they are not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
+  <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere. Guest order records are not linked to your account; signed-in orders are linked for My orders but the record itself is not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
   <form onsubmit="doDeleteAccount(event)"><label>Your password</label><input name="password" type="password" required autocomplete="current-password">
   <label>Type DELETE to confirm</label><input name="confirm" required autocomplete="off" placeholder="DELETE">
   <button class="btn" style="margin-top:10px;background:#c62828">Delete my account permanently</button><span id="delMsg" class="muted"></span></form></div>`
     : `<div class="panel" style="margin-top:16px"><h3>Delete my account</h3>
   <p class="muted">${me.role==='manager'?'Manager accounts cannot self-delete because your listing, payments and certificates are attached. Ask the Zaiqa owner to transfer or close the listing first, then the owner deletes your account.':'The owner account is controlled by server configuration and cannot be deleted in the app.'} See <a href="/delete-account.html">account deletion</a>.</p></div>`;
-  app.innerHTML=`<h1>Profile</h1><div class="panel"><p class="muted">Signed in as ${esc(me.name)}. Changing your password signs you out on other devices.</p>
+  const roleLabel={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
+  app.innerHTML=`<h1>Profile</h1>
+  <div class="panel"><h3>Settings</h3><p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}</p>
+  <form onsubmit="doProfile(event)"><label>Your name</label><input name="name" value="${esc(me.name)}" required>
+  <button class="btn" style="margin-top:10px">Save settings</button><span id="profMsg" class="muted"></span></form>
+  <p>${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> ':''}${me.role==='manager'||me.role==='staff'?'<a class="btn" href="#/manager">'+(me.role==='staff'?'Staff dashboard':'Restaurant dashboard')+'</a> ':''}${me.role==='owner'?'<a class="btn" href="#/admin">Admin dashboard</a> ':''}</p></div>
+  ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
+  <div class="panel" style="margin-top:16px"><p class="muted">Signed in as ${esc(me.name)}. Changing your password signs you out on other devices.</p>
   <form onsubmit="doChangePassword(event)"><label>Old password</label><input name="old_password" type="password" required>
   <label>New password (8+ characters)</label><input name="new_password" type="password" required>
   <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted"></span></form>
   <p style="margin-top:16px"><button class="small ghost" onclick="logout()">Log out</button></p></div>${deleteBox}`;
+  if(me.role==='customer') loadMyOrders();
 }
+window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
+  try{ const j=await api('PATCH','/api/auth/profile',{name:f.name.value}); me=j.user;
+    document.getElementById('profMsg').textContent=' ✓ Settings saved.'; }
+  catch(err){ document.getElementById('profMsg').textContent=' ✗ '+err.message; } };
+async function loadMyOrders(){ const box=document.getElementById('myOrders'); if(!box) return;
+  try{ const j=await api('GET','/api/account/orders');
+    box.innerHTML=j.orders.length?j.orders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.status)} <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span><br><span class="muted">${o.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')}</span></p>`).join('')
+      :'<p class="muted">No orders yet. Orders you place while signed in will appear here.</p>';
+  }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 window.doChangePassword=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('POST','/api/auth/change-password',{current_password:f.old_password.value,new_password:f.new_password.value}); document.getElementById('cpMsg').textContent=' ✓ '+(j.note||j.message||'Password changed.'); f.reset(); }
   catch(err){ document.getElementById('cpMsg').textContent=' ✗ '+err.message; } };
@@ -673,7 +695,7 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <ul>
 <li><b>Account:</b> name, email, role and status. Passwords and emailed codes/tokens are stored only as salted hashes, never in plain text.</li>
 <li><b>Sessions:</b> hashed session token in an HttpOnly cookie, up to 7 days, revoked on logout, password change/reset, suspension or account deletion.</li>
-<li><b>Orders:</b> name, mobile, delivery address, instructions, dishes, totals and payment method are recorded, then sent to the restaurant as a WhatsApp message for confirmation. Zaiqa takes no online payment. Order records are not linked to your account.</li>
+<li><b>Orders:</b> name, mobile, delivery address, instructions, dishes, totals and payment method are recorded, then sent to the restaurant as a WhatsApp message for confirmation. Zaiqa takes no online payment. Guest orders are not linked to your account; orders placed while signed in are linked so they appear in My orders.</li>
 <li><b>Contact / newsletter:</b> name, email, subject and message; newsletter email only if you subscribe.</li>
 <li><b>Saved places, reviews, flags, listing reports, notifications:</b> linked to your account where you were signed in; reviews show publicly without your name.</li>
 <li><b>Restaurant data:</b> business details, menu, hours, halal status, gallery photos, certificates and subscription payment references/proofs managers submit. Proofs/certificates are private (owner + uploader only).</li>
@@ -686,7 +708,7 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <h3>Security and retention</h3>
 <p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. <b>[OWNER TO FILL: exact retention for order records, contact messages, payment proofs, audit log and backups.]</b></p>
 <h3>Delete your account</h3>
-<p>Customers (and staff): <b>Profile → Delete my account</b> with password + typing DELETE. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. Order records are not linked to accounts and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. Managers ask the owner to transfer/close the listing first. See <a href="/delete-account.html">account deletion</a>.</p>
+<p>Customers (and staff): <b>Profile → Delete my account</b> with password + typing DELETE. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. Guest order records are not linked to accounts; signed-in orders are linked for My orders but not auto-deleted, and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. Managers ask the owner to transfer/close the listing first. See <a href="/delete-account.html">account deletion</a>.</p>
 <h3>Your rights</h3>
 <p>Ask us to access, correct, export or delete your data, or to stop newsletter emails, via the contact route above; we may verify it is you first. Zaiqa is not directed at children. Sample listings are examples, not real restaurants, and cannot take orders.</p>`); }
 function renderTerms(){ renderStatic('Terms of Use',`
@@ -732,12 +754,14 @@ function renderAdminSetup(){
       csrfToken=j.csrf_token||csrfToken; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash='#/admin'; }
     catch(err){ msg.textContent=' ✗ '+err.message; } };
 }
-function renderLogin(){
+async function renderLogin(){
+  const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({}));
+  const codeCopy=health.email_configured?'We\'ll email you a login code to finish signing in.':'Sign in with your email and password.';
   app.innerHTML=`<h1>Log in</h1><div class="panel"><form onsubmit="doLogin(event)">
   <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
   <label>Password</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
-  <div id="otpBox"></div><p class="muted">We\'ll email you a login code to finish signing in.</p>
+  <div id="otpBox"></div><p class="muted">${codeCopy}</p>
   <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p></div>`;
 }
 window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
@@ -913,9 +937,10 @@ function paintManager(){
   const my=mgrMy, j=mgrData; if(!j || !j.vendor) return;
   const v=j.vendor;
   const plansJ=mgrPlans;
-  const planLine=plansJ&&plansJ.plans
-    ? Object.entries(plansJ.plans).map(([n,p])=>`${n} ${p.days} days PKR ${p.price.toLocaleString()}`).join(' · ')
-    : 'Basic 30 days PKR 1,500 · Premium 90 days PKR 4,500 · Featured 90 days PKR 9,000';
+  const hasPlans=!!(plansJ&&plansJ.plans&&Object.keys(plansJ.plans).length);
+  const planLine=hasPlans
+    ? Object.entries(plansJ.plans).map(([n,p])=>`${n} ${p.days} days PKR ${Number(p.price).toLocaleString()}`).join(' · ')
+    : 'No plans are published right now — please contact the Zaiqa team.';
   const catOpts=['Desi','BBQ','Karahi','Fast Food','Sweets','Chinese','Bakery','Beverages']
     .map(c=>`<option${c===v.category?' selected':''}>${c}</option>`).join('');
   const pendingPay=(v.payments||[]).filter(p=>p.status==='pending').length;
@@ -956,12 +981,12 @@ function paintManager(){
   <button class="btn" style="margin-top:10px">Add item</button><span id="menuMsg" class="muted"></span></form>
   <h4>Menu</h4>${v.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" onclick="mgrToggle(${m.id},${m.available?0:1})">Toggle</button> <button class="small danger" onclick="mgrDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`,
   payments:`<div class="panel"><h3>Subscription payment</h3><form onsubmit="payPlan(event,${v.id})">
-    <div class="row"><div><label>Plan</label><select name="plan">${plansJ&&plansJ.plans?Object.keys(plansJ.plans).map(n=>`<option>${esc(n)}</option>`).join(''):'<option>Basic</option><option>Premium</option><option>Featured</option>'}</select></div>
-    <div><label>Method</label><select name="method"><option>Bank Transfer</option><option>Easypaisa</option><option>JazzCash</option><option>Sadapay</option><option>Nayapay</option><option>Manual Reference</option></select></div>
+    <div class="row"><div><label>Plan</label><select name="plan" ${hasPlans?'':'disabled'}>${hasPlans?Object.keys(plansJ.plans).map(n=>`<option>${esc(n)}</option>`).join(''):'<option>No plans published</option>'}</select></div>
+    <div><label>Method</label><select name="method" ${plansJ&&plansJ.methods&&plansJ.methods.length?'':'disabled'}>${(plansJ&&plansJ.methods||[]).map(m=>`<option>${esc(m)}</option>`).join('')||'<option>No methods published</option>'}</select></div>
     <div><label>Reference / transaction ID</label><input name="reference_text" required></div></div>
     <label>Payment proof file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="proof_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf">
     <p class="muted">${esc(planLine)}. We check every proof before approving it.</p>
-    <button class="btn">Submit payment</button><span id="payMsg" class="muted"></span></form>
+    <button class="btn" ${hasPlans&&plansJ.methods&&plansJ.methods.length?'':'disabled'}>Submit payment</button><span id="payMsg" class="muted"></span></form>
     <h4>Payments</h4>${v.payments.map(p=>`<p>${esc(p.plan)} — PKR ${p.amount_pkr} — ${esc(p.method)} — ${esc(p.status)}</p>`).join('')||'<p class="muted">No payments yet.</p>'}</div>`,
   requests:`<div class="panel"><h3>Sensitive-field update request</h3><p class="muted">Name, Google Maps URL, delivery phone, image URLs can only change after Zaiqa approval.</p>
   <form onsubmit="updateReq(event,${v.id})"><label>New business name (optional)</label><input name="name"><label>New delivery / WhatsApp phone (optional)</label><input name="delivery_phone" placeholder="03xxxxxxxxx"><label>New Google Maps URL (optional)</label><input name="google_maps_url"><label>Main photo URL (optional)</label><input name="primary_image_url" placeholder="https://…"><label>Banner photo URL (optional)</label><input name="banner_url" placeholder="https://…"><button class="btn" style="margin-top:10px">Request update</button><span id="urMsg" class="muted"></span></form>
@@ -972,11 +997,12 @@ function paintManager(){
   <label>Upload a photo (PNG/JPEG/WebP, under 5 MB)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
   <label>…or paste an image URL</label><input name="url" placeholder="https://…"><label>Caption</label><input name="caption"><button class="btn" style="margin-top:10px">Submit gallery photo</button><span id="galMsg" class="muted"></span></form>
   <h4>Gallery</h4><div class="gallery-row">${v.gallery.map(g=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||'Gallery photo')}<figcaption>${esc(g.caption||'')} ${esc(g.status||'')}</figcaption></figure>`).join('')||'<p class="muted">No gallery photos yet.</p>'}</div></div>`,
+  reviews:`<div class="panel"><h3>Reviews for ${esc(v.name)}</h3>${v.reviews.length?v.reviews.map(r=>`<p><b>${esc(r.customer_name||'Customer')}</b> — ★ ${esc(r.overall)}/5 — ${esc(r.comment||'')} <span class="muted">${esc(String(r.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No reviews yet.</p>'}</div>`,
   reports:`<div class="panel"><h3>Reports about your listing</h3><p class="muted">If a visitor reports something wrong with your listing, the Zaiqa team will check it with you.</p></div>`,
   staff:`<div class="panel"><h3>Add staff (menu/availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can manage the menu and availability for your restaurant.</p></div>`,
   };
-  const items=[['overview','Overview'],['details','My details'],['hours','Opening hours'],['menu','Menu',v.menu.length],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['gallery','Gallery'],['reports','Reports'],['staff','Staff']];
+  const items=[['overview','Overview'],['details','My details'],['hours','Opening hours'],['menu','Menu',v.menu.length],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['gallery','Gallery'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
   paint(my, dashShell('Restaurant dashboard', v.name, items, dashMgr in secs ? dashMgr : 'overview', 'dashMgrGo', secs[dashMgr in secs ? dashMgr : 'overview']));
   animateCounters();
   window.editDetails=async(e,id)=>{ e.preventDefault(); const f=e.target;
@@ -1023,11 +1049,11 @@ function paintManager(){
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   if(!me){ app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML='<div class="err">This area is for the Zaiqa team only.</div>'; return; }
-  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans] = await Promise.all([
+  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, auditJ] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),
     api('GET','/api/admin/update-requests'), api('GET','/api/admin/reviews'),
     api('GET','/api/admin/certificates'), api('GET','/api/admin/gallery'), api('GET','/api/admin/users'), api('GET','/api/admin/contacts'),
-    api('GET','/api/admin/plans'),
+    api('GET','/api/admin/plans'), api('GET','/api/admin/audit-log').catch(()=>({log:[]})),
   ]).catch(e=>{ paint(my, `<div class="err">${esc(e.message)}</div>`); return []; });
   if(!vendors) return;
   // Vercel API has no admin totals/activity/audit-log endpoints yet:
@@ -1035,7 +1061,7 @@ async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   // the audit section says so instead of faking entries.
   vendors.vendors=(vendors.vendors||[]).map(normalizeVendor);
   const reqs={requests:reqs0.update_requests||reqs0.requests||[]};
-  const auditLog={log:[], unavailable:true};
+  const auditLog={log:(auditJ&&auditJ.log)||[]};
   const byDay={};
   for(const r of (reviews.reviews||[])){ const d=String(r.created_at||'').slice(0,10); if(d) byDay[d]=(byDay[d]||0)+1; }
   const activity={activity:Object.entries(byDay).sort().slice(-14).map(([d,n])=>({d,n}))};
@@ -1109,9 +1135,9 @@ function paintAdmin(){
   <div class="panel"><h3>Gallery images (pending approval)</h3>${gallery.gallery.filter(g=>g.status==='pending').map(g=>`<div class="gallery-fig">${imgTag(g.url,'','Pending gallery photo for vendor '+g.vendor_id)}<p>#${g.id} Vendor #${g.vendor_id} ${esc(g.caption||'')} <button class="small" onclick="adminGallery(${g.id},'approve')">Approve</button> <button class="small ghost" onclick="adminGallery(${g.id},'reject')">Reject</button></p></div>`).join('')||'<p class="muted">No pending gallery images.</p>'}</div>
   <div class="panel"><h3>Update requests</h3>${reqs.requests.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.status)} — ${esc(r.fields_json)} ${r.status==='pending'?`<button class="small" onclick="adminUpd(${r.id},'approve')">Approve</button> <button class="small ghost" onclick="adminUpd(${r.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">None.</p>'}</div>`,
   reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3><p class="muted">Resolve/dismiss actions are not available here yet; reports are listed for review.</p>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,
-  reviews:`<div class="panel"><h3>Reviews — moderation</h3>${reviews.reviews.slice(0,20).map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — Customer #${r.customer_id} — ${esc(r.status)} — ${esc(r.comment.slice(0,80))} <button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button> <button class="small" onclick="adminReview(${r.id},'restore')">Restore (admin only)</button></p>`).join('')||'<p class="muted">No reviews.</p>'}</div>`,
+  reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3>${reviews.reviews.map(r=>`<p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))} — ★ ${esc(r.overall)}/5 — ${esc(r.status)} — ${esc(String(r.comment||'').slice(0,160))} <button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button> <button class="small" onclick="adminReview(${r.id},'restore')">Restore (admin only)</button></p>`).join('')||'<p class="muted">No reviews.</p>'}</div>`,
   messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.slice(0,20).map(c=>`<p>${esc(c.name)} (${esc(c.email)}) — ${esc(c.subject)}: ${esc(c.message.slice(0,100))}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
-  audit:`<div class="panel"><h3>Activity log</h3><p class="muted">Admin actions are recorded securely by Zaiqa.</p></div>`,
+  audit:`<div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div>`,
   };
   const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['managers','Accounts'],['plans','Plans'],['payments','Payments',pendingPays||null],['approvals','Approvals',pendingApprovals||null],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['audit','Audit log']];
   paint(my, dashShell('Admin Dashboard', 'Zaiqa team overview.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));

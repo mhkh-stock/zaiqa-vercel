@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.5',r.status===200&&r.data.version==='1.3.5'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.3.7',r.status===200&&r.data.version==='1.3.7'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.5',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.3.7',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -514,11 +514,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.5',version.version==='1.3.5'&&pkg.version==='1.3.5');
+  check('version in sync 1.3.7',version.version==='1.3.7'&&pkg.version==='1.3.7');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.5"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.7"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -598,6 +598,19 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('admin accounts UI create/delete-test',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('adminCreateAccount')
     &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('Delete old test accounts'));
   check('home no undefined realAll crash', !fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('realAll'));
+{
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  const coreJs=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+  check('v1.3.7 plans single source no hardcoded fallback',!appJs.includes('Basic 30 days PKR 1,500')&&appJs.includes('No plans are published right now')&&appJs.includes('fetchPlans()'));
+  check('v1.3.7 reviews+audit visible',appJs.includes('/api/admin/audit-log')&&appJs.includes('Audit log (${auditLog.log.length})')&&appJs.includes('Reviews — moderation (${reviews.reviews.length})')&&appJs.includes("['reviews','Reviews'"));
+  check('v1.3.7 audit entries written',coreJs.includes("'plan_created'")&&coreJs.includes("'review_'+adminReview[2]")&&coreJs.includes("'payment_submitted'"));
+  check('v1.3.7 saved nav customer only + staff/admin label',appJs.includes("savedNav.style.display=(!me||me.role==='customer')")&&appJs.includes("me.role==='staff'?'Staff'")&&appJs.includes("me.role==='owner'?'Admin'"));
+  check('v1.3.7 customer orders/settings',appJs.includes('My orders')&&appJs.includes('/api/account/orders')&&appJs.includes('/api/auth/profile')&&coreJs.includes("path==='/api/account/orders'"));
+  check('v1.3.7 bottom nav clearance + loading spinner',stylesCss.includes('132px + env(safe-area-inset-bottom')&&stylesCss.includes('.spinner')&&appJs.includes('loading-box'));
+  check('v1.3.7 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
+  check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
+}
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
 process.exit(failures.length?1:0);

@@ -1,4 +1,4 @@
-// Zaiqa real-app update system (v1.3.5), like hasho/MHSI:
+// Zaiqa real-app update system (v1.3.7), like hasho/MHSI:
 // backend-connected check (GET /api/version, fallback /version.json) on
 // load + every 30 min + manual (header Update button),
 // banner when a newer version is live, press Update -> service worker
@@ -6,7 +6,7 @@
 // hash route and cart (localStorage) preserved -> "Updated to vX" toast.
 (function () {
   'use strict';
-  const APP_VERSION="1.3.5";
+  const APP_VERSION="1.3.7";
   var CHECK_MS = 30 * 60 * 1000;
   var dismissedVersion = null;
   var banner = null;
@@ -86,13 +86,13 @@
     updateBtn.type = 'button'; updateBtn.textContent = 'Update now';
     updateBtn.setAttribute('aria-label', 'Update Zaiqa now');
     updateBtn.style.cssText = 'background:#fff;color:#14532d;border:0;border-radius:999px;' +
-      'padding:6px 16px;font:600 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;';
+      'padding:11px 16px;min-height:44px;font:600 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;';
     updateBtn.addEventListener('click', function () { applyUpdate(newVersion); });
     var dismissBtn = document.createElement('button');
     dismissBtn.type = 'button'; dismissBtn.textContent = 'Later';
     dismissBtn.setAttribute('aria-label', 'Dismiss update notice');
     dismissBtn.style.cssText = 'background:transparent;color:#fff;border:1px solid rgba(255,255,255,.7);' +
-      'border-radius:999px;padding:6px 14px;font:500 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;';
+      'border-radius:999px;padding:11px 14px;min-height:44px;font:500 14px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:pointer;';
     dismissBtn.addEventListener('click', function () { dismissedVersion = newVersion; hideBanner(); });
     banner.appendChild(msg); banner.appendChild(updateBtn); banner.appendChild(dismissBtn);
     document.body.appendChild(banner);

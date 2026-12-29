@@ -308,3 +308,118 @@ footer.footer{padding-bottom:28px}
 .review-photo{max-width:220px;border-radius:12px;display:block}
 img{background:var(--mint)}
 :focus-visible{outline:3px solid rgba(46,125,50,.55);outline-offset:2px}
+
+/* ---------- v1.3.6 responsive audit (360/390 phone, 768 tablet) ---------- */
+/* No page-level horizontal scroll; clip (not hidden) keeps the sticky
+   header working. Intentional rails (.cat-row/.hscroll/.dash-side/
+   .table-wrap) keep their own overflow-x:auto. */
+html,body{overflow-x:clip}
+body{overflow-wrap:break-word}
+img,iframe,canvas,video{max-width:100%}
+img{height:auto}
+.grid>*,.cards>*,.deals-row>*,.row>*,.section-head>*{min-width:0}
+.deals-row{grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr))}
+.cards{grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr))}
+.row{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+.gallery-fig{width:min(220px,100%)}
+.table-wrap{max-width:100%;-webkit-overflow-scrolling:touch}
+/* header/search: allow shrink instead of pushing past the viewport */
+.header-inner{gap:10px}
+.header-left,.header-right,.deliver-to,.hero-text{min-width:0}
+.deliver-city{max-width:100%}
+#deliverCityText{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-pill input{flex:1;min-width:0}
+.city-menu{max-width:calc(100vw - 32px);max-height:min(60vh,420px);overflow-y:auto}
+/* touch targets >=44px */
+.btn,.claim-btn{display:inline-flex;align-items:center;justify-content:center}
+.btn,.claim-btn,.search-go,.cta-orange,.update-btn,.see-all,.dash-side button{min-height:44px}
+.city-menu{top:80px}
+.small{min-height:44px;padding:10px 14px}
+.qty-btn{width:44px;height:44px;flex:0 0 auto}
+.heart-btn{width:44px;height:44px}
+.bell-btn{width:44px;height:44px;flex:0 0 auto}
+.map-back{width:44px;height:44px;flex:0 0 auto}
+.city-menu button{min-height:44px}
+.deliver-city{min-height:44px}
+.float-order .fo-close{width:44px;height:44px;flex:0 0 auto}
+.bottomnav{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
+.bottomnav a{flex:1;min-width:44px;min-height:48px;justify-content:center}
+footer.footer a{display:inline-flex;align-items:center;min-height:44px}
+input,select,textarea{min-height:44px}
+input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;vertical-align:middle;accent-color:var(--green)}
+/* home filter row (title + count + Clear + Open-now + sort) must wrap */
+.section-head{flex-wrap:wrap;gap:8px 12px}
+.section-head select{max-width:100%}
+/* vendor detail: long names / map pills shrink, menu rows wrap */
+.sheet-head>div{flex:1;min-width:0}
+.map-overlay{gap:8px}
+.map-pill{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-live{white-space:nowrap;flex:0 0 auto}
+.menu-item{flex-wrap:wrap}
+.menu-main{flex:1 1 200px}
+.menu-main>span:last-child{min-width:0}
+.rider-actions{flex-wrap:wrap}
+.rider-actions a{flex:1 1 140px;min-height:44px;display:flex;align-items:center;justify-content:center}
+/* cart bar: inline min-width:260px + side buttons overflowed at 360/390 */
+.cart-bar{flex-wrap:wrap;bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+.cart-bar>div{min-width:0 !important;flex:1 1 100%}
+.cart-bar .btn{flex:1}
+.cart-line{flex-wrap:wrap}
+.cart-line>span{min-width:0}
+.qty{flex-wrap:wrap}
+.float-order{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+/* in-page modal (app.js inline styles): tall forms scroll, never clip */
+#zqModal>div{max-height:calc(100dvh - 32px);overflow-y:auto}
+#zqModal input,#zqModal select,#zqModal textarea{min-height:44px}
+/* tablet: 768px sidebar (212px) left the dashboard main ~478px and
+   forced table scroll; top tab rail until 900px instead */
+@media(max-width:900px){
+  .dash{flex-direction:column}
+  .dash-side{position:static;flex:1 1 auto;width:100%;flex-direction:row;overflow-x:auto;padding:8px;scrollbar-width:none}
+  .dash-side::-webkit-scrollbar{display:none}
+  .dash-side button{width:auto;white-space:nowrap;flex:0 0 auto}
+  .dash-side button:hover{transform:none}
+  .dash-main{width:100%}
+}
+@media(max-width:640px){
+  /* 16px form text stops iOS Safari auto-zoom on focus */
+  input,select,textarea,.search-pill input{font-size:16px}
+  .header-inner{padding:0 12px}
+  .search-wrap{padding:0 12px 12px}
+  .header-left{gap:8px}
+  .header-right{gap:6px}
+  .avatar{width:38px;height:38px;font-size:17px;flex:0 0 auto}
+  .deliver-city{font-size:15px}
+  .update-btn{padding:9px 10px}
+  /* hero art (150px) beside text left ~158px at 360px and the headline
+     overflowed; stack it full-width under the text instead */
+  .hero-inner{flex-direction:column;align-items:stretch;padding:22px 16px;gap:16px}
+  .hero-art{flex:none;width:100%;max-width:none}
+  .hero-art img{height:160px}
+  .panel{padding:16px}
+  .vendor .vbody{padding:12px 10px 14px}
+  .sheet-card{margin:-34px 4px 0;padding:16px}
+  .dash-wrap{padding:10px}
+  .dash-main .panel{padding:14px}
+}
+@media(max-width:400px){
+  .bottomnav a{padding:4px 2px;font-size:11px}
+  .hero-text h1{font-size:28px}
+  .map-live{padding:9px 10px;font-size:12px}
+  .progress .step{font-size:10.5px}
+}
+
+/* ---------- v1.3.7 dashboard fixes (keeps v1.3.6 responsive) ---------- */
+.loading-box{display:flex;align-items:center;gap:10px;padding:20px 16px;color:var(--muted);font-weight:700}
+.spinner{display:inline-block;width:20px;height:20px;flex:0 0 auto;border-radius:50%;border:3px solid var(--mint-2);border-top-color:var(--green);animation:zq-spin .8s linear infinite;vertical-align:-4px}
+@keyframes zq-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation-duration:2.4s}}
+/* bottom nav (~72px + 12px offset + safe-area) never overlaps content,
+   cart/float bars sit fully above it, dashboard end is reachable */
+body{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+html{scroll-padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+.main{padding-bottom:28px}
+footer.footer{padding-bottom:36px}
+.dash-wrap{padding-bottom:24px}
+.cart-bar,.float-order{bottom:calc(100px + env(safe-area-inset-bottom,0px))}
+.bottomnav{z-index:60}
