@@ -327,3 +327,24 @@ by this change.
   desktop header nav, mobile bottom nav and footer for public/customer
   users (hidden for manager/staff/admin), with active-state highlighting.
 - Tests 305 passed, build verify OK.
+
+## v1.4.7 (2026-12-29) pro account/settings + hide owner UI (local, not pushed)
+- Public/header/bottom nav/footer: guests see simple **Login/Register**
+  only; no Admin/Manager/Staff/Plans dashboard links anywhere public.
+  After login the matching dashboard link appears **inside Profile**
+  only (Admin for owner, Restaurant for manager, Staff for staff);
+  customers see Saved/Track instead.
+- Profile shows own account (name/email/phone/role). Settings:
+  edit name, add/change/remove contact number (PK `03xxxxxxxxx` or
+  international `+...`, validated + duplicate-checked, saved in DB),
+  Theme **Dark/Light/System** (persisted device + DB, System follows
+  `prefers-color-scheme`, dark styles app-wide), **Location On/Off**
+  (chosen-city filter only when on; off = All Pakistan; never GPS),
+  **Notifications On/Off** (off stops new in-app notifications),
+  **Language English/اردو** (main menus + RTL; restaurant content stays
+  as listed), change password (current required, other sessions
+  revoked, this device stays signed in), Privacy/Terms, delete
+  account, and **Log out at the very end**.
+- Backend: `PATCH /api/auth/profile` extended + `publicUser` settings;
+  migration `20261229213000_account_settings.sql` (ALTERs), schema-sql
+  regenerated.

@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.6',r.status===200&&r.data.version==='1.4.6'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.7',r.status===200&&r.data.version==='1.4.7'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.6',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.7',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -137,6 +137,33 @@ async function handlerTests(){
   check('wrong code rejected',r.status===400);
   r=await cust.req('POST','/api/auth/verify',{email:'cust@example.com',code});
   check('verify creates session',r.status===200&&r.data.user.role==='customer',r.data);
+  // v1.4.7 pro account settings: phone/theme/location/notifications/language
+  const setc=client(handler);
+  r=await setc.req('POST','/api/auth/register-customer',{name:'Set User',email:'set@example.com',password:'password123'});
+  r=await setc.req('POST','/api/auth/verify',{email:'set@example.com',code:r.data.dev_code});
+  check('v1.4.7 profile defaults system/location/notifications/en',r.status===200&&r.data.user.theme_preference==='system'&&r.data.user.location_enabled===true&&r.data.user.notifications_enabled===true&&r.data.user.language_preference==='en',r.data);
+  r=await anon.req('PATCH','/api/auth/profile',{name:'Nope'});
+  check('v1.4.7 profile guest 401',r.status===401,r.data);
+  r=await setc.req('PATCH','/api/auth/profile',{name:'Set User Two',phone:'0300-1234567',theme_preference:'dark',location_enabled:false,notifications_enabled:false,language_preference:'ur'});
+  check('v1.4.7 settings save phone+theme+location+notifs+language',r.status===200&&r.data.user.name==='Set User Two'&&r.data.user.phone==='03001234567'&&r.data.user.theme_preference==='dark'&&r.data.user.location_enabled===false&&r.data.user.notifications_enabled===false&&r.data.user.language_preference==='ur',r.data);
+  r=await setc.req('GET','/api/auth/me');
+  check('v1.4.7 settings persist in /me',r.data.user.phone==='03001234567'&&r.data.user.theme_preference==='dark'&&r.data.user.language_preference==='ur',r.data);
+  r=await setc.req('PATCH','/api/auth/profile',{phone:'+44 20 7946 0958'});
+  check('v1.4.7 international phone saved',r.status===200&&r.data.user.phone==='+442079460958',r.data);
+  r=await setc.req('PATCH','/api/auth/profile',{phone:'12345'});
+  check('v1.4.7 invalid phone 400',r.status===400,r.data);
+  r=await setc.req('PATCH','/api/auth/profile',{theme_preference:'neon'});
+  check('v1.4.7 invalid theme 400',r.status===400,r.data);
+  r=await setc.req('POST','/api/auth/change-password',{current_password:'wrong-password',new_password:'newpassword123'});
+  check('v1.4.7 change password wrong current 401',r.status===401,r.data);
+  r=await setc.req('POST','/api/auth/change-password',{current_password:'password123',new_password:'newpassword123'});
+  check('v1.4.7 change password right current ok + session kept',r.status===200&&!!r.data.csrf_token,r.data);
+  r=await setc.req('GET','/api/auth/me');
+  check('v1.4.7 still signed in after password change',r.data.user&&r.data.user.email==='set@example.com',r.data);
+  r=await setc.req('POST','/api/auth/logout',{});
+  check('v1.4.7 logout ok',r.status===200,r.data);
+  r=await setc.req('GET','/api/auth/me');
+  check('v1.4.7 me null after logout',r.data.user===null,r.data);
   // v1.2.4 password reset (dev token local only)
   r=await anon.req('POST','/api/auth/forgot-password',{email:'nobody@example.com'});
   check('forgot unknown email generic ok',r.status===200&&!r.data.dev_token,r.data);
@@ -710,11 +737,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.6',version.version==='1.4.6'&&pkg.version==='1.4.6');
+  check('version in sync 1.4.6',version.version==='1.4.7'&&pkg.version==='1.4.7');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.6"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.7"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -846,7 +873,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.3.8 plans single source no hardcoded fallback',!appJs.includes('Basic 30 days PKR 1,500')&&appJs.includes('No plans are published right now')&&appJs.includes('fetchPlans()'));
   check('v1.3.8 reviews+audit visible',appJs.includes('/api/admin/audit-log')&&appJs.includes('Audit log (${auditLog.log.length})')&&appJs.includes('Reviews — moderation (${reviews.reviews.length})')&&appJs.includes("['reviews','Reviews'"));
   check('v1.3.8 audit entries written',coreJs.includes("'plan_created'")&&coreJs.includes("'review_'+adminReview[2]")&&coreJs.includes("'payment_submitted'"));
-  check('v1.3.8 saved nav customer only + staff/admin label',appJs.includes("querySelectorAll('[data-bnav=\"saved\"]')")&&appJs.includes("me.role==='staff'?'Staff'")&&appJs.includes("me.role==='owner'?'Admin'"));
+  check('v1.3.8 saved nav customer only',appJs.includes("querySelectorAll('[data-bnav=\"saved\"]')"));
   check('v1.3.8 customer orders/settings',appJs.includes('My orders')&&appJs.includes('/api/account/orders')&&appJs.includes('/api/auth/profile')&&coreJs.includes("path==='/api/account/orders'"));
   check('v1.3.8 bottom nav clearance + loading spinner',stylesCss.includes('132px + env(safe-area-inset-bottom')&&stylesCss.includes('.spinner')&&appJs.includes('loading-box'));
   check('v1.3.8 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
@@ -874,6 +901,16 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.6 cart/track nav public+customer, active state',appJs.includes('[data-bnav="cart"],[data-bnav="track"]')&&appJs.includes("'cart':'cart'")&&appJs.includes("'track':'track'")&&appJs.includes('updateCartNav'));
   check('v1.4.2 state-aware buttons',appJs.includes('aria-pressed')&&appJs.includes("v.status==='pending'")&&appJs.includes('Make unavailable'));
   check('v1.4.2 sticky header offset + title first',appJs.includes('syncHeaderHeight')&&stylesCss.includes('top:calc(var(--header-h)')&&appJs.indexOf('Title first')<appJs.indexOf('await refreshMe()'));
+
+  const indexHtml147=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const styles147=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  check('v1.4.7 guest nav simple Login/Register, no dashboard links in index',indexHtml147.includes('data-guest-only')&&indexHtml147.includes('>Login</span>')&&indexHtml147.includes('>Register</span>')&&!indexHtml147.includes('#/manager')&&!indexHtml147.includes('#/admin')&&!indexHtml147.includes('#/offers')&&!indexHtml147.includes('For restaurants'));
+  check('v1.4.7 dashboard link only inside Profile by role',appJs.includes("me.role==='owner'?'<a class=\"btn\" href=\"#/admin\">Admin dashboard</a>'")&&appJs.includes("me.role==='manager'?'<a class=\"btn\" href=\"#/manager\">Restaurant dashboard</a>'")&&appJs.includes('data-guest-only')&&appJs.includes('data-user-only'));
+  check('v1.4.7 settings UI phone/theme/location/notifications/language',appJs.includes('Contact number')&&appJs.includes('name="theme_preference"')&&appJs.includes('System (match device)')&&appJs.includes('name="location_enabled"')&&appJs.includes('never uses GPS')&&appJs.includes('name="notifications_enabled"')&&appJs.includes('name="language_preference"'));
+  check('v1.4.7 theme persist + system scheme + dark css',appJs.includes("localStorage.getItem('zaiqa-theme')")&&appJs.includes("prefers-color-scheme: dark")&&styles147.includes('[data-theme="dark"]')&&indexHtml147.includes('zaiqa-theme'));
+  check('v1.4.7 location off clears city, language ur rtl',appJs.includes("localStorage.getItem('zaiqa-location')")&&appJs.includes('Location is off')&&appJs.includes("document.documentElement.dir=ur?'rtl':'ltr'")&&appJs.includes('NAV_UR'));
+  check('v1.4.7 logout at very end of profile',appJs.indexOf('<h3>Log out</h3>')>appJs.indexOf('${deleteBox}')&&appJs.indexOf('onclick="logout()"')>appJs.indexOf('<h3>Log out</h3>'));
+  check('v1.4.7 backend settings columns + migration',coreJs.includes('normalizeContactPhone')&&coreJs.includes('theme_preference')&&fs.existsSync(path.join(DIR,'db/migrations/20261229213000_account_settings.sql'))&&fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8').includes('ADD COLUMN IF NOT EXISTS theme_preference'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

@@ -450,3 +450,17 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none !important}
   .desktop-nav a.active{background:#fff;color:var(--green-deep);box-shadow:var(--shadow-sm)}
 }
 @media(max-width:900px){.dash-side{max-height:none}}
+
+/* v1.4.7 Dark theme (Settings: Dark/Light/System) */
+:root[data-theme="dark"]{--bg:#101812;--card:#1b261e;--ink:#eef5ec;--muted:#a9b8a6;--line:#334337;--mint:#24382a;--mint-2:#2c4634;--green-dark:#8fd694;--green-deep:#b9e7bc;--shadow:0 8px 24px rgba(0,0,0,.35);--shadow-sm:0 2px 10px rgba(0,0,0,.3);color-scheme:dark}
+:root[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+:root[data-theme="dark"] .panel,:root[data-theme="dark"] .card,:root[data-theme="dark"] .vendor,:root[data-theme="dark"] .sheet-card,:root[data-theme="dark"] .bottomnav,:root[data-theme="dark"] .city-menu,:root[data-theme="dark"] .search-pill,:root[data-theme="dark"] .float-order,:root[data-theme="dark"] .cart-bar,:root[data-theme="dark"] .stat-chip{background:var(--card);color:var(--ink)}
+:root[data-theme="dark"] input,:root[data-theme="dark"] select,:root[data-theme="dark"] textarea{background:#141f17;color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .small,:root[data-theme="dark"] .ghost,:root[data-theme="dark"] .heart-btn,:root[data-theme="dark"] .qty-btn{background:var(--card);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .hero-text p,:root[data-theme="dark"] .vendor .vdesc,:root[data-theme="dark"] .dash-side button,:root[data-theme="dark"] .vp-label small{color:var(--muted)}
+:root[data-theme="dark"] .err{background:#3a1d1d;color:#ffb4ab;border-color:#6b3434}
+:root[data-theme="dark"] .ok{background:#1d3322;color:#b9e7bc;border-color:#33573c}
+:root[data-theme="dark"] .badge.warn{background:#3a2c17;color:#ffcc80}
+.check-row{display:flex;align-items:center;gap:10px;font-size:15px;margin-top:16px}
+.check-row input{width:22px;height:22px;flex:0 0 auto;accent-color:var(--green)}
+[dir="rtl"] .bottomnav,[dir="rtl"] .desktop-nav{direction:rtl}

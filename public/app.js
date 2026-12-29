@@ -21,6 +21,42 @@ function updateCartNav(){ const n=Object.values(cart).reduce((a,b)=>a+b,0); docu
 try{ const savedCart=JSON.parse(localStorage.getItem('zaiqa-cart')||'null');
   if(savedCart&&savedCart.items){ cartVendorId=savedCart.vendorId||null;
     for(const [k,v] of Object.entries(savedCart.items)){ const q=Math.min(20,Math.max(0,Number(v)||0)); if(q) cart[k]=q; } } }catch(e){}
+
+// ---- Professional account settings (v1.4.7): theme / language /
+// location persist on device for guests and in DB when signed in.
+const prefs={theme:'system',language:'en',location:true,notifications:true};
+try{ prefs.theme=localStorage.getItem('zaiqa-theme')||'system';
+  prefs.language=localStorage.getItem('zaiqa-language')||'en';
+  prefs.location=localStorage.getItem('zaiqa-location')!=='off';
+  prefs.notifications=localStorage.getItem('zaiqa-notifications')!=='off'; }catch(e){}
+function applyTheme(){ const dark=prefs.theme==='dark'||(prefs.theme==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  document.documentElement.dataset.themePref=prefs.theme;
+  const m=document.querySelector('meta[name="theme-color"]'); if(m)m.setAttribute('content',dark?'#12251a':'#2e7d32'); }
+if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
+const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈر ٹریک کریں',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل'};
+const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Track order',login:'Login',register:'Register',profile:'Profile'};
+function applyLanguage(){ const ur=prefs.language==='ur';
+  document.documentElement.lang=ur?'ur':'en'; document.documentElement.dir=ur?'rtl':'ltr';
+  document.querySelectorAll('[data-bnav]').forEach(a=>{ const k=a.dataset.bnav; const dict=ur?NAV_UR:NAV_EN; if(!dict[k])return;
+    const lbl=a.querySelector('[data-bnav-label]')||a.querySelector('span:last-child'); if(!lbl)return;
+    lbl.innerHTML=dict[k]+(k==='cart'?'<span class="cart-count"></span>':''); });
+  updateCartNav(); }
+function applyPrefs(){ applyTheme(); applyLanguage();
+  if(!prefs.location&&state.city){ state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){}
+    const ct=document.getElementById('deliverCityText'); if(ct)ct.textContent='All Pakistan'; } }
+function savePrefsLocal(){ try{ localStorage.setItem('zaiqa-theme',prefs.theme);
+  localStorage.setItem('zaiqa-language',prefs.language);
+  localStorage.setItem('zaiqa-location',prefs.location?'on':'off');
+  localStorage.setItem('zaiqa-notifications',prefs.notifications?'on':'off'); }catch(e){} }
+function syncPrefsFromUser(){ if(!me)return;
+  if(me.theme_preference)prefs.theme=me.theme_preference;
+  if(me.language_preference)prefs.language=me.language_preference;
+  if(me.location_enabled!==undefined)prefs.location=!!me.location_enabled;
+  if(me.notifications_enabled!==undefined)prefs.notifications=!!me.notifications_enabled;
+  savePrefsLocal(); applyPrefs(); }
+applyPrefs();
+
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80';
 // Generic category food photos (Unsplash, same licensed pattern as the
@@ -128,6 +164,7 @@ async function api(method, path, body){
 }
 async function refreshMe(){
   try{ const j = await fetch('/api/auth/me',{credentials:'include'}).then(r=>r.json()); me=j.user; csrfToken=j.csrf_token||null; }catch(e){ me=null; }
+  syncPrefsFromUser();
   const av = document.getElementById('avatarBox');
   if(av) av.textContent = me ? (me.name||'Z').trim()[0].toUpperCase() : 'Z';
   updateBellDot();
@@ -167,7 +204,7 @@ function paint(my, html){ if (my !== renderSeq) return; app.innerHTML = html;
 
 function setActiveNav(){
   const hash=(location.hash.replace(/^#\//,'')||'').split('/')[0];
-  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'profile','register':'profile','forgot-password':'profile','reset-password':'profile','saved':'saved','cart':'cart','track':'track'};
+  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'login','register':'register','forgot-password':'profile','reset-password':'profile','saved':'saved','cart':'cart','track':'track'};
   const active=map[hash]||'';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const on=a.dataset.bnav===active; a.classList.toggle('active',on); if(on)a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
 }
@@ -205,12 +242,12 @@ async function render(){
   setSeo(SEO_TITLES[hash0.split('/')[0]]||'Zaiqa — Taste Pakistan');
   syncHeaderHeight(); await refreshMe();
   if (my !== renderSeq) return;
-  // Plans are manager-only: hide the Plans tab for everyone else.
-  document.querySelectorAll('[data-bnav="offers"]').forEach(n=>n.style.display=(me && me.role==='manager')?'':'none');
-  document.querySelectorAll('[data-bnav="manager"]').forEach(n=>{ n.style.display=(me && ['manager','staff','owner'].includes(me.role))?'':'none';
-    n.href=me&&me.role==='owner'?'#/admin':'#/manager';
-    const lbl=n.querySelector('[data-bnav-label]')||n.querySelector('span:last-child');
-    if(lbl) lbl.textContent=me&&me.role==='staff'?'Staff':me&&me.role==='owner'?'Admin':'Manager'; });
+  // Public/customer UI is simple: guests see Login/Register only.
+  // Admin/Manager/Staff dashboard links NEVER appear in header/bottom
+  // nav or footer — the matching dashboard link lives inside Profile.
+  document.querySelectorAll('[data-guest-only]').forEach(n=>n.style.display=me?'none':'');
+  document.querySelectorAll('[data-user-only]').forEach(n=>n.style.display=me?'':'none');
+  applyLanguage();
   document.querySelectorAll('[data-bnav="saved"]').forEach(n=>n.style.display=(!me||me.role==='customer')?'':'none');
   // Cart + Track order are for the public / customers; keep them visible
   // in header + bottom nav for those users, hidden for team roles.
@@ -227,7 +264,7 @@ async function render(){
     if(route==='vendor') return await renderVendor(param, my);
     if(route==='offers') return await renderOffers(my);
     if(route==='saved') return await renderSaved(my);
-    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/manager">List it on Zaiqa</a>.</p>');
+    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/login">Log in</a> and open your dashboard from your Profile.</p>');
     if(route==='contact') return renderContact();
     if(route==='privacy') return renderPrivacy();
     if(route==='terms') return renderTerms();
@@ -283,6 +320,8 @@ async function buildCityMenu(){
 }
 document.getElementById('deliverCityBtn').onclick=(e)=>{
   e.stopPropagation();
+  const menu0=document.getElementById('cityMenu');
+  if(!prefs.location){ menu0.innerHTML='<div class="city-note">Location is off, so Zaiqa shows All Pakistan and does not use your city. Turn it on in '+(me?'<a href="#/account">Profile → Settings</a>':'<a href="#/login">Login</a> → Profile → Settings')+'. Zaiqa never uses GPS.</div>'; menu0.hidden=!menu0.hidden; return; }
   buildCityMenu();
   const menu=document.getElementById('cityMenu');
   menu.hidden=!menu.hidden;
@@ -291,7 +330,7 @@ document.addEventListener('click',e=>{
   const menu=document.getElementById('cityMenu');
   if(menu && !menu.hidden && !e.target.closest('#cityMenu') && !e.target.closest('#deliverCityBtn')) menu.hidden=true;
 });
-window.setCity=(city)=>{
+window.setCity=(city)=>{ if(!prefs.location){ state.city=''; return; }
   state.city=city||'';
   try{ if(state.city) localStorage.setItem('zaiqa-city',state.city); else localStorage.removeItem('zaiqa-city'); }catch(e){}
   document.getElementById('deliverCityText').textContent = state.city||'All Pakistan';
@@ -324,7 +363,7 @@ function vendorCard(v, priceText, dishLine){
 function dealCard(plan, price, days, tagline){
   return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
     <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p>
-    <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="#/manager">Claim</a></div></div></div>`;
+    <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="#/login">Login</a></div></div></div>`;
 }
 async function renderHome(my){ my = my ?? ++renderSeq;
   const cats=await fetch('/api/categories').then(r=>r.json()).catch(()=>({categories:[]}));
@@ -637,10 +676,10 @@ async function uploadFile(kind,file){
 async function renderOffers(my){ my = my ?? ++renderSeq;
   // Plans are for restaurant managers only — customers and visitors
   // never see prices here.
-  if(!me || me.role!=='manager'){ paint(my, `<h1>Plans for restaurants</h1><p>Plans are only for restaurant managers. Please <a href="#/login">log in</a> as a manager to see them.</p><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p>`); return; }
+  if(!me || me.role!=='manager'){ paint(my, `<h1>Plans for restaurants</h1><p>Plans are only for restaurant managers. Please <a href="#/login">log in</a> as a manager to see them.</p><p><a class="btn" href="#/account">Open your Profile</a></p>`); return; }
   const plansJ=await fetchPlans();
   const plans = plansJ&&plansJ.plans && Object.keys(plansJ.plans).length ? plansJ.plans : null;
-  if(!plans){ paint(my, `<h1>Plans for restaurants</h1><p class="muted">Plans are not published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p>`); return; }
+  if(!plans){ paint(my, `<h1>Plans for restaurants</h1><p class="muted">Plans are not published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/account">Open your Profile</a></p>`); return; }
   const methods = plansJ&&Array.isArray(plansJ.methods) ? plansJ.methods : [];
   const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT IN THE DIRECTORY',Featured:'TOP SPOT IN THE DIRECTORY'};
   paint(my, `<h1>Plans for restaurants</h1>
@@ -651,10 +690,10 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
     <li><b>1 · Ask us to create your manager account</b><span>You get a setup code by email — activate it on the Register page, then submit your vendor listing.</span></li>
     <li><b>2 · Pay for a plan</b><span>${esc(methods.join(' · '))} — attach the payment proof (PNG/JPEG/PDF, under 5 MB).</span></li>
     <li><b>3 · We approve</b><span>Your subscription extends by the plan days and your listing goes public.</span></li>
-  </ul><p><a class="btn" href="#/manager">Go to Restaurant dashboard</a></p></div>`);
+  </ul><p><a class="btn" href="#/account">Open your Profile</a></p></div>`);
 }
 function renderAccount(){
-  if(!me){ app.innerHTML='<h1>Profile</h1><div class="panel"><p>You are not signed in yet. Log in to see your account, saved places and password settings — or register as a customer in one minute.</p><p><a class="btn" href="#/login">Log in</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
+  if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in to see your own account, orders, saved places and settings.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   const deleteBox = (me.role==='customer'||me.role==='staff'||me.role==='manager')
     ? `<div class="panel" style="margin-top:16px;border:2px solid #ef9a9a"><h3>Delete my account</h3>
   <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere.${me.role==='manager'?' <b>Manager:</b> your listings will be unassigned and taken offline (not deleted, not left public) for the Zaiqa team to reassign or close, staff access to them will be removed, and your subscription payments and certificates will be deleted. Email mhkh3200@gmail.com afterwards to ask for a listing record itself to be removed.':''} Guest order records are not linked to your account; signed-in orders are linked for My orders but the record itself is not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
@@ -664,18 +703,43 @@ function renderAccount(){
     : `<div class="panel" style="margin-top:16px"><h3>Delete my account</h3>
   <p class="muted">The owner account is controlled by server configuration and cannot be deleted in the app. See <a href="/delete-account.html">account deletion</a>.</p></div>`;
   const roleLabel={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
+  const dashLink=me.role==='owner'?'<a class="btn" href="#/admin">Admin dashboard</a>'
+    :me.role==='manager'?'<a class="btn" href="#/manager">Restaurant dashboard</a>'
+    :me.role==='staff'?'<a class="btn" href="#/manager">Staff dashboard</a>':'';
+  const sel=(v,cur)=>v===cur?' selected':'';
   app.innerHTML=`<h1>Profile</h1>
-  <div class="panel"><h3>Settings</h3><p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}</p>
-  <form onsubmit="doProfile(event)"><label>Your name</label><input name="name" value="${esc(me.name)}" required>
-  <button class="btn" style="margin-top:10px">Save settings</button><span id="profMsg" class="muted"></span></form>
-  <p>${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> ':''}${me.role==='manager'||me.role==='staff'?'<a class="btn" href="#/manager">'+(me.role==='staff'?'Staff dashboard':'Restaurant dashboard')+'</a> ':''}${me.role==='owner'?'<a class="btn" href="#/admin">Admin dashboard</a> ':''}</p></div>
+  <div class="panel"><h3>${esc(me.name)}</h3>
+  <p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}${me.phone?' · '+esc(me.phone):''}</p>
+  <p>${dashLink} ${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> <a class="btn" href="#/track">Track order</a>':''}</p></div>
+  <div class="panel" style="margin-top:16px"><h3>Settings</h3>
+  <form onsubmit="doProfile(event)">
+  <label>Your name</label><input name="name" value="${esc(me.name)}" required autocomplete="name">
+  <label>Contact number</label><input name="phone" value="${esc(me.phone||'')}" placeholder="0300-1234567 or +923001234567" autocomplete="tel" inputmode="tel">
+  <p class="muted">Used for order/contact updates. Leave blank to remove it.</p>
+  <label>Theme</label><select name="theme_preference">
+    <option value="system"${sel('system',prefs.theme)}>System (match device)</option>
+    <option value="light"${sel('light',prefs.theme)}>Light</option>
+    <option value="dark"${sel('dark',prefs.theme)}>Dark</option></select>
+  <label>Language / زبان</label><select name="language_preference">
+    <option value="en"${sel('en',prefs.language)}>English</option>
+    <option value="ur"${sel('ur',prefs.language)}>اردو (Urdu — main menus)</option></select>
+  <p class="muted">Urdu translates the main menus and switches layout right-to-left; restaurant names/menus stay as the restaurant listed them.</p>
+  <label class="check-row"><input type="checkbox" name="location_enabled" ${prefs.location?'checked':''}> Location on — use my chosen city</label>
+  <p class="muted">When on, Zaiqa filters by the city you pick at the top. When off, it shows All Pakistan. Zaiqa never uses GPS or precise location.</p>
+  <label class="check-row"><input type="checkbox" name="notifications_enabled" ${prefs.notifications?'checked':''}> Notifications on</label>
+  <p class="muted">Order and account updates inside Zaiqa. Turning this off stops new in-app notifications.</p>
+  <button class="btn" style="margin-top:10px">Save settings</button><span id="profMsg" class="muted" aria-live="polite"></span></form></div>
   <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
   ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
-  <div class="panel" style="margin-top:16px"><p class="muted">Signed in as ${esc(me.name)}. Changing your password signs you out on other devices.</p>
-  <form onsubmit="doChangePassword(event)"><label>Old password</label><input name="old_password" type="password" required>
-  <label>New password (8+ characters)</label><input name="new_password" type="password" required>
-  <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted"></span></form>
-  <p style="margin-top:16px"><button class="small ghost" onclick="logout()">Log out</button></p></div>${deleteBox}`;
+  <div class="panel" style="margin-top:16px"><h3>Change password</h3><p class="muted">Changing your password signs you out on other devices; this device stays signed in.</p>
+  <form onsubmit="doChangePassword(event)"><label>Current password</label><input name="old_password" type="password" required autocomplete="current-password">
+  <label>New password (8+ characters)</label><input name="new_password" type="password" required autocomplete="new-password" minlength="8">
+  <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted" aria-live="polite"></span></form></div>
+  <div class="panel" style="margin-top:16px"><h3>Privacy &amp; terms</h3>
+  <p><a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="#/contact">Contact Zaiqa</a></p></div>
+  ${deleteBox}
+  <div class="panel" style="margin-top:16px"><h3>Log out</h3><p class="muted">Signed in as ${esc(me.name)} (${esc(me.email||'')}).</p>
+  <p><button class="btn" type="button" onclick="logout()">Log out</button></p></div>`;
   loadNotifs(); if(me.role==='customer') loadMyOrders();
 }
 async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!box) return;
@@ -684,8 +748,12 @@ async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 window.markNotifsRead=async()=>{ try{ await api('POST','/api/notifications/read',{}); loadNotifs(); updateBellDot(); }catch(e){ alert(e.message); } };
 window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('PATCH','/api/auth/profile',{name:f.name.value}); me=j.user;
-    document.getElementById('profMsg').textContent=' ✓ Settings saved.'; }
+  const body={name:f.name.value,phone:f.phone.value,theme_preference:f.theme_preference.value,
+    language_preference:f.language_preference.value,
+    location_enabled:!!f.location_enabled.checked,notifications_enabled:!!f.notifications_enabled.checked};
+  try{ const j=await api('PATCH','/api/auth/profile',body); me=j.user; syncPrefsFromUser();
+    document.getElementById('profMsg').textContent=' ✓ Settings saved.';
+    if(!prefs.location) render(); }
   catch(err){ document.getElementById('profMsg').textContent=' ✗ '+err.message; } };
 async function loadMyOrders(){ const box=document.getElementById('myOrders'); if(!box) return;
   try{ const j=await api('GET','/api/account/orders');
@@ -788,14 +856,14 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <p>Zaiqa is operated by <b>Muhammad Hashir</b>, Pakistan. Privacy/support: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> or the <a href="#/contact">Contact form</a> (we aim to reply within 7 days).</p>
 <h3>What we collect and why</h3>
 <ul>
-<li><b>Account:</b> name, email, role and status. Passwords and emailed codes/tokens are stored only as salted hashes, never in plain text.</li>
+<li><b>Account:</b> name, email, optional contact number you add in Settings, role, status and your theme/language/location/notifications preferences. Passwords and emailed codes/tokens are stored only as salted hashes, never in plain text.</li>
 <li><b>Sessions:</b> hashed session token in an HttpOnly cookie, up to 7 days, revoked on logout, password change/reset, suspension or account deletion.</li>
 <li><b>Orders:</b> name, mobile, delivery address, instructions, dishes, totals and payment method are recorded, then sent to the restaurant as a WhatsApp message for confirmation. Zaiqa takes no online payment. Guest orders are not linked to your account; orders placed while signed in are linked so they appear in My orders.</li>
 <li><b>Contact / newsletter:</b> name, email, subject and message; newsletter email only if you subscribe.</li>
 <li><b>Saved places, reviews, flags, listing reports, notifications:</b> linked to your account where you were signed in; reviews show publicly without your name.</li>
 <li><b>Restaurant data:</b> business details, menu, hours, halal status, gallery photos, certificates and subscription payment references/proofs managers submit. Proofs/certificates are private (owner + uploader only).</li>
 <li><b>Abuse prevention:</b> a one-way hash of your IP address with action type/time for rate-limiting, pruned after about 24 hours — not your raw IP.</li>
-<li><b>On your device:</b> cart and chosen city in localStorage; clear browser/app data to remove them. No advertising cookies.</li>
+<li><b>On your device:</b> cart, chosen city and theme/language/location/notifications preferences in localStorage; clear browser/app data to remove them. No advertising cookies.</li>
 </ul>
 <p>Zaiqa does not collect precise device location, contacts, camera or microphone data, and asks for no camera/location/notification permission. A delivery address is only what you type.</p>
 <h3>Sharing</h3>

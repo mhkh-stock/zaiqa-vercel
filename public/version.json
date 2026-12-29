@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "buildDate": "2026-12-29",
-  "notes": "Cart page at #/cart with checkout, plus visible Cart and Track order links for customers."
+  "notes": "Simple Login for guests, dashboard only inside Profile, pro Settings with phone, theme, location, notifications and language."
 }
