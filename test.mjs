@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.0',r.status===200&&r.data.version==='1.3.0'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.3.1',r.status===200&&r.data.version==='1.3.1'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.0',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.3.1',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -265,11 +265,11 @@ async function handlerTests(){
   const hDb=createHandler({store:{list:async()=>{const e=new Error('relation "vendors" does not exist');e.code='42P01';throw e;},
     find:async()=>null},env:{NODE_ENV:'production'},now:()=>NOW});
   r=await client(hDb).req('GET','/api/vendors');
-  check('unmigrated DB is honest 503, not 500',r.status===503&&/not migrated/.test(r.data.error),r.data);
+  check('unmigrated DB is clean honest 503, not 500',r.status===503&&/temporarily unavailable/.test(r.data.error),r.data);
   r=await c2.req('POST','/api/auth/register-customer',{name:'X',email:'x@example.com',password:'password123'});
   check('no-email registration 503',r.status===503,r.data);
   r=await c2.req('POST','/api/auth/forgot-password',{email:'x@example.com'});
-  check('no-email forgot-password honest 503',r.status===503&&/not configured/.test(r.data.error),r.data);
+  check('no-email forgot-password clean honest 503',r.status===503&&/paused right now/.test(r.data.error),r.data);
   check('no account created fail-closed',store2._data.users.length===0);
   r=await c2.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
   check('no env owner cannot sign in',r.status===401,r.data);
@@ -348,25 +348,25 @@ async function scriptTests(){
   check('halal badge always shown (verified/declared/not verified)',appJs.includes('Halal status not verified')&&appJs.includes('halalBadge(v)'));
   check('vendor hero fallback, no blank map for sample',appJs.includes('vendor-hero-fallback')&&appJs.includes('hasRealAddress'));
   check('cart panel qty + remove controls',appJs.includes('cartRemove')&&appJs.includes('cart-line'));
-  check('sample copy has no COD instruction',appJs.includes('Payment: not applicable'));
-  check('stats exclude SAMPLE from approved',appJs.includes('realAll')&&appJs.includes('SAMPLE listings (demo)'));
-  check('register phone disabled + verify staged',appJs.includes('value="phone" disabled')&&appJs.includes('id="verifyPanel" hidden'));
-  check('review form gated for logged-out',appJs.includes('Reviews are for signed-in customers only'));
+  check('sample copy honest, ordering off, no COD instruction',appJs.includes('Ordering is off for sample listings')&&appJs.includes('Sample — not a real restaurant'));
+  check('home has no dev stats/activity clutter',!appJs.includes('stat-chips')&&!appJs.includes('Activity: reviews'));
+  check('register email-only clean + verify staged',appJs.includes('name="ctype" value="email"')&&!appJs.includes('value="phone"')&&appJs.includes('id="verifyPanel" hidden'));
+  check('review form gated for logged-out',appJs.includes('Sign in to write a review'));
   check('search count + clear filters',appJs.includes('resultCount')&&appJs.includes('clearFilters'));
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
-  check('staff route exists',appJs.includes("route==='staff'")&&indexHtml.includes('#/staff'));
+  check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.0',version.version==='1.3.0'&&pkg.version==='1.3.0');
+  check('version in sync 1.3.1',version.version==='1.3.1'&&pkg.version==='1.3.1');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('R2 chip in footer flow, not fixed overlay',updateJs.includes('footer.appendChild(chip)')&&updateJs.includes('APP_VERSION="1.3.0"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.1"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
-  check('R4 manager/admin gate guidance',appJs.includes('Manager accounts are created by the Portal Admin')&&appJs.includes('no admin self-registration or access code'));
+  check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
-  check('R6 city coverage note, data-driven list',appJs.includes('More cities appear here as real vendors join'));
-  check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap to retry')&&updateJs.includes('chip.disabled = true'));
+  check('city list data-driven, clean note',appJs.includes('More cities coming soon'));
+  check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap Update to retry')&&updateJs.includes('headerBtn.disabled = true'));
 
   // v1.2.3 SEO
   const robots=fs.readFileSync(path.join(DIR,'public/robots.txt'),'utf8');
@@ -382,10 +382,17 @@ async function scriptTests(){
   check('SW cache-first shell network-first API',swJs.includes("zaiqa-v")&&swJs.includes('cache.addAll(SHELL)')&&swJs.includes("url.pathname.indexOf('/api/')")&&swJs.includes('SKIP_WAITING')&&swJs.includes('clients.claim'));
   check('update backend check + fallback',updateJs.includes('/api/version')&&updateJs.includes('/version.json')&&updateJs.includes('fetchVersion(attempt + 1)'));
   check('header Update button visible',indexHtml.includes('id="updateBtn"')&&indexHtml.includes('update-label')&&updateJs.includes("getElementById('updateBtn')")&&stylesCss.includes('.update-btn.update-available'));
-  check('update restart preserves hash+cart toast',updateJs.includes('zaiqa-updated-to')&&updateJs.includes('location.hash')&&updateJs.includes('Updated to v')&&updateJs.includes('Updating Zaiqa to v')&&updateJs.includes('Service worker not supported'));
+  check('update restart preserves hash+cart toast',updateJs.includes('zaiqa-updated-to')&&updateJs.includes('location.hash')&&updateJs.includes('Zaiqa is updated')&&updateJs.includes('Updating Zaiqa'));
   check('SW registered + waiting worker apply',updateJs.includes("serviceWorker.register('/sw.js')")&&updateJs.includes('reg.update()')&&updateJs.includes("postMessage({ type: 'SKIP_WAITING' })")&&updateJs.includes('controllerchange'));
   check('cart persists localStorage across restart',appJs.includes("localStorage.setItem('zaiqa-cart'")&&appJs.includes("localStorage.getItem('zaiqa-cart')")&&appJs.includes('saveCart()'));
   check('SEO dynamic titles + img alt/lazy',appJs.includes('function setSeo')&&appJs.includes('SEO_TITLES')&&appJs.includes('loading="lazy"')&&appJs.includes('gallery photo'));
+
+  // v1.3.1 pro polish: no dev/extra details shown to users
+  const coreJs=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+  check('no dev wording in UI',!appJs.includes('Portal Admin')&&!appJs.includes('Local development')&&!appJs.includes('PBKDF2')&&!appJs.includes('Vercel API yet')&&!indexHtml.includes('#/staff'));
+  check('no config/dev errors to users',!coreJs.includes('not configured yet')&&!coreJs.includes('CSRF token')&&coreJs.includes('temporarily unavailable'));
+  check('broken review photo field removed',!appJs.includes('name="photo_url"'));
+  check('reset token hidden when link carries it',appJs.includes('name="token" type="hidden"'));
 }
 await handlerTests();
 await pgTests();

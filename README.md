@@ -179,3 +179,6 @@ network-first API, waiting worker), clears caches, shows an
 route and the cart (now persisted in `localStorage`); after the
 restart a toast confirms "Updated to vX". Browsers without service
 workers get an honest cache-clear restart fallback.
+
+## v1.3.1 (2026-12-29) pro polish
+Clean real-app UI: dev/extra details hidden from users (no Portal Admin/Vercel API/config wording, no home stats/activity clutter, single header Update control, no footer version chip, staff hidden from footer), sample honesty kept once and clearly, broken review-photo field removed, reset code hidden when the email link carries it, plain-English privacy/about/errors. All functions kept.
