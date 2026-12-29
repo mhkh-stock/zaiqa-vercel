@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.2',r.status===200&&r.data.version==='1.3.2'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.3.3',r.status===200&&r.data.version==='1.3.3'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.2',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.3.3',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -255,7 +255,7 @@ async function handlerTests(){
   r=await mgr.req('GET','/api/auth/me');
   check('suspended session dead',r.data.user===null,r.data);
 
-  // v1.3.2 delete-account (store requirement)
+  // v1.3.3 delete-account (store requirement)
   r=await anon.req('POST','/api/auth/delete-account',{password:'x',confirm:'DELETE'});
   check('delete-account anon 401',r.status===401,r.data);
   r=await owner.req('POST','/api/auth/delete-account',{password:OWNER_PW,confirm:'DELETE'});
@@ -310,7 +310,7 @@ async function handlerTests(){
   r=await mgr2.req('POST','/api/auth/delete-account',{password:'managerpass456',confirm:'DELETE'});
   check('manager self-delete refused 409 with route',r.status===409&&/transfer or close/.test(r.data.error),r.data);
 
-  // v1.3.2 small-bug sweep regressions
+  // v1.3.3 small-bug sweep regressions
   r=await anon.req('POST','/api/order-intents',{...orderBody,items:[{menu_item_id:2,qty:1},{menu_item_id:2,qty:1}]});
   check('duplicate order lines merged, totals right',r.status===201&&r.data.items_total_pkr===2400&&r.data.grand_total_pkr===2550,r.data);
   r=await anon.req('POST','/api/order-intents',{...orderBody,items:[null]});
@@ -459,11 +459,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.1',version.version==='1.3.2'&&pkg.version==='1.3.2');
+  check('version in sync 1.3.1',version.version==='1.3.3'&&pkg.version==='1.3.3');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.2"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.3"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -496,7 +496,7 @@ async function scriptTests(){
   check('no config/dev errors to users',!coreJs.includes('not configured yet')&&!coreJs.includes('CSRF token')&&coreJs.includes('temporarily unavailable'));
   check('broken review photo field removed',!appJs.includes('name="photo_url"'));
   check('reset token hidden when link carries it',appJs.includes('name="token" type="hidden"'));
-  // v1.3.2 store readiness: manifest, legal pages, delete UI, permissions
+  // v1.3.3 store readiness: manifest, legal pages, delete UI, permissions
   const manifest=JSON.parse(fs.readFileSync(path.join(DIR,'public/site.webmanifest'),'utf8'));
   check('manifest identity/display/lang/dir',manifest.name.includes('Zaiqa')&&manifest.short_name==='Zaiqa'
     &&manifest.lang==='en-PK'&&manifest.dir==='ltr'&&manifest.start_url==='/'&&manifest.scope==='/'
@@ -535,11 +535,12 @@ async function scriptTests(){
 await handlerTests();
 await pgTests();
 await scriptTests();
+check('home no undefined realAll crash', !fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('realAll'));
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
 process.exit(failures.length?1:0);
 
-// v1.3.2 attraction images + frontend bug sweep (static)
+// v1.3.3 attraction images + frontend bug sweep (static)
 {
   const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
   const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');

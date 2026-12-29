@@ -322,7 +322,6 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   if(sort==='rating') shown.sort((a,b)=>(b.v.ratings.overall??-1)-(a.v.ratings.overall??-1));
   else if(sort==='reviews') shown.sort((a,b)=>b.v.ratings.count-a.v.ratings.count);
   else if(sort==='name') shown.sort((a,b)=>a.v.name.localeCompare(b.v.name));
-  const total=realAll.length;
   const hasFilters=!!(state.q||state.cat||state.city||state.openOnly);
   const cards = shown.map(({v,d})=>{
     let dishLine='';

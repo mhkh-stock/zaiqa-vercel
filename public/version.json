@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "buildDate": "2026-12-29",
-  "notes": "Store-ready, decent food photos, and a small-bug sweep across the whole app."
+  "notes": "Home page fix."
 }
