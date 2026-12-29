@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.12'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.13'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.12',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.13',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -829,11 +829,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.12',version.version==='1.4.12'&&pkg.version==='1.4.12');
+  check('version in sync 1.4.13',version.version==='1.4.13'&&pkg.version==='1.4.13');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.12"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.13"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -844,6 +844,7 @@ async function scriptTests(){
   // v1.2.3 SEO
   const robots=fs.readFileSync(path.join(DIR,'public/robots.txt'),'utf8');
   const sitemap=fs.readFileSync(path.join(DIR,'public/sitemap.xml'),'utf8');
+  check('google site verification meta',indexHtml.includes('<meta name="google-site-verification" content="wO_msJLVsEcwlN_uCqPjb9r2vpn1-Zbv8vP-Bq9Wn5c">'));
   check('SEO title+description+canonical',indexHtml.includes('<title>Zaiqa — Taste Pakistan |')&&indexHtml.includes('name="description"')&&indexHtml.includes('rel="canonical" href="https://zaiqa-vercel.vercel.app/"'));
   check('SEO OG+Twitter+theme+lang+viewport',indexHtml.includes('property="og:title"')&&indexHtml.includes('property="og:image"')&&indexHtml.includes('name="twitter:card" content="summary_large_image"')&&indexHtml.includes('name="theme-color" content="#2e7d32"')&&indexHtml.includes('<html lang="en">')&&indexHtml.includes('viewport-fit=cover'));
   check('SEO JSON-LD WebSite+Organization, no fake rating',indexHtml.includes('application/ld+json')&&indexHtml.includes('"@type":"WebSite"')&&indexHtml.includes('"@type":"Organization"')&&!indexHtml.includes('aggregateRating')&&!indexHtml.includes('"@type":"Review"'));
@@ -948,7 +949,7 @@ async function scriptTests(){
     &&indexHtml.includes('name="theme-color"'));
 }
 
-// v1.4.12 grand deep-test regressions
+// v1.4.13 grand deep-test regressions
 async function grandTests(){
   const store=seedStore();
   store._data.menu_items.find(m=>m.id===2).image_url='/api/uploads?key=menu%2F10%2Fxyz';

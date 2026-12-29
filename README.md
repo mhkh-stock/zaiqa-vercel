@@ -422,6 +422,9 @@ by this change.
   vendors, unpublish TEST plans, check TEST orders/reviews, delete old
   test accounts, confirm in Audit log.
 
+## v1.4.13 (2026-12-29) Google verification
+Google Search Console verification meta added to the homepage head so Zaiqa can be verified and appear in Google search.
+
 ## v1.4.12 (2026-12-29) grand deep-test fixes (local, not pushed)
 - Uploaded dish/restaurant photos (`/api/uploads?key=...`) were stored
   but stripped from the public vendor/menu API, so they never showed;

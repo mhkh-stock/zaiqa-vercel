@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.12",
+  "version": "1.4.13",
   "buildDate": "2026-12-29",
-  "notes": "Uploaded dish and restaurant photos now show properly, and settings and listing edits validate more safely."
+  "notes": "Google Search Console verification added so Zaiqa can appear in Google search."
 }
