@@ -39,7 +39,8 @@ saved/uploads/menu-item use shallower shapes (`POST /api/saved`
 |---|---|
 | `DATABASE_URL` | Neon pooled Postgres URL. Unset/unmigrated = DB endpoints return honest 503; `/health` reports `db_configured`. |
 | `ADMIN_EMAIL` | Owner email. With `ADMIN_PASSWORD` creates owner at first sign-in. |
-| `ADMIN_PASSWORD` | 12+ chars. Unset/short = no owner sign-in (fail-closed). `ADMIN_FORCE_PASSWORD_RESET=1` + new value rotates once. |
+| `ADMIN_PASSWORD` | Optional fallback before setup (12+ chars). After one-time setup the DB hash wins and env password stops working. |
+| `ADMIN_SETUP_TOKEN` | Generated 32+ char one-time token. Open `/#/admin-setup`, enter token + chosen admin password (password fields); setup then permanently disables. Remove token env after setup. |
 | `ADMIN_NAME` | Optional owner display name. |
 | `BREVO_API_KEY` | Brevo HTTPS API key for OTP/setup emails. |
 | `BREVO_SENDER_EMAIL` | Verified Brevo sender. Without both, registration/login-OTP pause with honest 503. |
@@ -63,7 +64,7 @@ npm run build   # verify files/syntax/no secrets (Vercel build command)
    (seeds plans + 2 SAMPLE vendors; no accounts). Until this is done the
    site shell loads but listings/accounts return 503 — by design, and
    `/health` shows `db_configured:false` if the variable is missing.
-4. Hashir sets `ADMIN_EMAIL`/`ADMIN_PASSWORD` and Brevo vars in Vercel.
+4. Set `ADMIN_EMAIL` + generated `ADMIN_SETUP_TOKEN` in Vercel, redeploy, open `/#/admin-setup` and set the admin password there; then delete the token env and redeploy. Brevo vars enable email OTP/reset.
    Safe to deploy before this: admin/OTP fail closed.
 5. Verify live: `/health` flags, homepage + SAMPLE labels, dish search,
    vendor page hours/open-now, register (OTP email arrives) or honest

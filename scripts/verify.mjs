@@ -179,7 +179,7 @@ for (const f of files.filter((x) => /\.(mjs|js|json|html|md|sql)$/.test(x)
   && !x.endsWith('package-lock.json'))) {
   const text = fs.readFileSync(f, 'utf8');
   const rel = path.relative(DIR, f);
-  if (/(ADMIN_PASSWORD|BREVO_API_KEY|ADMIN_CODE)\s*=\s*['"][^'"]{8,}['"]/.test(text) && !f.endsWith('test.mjs')) {
+  if (/(ADMIN_PASSWORD|ADMIN_SETUP_TOKEN|BREVO_API_KEY|ADMIN_CODE)\s*=\s*['"][^'"]{8,}['"]/.test(text) && !f.endsWith('test.mjs')) {
     console.error('POSSIBLE SECRET (env assignment) in ' + rel); failed = true;
   }
   if (/postgres(ql)?:\/\/[^\s'"]+:[^\s'"]+@/.test(text)) {

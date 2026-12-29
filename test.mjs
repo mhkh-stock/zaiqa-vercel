@@ -42,7 +42,7 @@ function seedStore(){
     users:[],sessions:[],reviews:[],payments:[],notifications:[],order_intents:[],
     throttle_events:[],uploads:[],saved_vendors:[],contact_messages:[],
     newsletter_subscribers:[],listing_reports:[],vendor_update_requests:[],
-    gallery_items:[],staff_assignments:[],audit_log:[],certificates:[],review_flags:[],
+    gallery_items:[],staff_assignments:[],audit_log:[],certificates:[],review_flags:[],app_settings:[],
   });
 }
 let ipN=0;
@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.3.3',r.status===200&&r.data.version==='1.3.3'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.3.4',r.status===200&&r.data.version==='1.3.4'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.3.3',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.3.4',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -255,7 +255,7 @@ async function handlerTests(){
   r=await mgr.req('GET','/api/auth/me');
   check('suspended session dead',r.data.user===null,r.data);
 
-  // v1.3.3 delete-account (store requirement)
+  // v1.3.4 delete-account (store requirement)
   r=await anon.req('POST','/api/auth/delete-account',{password:'x',confirm:'DELETE'});
   check('delete-account anon 401',r.status===401,r.data);
   r=await owner.req('POST','/api/auth/delete-account',{password:OWNER_PW,confirm:'DELETE'});
@@ -310,7 +310,7 @@ async function handlerTests(){
   r=await mgr2.req('POST','/api/auth/delete-account',{password:'managerpass456',confirm:'DELETE'});
   check('manager self-delete refused 409 with route',r.status===409&&/transfer or close/.test(r.data.error),r.data);
 
-  // v1.3.3 small-bug sweep regressions
+  // v1.3.4 small-bug sweep regressions
   r=await anon.req('POST','/api/order-intents',{...orderBody,items:[{menu_item_id:2,qty:1},{menu_item_id:2,qty:1}]});
   check('duplicate order lines merged, totals right',r.status===201&&r.data.items_total_pkr===2400&&r.data.grand_total_pkr===2550,r.data);
   r=await anon.req('POST','/api/order-intents',{...orderBody,items:[null]});
@@ -358,6 +358,56 @@ async function handlerTests(){
   check('mark-real blocked while name says SAMPLE',r.status===409&&/SAMPLE/.test(r.data.error),r.data);
   await store.update('vendors',1,{manager_id:null,delivery_phone:''});
 
+  // v1.3.4 admin bootstrap: token setup, DB hash first, disabled after,
+  // admin creates/deletes dashboard accounts, no Brevo needed.
+  {
+    const st=seedStore();
+    // pre-existing old test accounts + one real manager that must survive
+    st._data.users.push(
+      {id:50,name:'TEST Manager',email:'test-manager@example.com',role:'manager',password_hash:'x',salt:'y',verified:1,status:'active'},
+      {id:51,name:'Old Staff',email:'staff@test.example.org',role:'staff',password_hash:'x',salt:'y',verified:1,status:'active'},
+      {id:52,name:'Real Manager',email:'real@restaurant.pk',role:'manager',password_hash:'x',salt:'y',verified:1,status:'active'});
+    const env4={ADMIN_EMAIL:'boss@zaiqa.pk',ADMIN_NAME:'Hashir',ADMIN_PASSWORD:'env-fallback-pass-123',
+      ADMIN_SETUP_TOKEN:'t'.repeat(40),NODE_ENV:'production'};
+    const h4=createHandler({store:st,env:env4,now:()=>NOW});
+    const anon4=client(h4), boss=client(h4);
+    r=await anon4.req('GET','/health');
+    check('setup available health',r.data.admin_configured===true&&r.data.admin_setup_available===true,r.data);
+    r=await anon4.req('POST','/api/admin/accounts/delete-test',{confirm:'DELETE TEST ACCOUNTS'});
+    check('delete-test admin-only',r.status===401,r.data);
+    r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'wrong',password:'chosen-admin-pass-1'});
+    check('setup wrong token 401',r.status===401,r.data);
+    r=await boss.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'chosen-admin-pass-1'});
+    check('setup sets DB password + session',r.status===200&&r.data.user.role==='owner'&&!!r.data.csrf_token,r.data);
+    r=await anon4.req('GET','/health');
+    check('setup disabled in health after set',r.data.admin_setup_available===false,r.data);
+    r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'another-admin-pass-1'});
+    check('setup second time 410 disabled',r.status===410,r.data);
+    r=await client(h4).req('POST','/api/auth/login',{email:'boss@zaiqa.pk',password:'env-fallback-pass-123'});
+    check('env password no longer works after setup (DB first)',r.status===401,r.data);
+    r=await client(h4).req('POST','/api/auth/login',{email:'boss@zaiqa.pk',password:'chosen-admin-pass-1'});
+    check('chosen DB password logs in without Brevo OTP',r.status===200&&r.data.user.role==='owner',r.data);
+    r=await boss.req('POST','/api/admin/accounts/delete-test',{confirm:'nope'});
+    check('delete-test needs typed confirm',r.status===400,r.data);
+    r=await boss.req('POST','/api/admin/accounts/delete-test',{confirm:'DELETE TEST ACCOUNTS'});
+    check('delete old test manager+staff only',r.status===200&&r.data.deleted===2&&r.data.counts.manager===1&&r.data.counts.staff===1,r.data);
+    check('real manager survives test cleanup',st._data.users.some(u=>u.email==='real@restaurant.pk'));
+    for(const [role,email] of [['manager','new-manager@restaurant.pk'],['staff','new-staff@restaurant.pk'],['customer','new-customer@gmail.com']]){
+      r=await boss.req('POST','/api/admin/accounts',{role,name:'New '+role,email,password:'dashboard-pass-123',vendor_id:role==='customer'?null:2});
+      check('admin creates '+role+' verified',r.status===201&&r.data.user.role===role&&r.data.user.verified===true,r.data);
+      r=await client(h4).req('POST','/api/auth/login',{email,password:'dashboard-pass-123'});
+      check(role+' dashboard login works',r.status===200&&r.data.user.role===role,r.data);
+    }
+    check('staff assigned + manager assigned vendor',st._data.staff_assignments.length===1
+      &&st._data.vendors.find(v=>v.id===2).manager_id!==10);
+    const custId=st._data.users.find(u=>u.role==='customer').id;
+    r=await boss.req('DELETE','/api/admin/users/'+custId,{confirm:'DELETE'});
+    check('admin deletes single account',r.status===200&&!st._data.users.some(u=>u.id===custId),r.data);
+    const ownerId=st._data.users.find(u=>u.role==='owner').id;
+    r=await boss.req('DELETE','/api/admin/users/'+ownerId,{confirm:'DELETE'});
+    check('owner cannot be deleted',r.status===409,r.data);
+  }
+
   // Fail-closed: no Brevo + no dev codes -> registration paused, no account
   const store2=seedStore();
   const h2=createHandler({store:store2,env:{NODE_ENV:'production'},now:()=>NOW});
@@ -390,7 +440,10 @@ async function pgTests(){
   const pool=new Pool();
   const migration=fs.readFileSync(path.join(DIR,'db/migrations/20261211210000_init.sql'),'utf8');
   await pool.query(migration);
+  await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229170000_admin_setup.sql'),'utf8'));
   const store=createPgStore((t,p)=>pool.query(t,p));
+  await store.insert('app_settings',{key:'admin_setup_done',value:'2026-12-29'});
+  check('pg app_settings setup marker',!!(await store.find('app_settings',{key:'admin_setup_done'})));
   const vendors=await store.list('vendors');
   check('pg migration seeds 2 SAMPLE vendors',vendors.length===2&&vendors.every(v=>Number(v.is_demo)===1),vendors.length);
   const plans=await store.list('plans');
@@ -459,11 +512,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.1',version.version==='1.3.3'&&pkg.version==='1.3.3');
+  check('version in sync 1.3.1',version.version==='1.3.4'&&pkg.version==='1.3.4');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.3"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.3.4"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -496,7 +549,7 @@ async function scriptTests(){
   check('no config/dev errors to users',!coreJs.includes('not configured yet')&&!coreJs.includes('CSRF token')&&coreJs.includes('temporarily unavailable'));
   check('broken review photo field removed',!appJs.includes('name="photo_url"'));
   check('reset token hidden when link carries it',appJs.includes('name="token" type="hidden"'));
-  // v1.3.3 store readiness: manifest, legal pages, delete UI, permissions
+  // v1.3.4 store readiness: manifest, legal pages, delete UI, permissions
   const manifest=JSON.parse(fs.readFileSync(path.join(DIR,'public/site.webmanifest'),'utf8'));
   check('manifest identity/display/lang/dir',manifest.name.includes('Zaiqa')&&manifest.short_name==='Zaiqa'
     &&manifest.lang==='en-PK'&&manifest.dir==='ltr'&&manifest.start_url==='/'&&manifest.scope==='/'
@@ -535,12 +588,17 @@ async function scriptTests(){
 await handlerTests();
 await pgTests();
 await scriptTests();
-check('home no undefined realAll crash', !fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('realAll'));
+check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes("route==='admin-setup'")
+    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('autocomplete="new-password"')
+    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('First-time admin setup'));
+  check('admin accounts UI create/delete-test',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('adminCreateAccount')
+    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('Delete old test accounts'));
+  check('home no undefined realAll crash', !fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('realAll'));
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
 process.exit(failures.length?1:0);
 
-// v1.3.3 attraction images + frontend bug sweep (static)
+// v1.3.4 attraction images + frontend bug sweep (static)
 {
   const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
   const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');

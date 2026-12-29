@@ -116,7 +116,7 @@ async function fetchPlans(){
 async function api(method, path, body){
   const opts = { method, credentials:'include', headers:{'Content-Type':'application/json'} };
   if(['POST','PATCH','PUT','DELETE'].includes(method)){
-    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup','/api/auth/forgot-password','/api/auth/reset-password'].includes(path);
+    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup','/api/auth/forgot-password','/api/auth/reset-password','/api/auth/admin-setup'].includes(path);
     if(!exempt){ if(!csrfToken) await getCsrf(); opts.headers['X-CSRF-Token']=csrfToken; }
     if(body!==undefined) opts.body = JSON.stringify(body);
   }
@@ -180,7 +180,7 @@ const SEO_TITLES={'':'Zaiqa — Taste Pakistan | Restaurants, Karahi, BBQ & Swee
 about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
 terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans — Zaiqa',
 login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot password — Zaiqa','reset-password':'Reset password — Zaiqa',account:'My account — Zaiqa',
-manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa',vendor:'Restaurant — Zaiqa'};
+manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
 async function render(){
   const my = ++renderSeq;
   // Clear the old page at once: without this, the previous page stays
@@ -224,6 +224,7 @@ async function render(){
     if(route==='manager') return await renderManager(my);
     if(route==='staff') return renderStaff();
     if(route==='admin') return await renderAdmin(my);
+    if(route==='admin-setup') return renderAdminSetup();
     if(route==='account') return renderAccount();
     app.innerHTML='<p>Page not found. <a href="#/">Back to directory</a></p>';
   }catch(e){ paint(my, `<div class="err">${esc(e.message)}</div>`); }
@@ -716,6 +717,21 @@ window.sendContact=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f
     document.getElementById('cMsg').textContent=' ✓ '+(j.message||j.note||'Message sent.'); }
   catch(err){ document.getElementById('cMsg').textContent=' ✗ '+err.message; }
   finally{ if(btn) btn.disabled=false; } };
+function renderAdminSetup(){
+  app.innerHTML=`<h1>Admin setup</h1><div class="panel" style="max-width:520px">
+  <p class="muted">One-time setup. Enter the setup token and choose your admin password. After this, setup is permanently disabled and you sign in normally.</p>
+  <form onsubmit="doAdminSetup(event)">
+  <label>Admin email</label><input name="email" type="email" autocomplete="username" required>
+  <label>Setup token</label><input name="token" type="password" autocomplete="one-time-code" required>
+  <label>New admin password (12+ characters)</label><input name="password" type="password" autocomplete="new-password" minlength="12" required>
+  <label>Confirm password</label><input name="confirm" type="password" autocomplete="new-password" minlength="12" required>
+  <button class="btn" style="margin-top:12px">Set admin password</button><span id="asMsg" class="muted"></span></form></div>`;
+  window.doAdminSetup=async(e)=>{ e.preventDefault(); const f=e.target,msg=document.getElementById('asMsg');
+    if(f.password.value!==f.confirm.value){ msg.textContent=' ✗ Passwords do not match.'; return; }
+    try{ const j=await api('POST','/api/auth/admin-setup',{email:f.email.value,token:f.token.value,password:f.password.value});
+      csrfToken=j.csrf_token||csrfToken; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash='#/admin'; }
+    catch(err){ msg.textContent=' ✗ '+err.message; } };
+}
 function renderLogin(){
   app.innerHTML=`<h1>Log in</h1><div class="panel"><form onsubmit="doLogin(event)">
   <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
@@ -1005,7 +1021,7 @@ function paintManager(){
     catch(err){ document.getElementById('hoursMsg').textContent=' ✗ '+err.message; } };
 }
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
-  if(!me){ app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a></p></div>'; return; }
+  if(!me){ app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML='<div class="err">This area is for the Zaiqa team only.</div>'; return; }
   const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),
@@ -1075,10 +1091,15 @@ function paintAdmin(){
     <button class="small" onclick="adminVerifyHalal(${v.id})">Verify halal</button>${v.is_demo?` <button class="small" onclick="adminMarkReal(${v.id})">Mark as real (verified)</button> <span class="badge">Sample</span>`:''}
     <button class="small ghost" onclick="adminEmergencyEdit(${v.id})">Emergency rename</button></td></tr>`).join('')}</table></div>
   <p class="muted">Emergency rename needs a safety reason (5+ characters).</p></div>`,
-  managers:`<div class="panel"><h3>Create a manager account</h3><p class="muted">Managers cannot register themselves. Create the account here — a setup code is emailed to their email, and they activate it from the Register page with their own password. Then assign their vendor from the Vendors section.</p>
-  <form onsubmit="adminCreateManager(event)"><div class="row"><div><label>Manager name</label><input name="name" required></div><div><label>Manager email</label><input name="email" type="email" required></div></div>
-  <button class="btn" style="margin-top:10px">Create manager</button><span id="cmMsg" class="muted"></span></form></div>
-  <div class="panel"><h3>Users</h3>${users.users.map(u=>`<p>#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" onclick="adminUser(${u.id},'suspend')">Suspend</button> <button class="small" onclick="adminUser(${u.id},'activate')">Activate</button>`:''}</p>`).join('')}</div>`,
+  managers:`<div class="panel"><h3>Create an account</h3><p class="muted">Create manager, staff or customer accounts directly with a password — no email code needed. Staff can be assigned to a vendor ID; a manager assigned to a vendor ID becomes its manager.</p>
+  <form onsubmit="adminCreateAccount(event)"><div class="row"><div><label>Role</label><select name="role"><option value="manager">Manager</option><option value="staff">Staff</option><option value="customer">Customer</option></select></div>
+  <div><label>Name</label><input name="name" required></div><div><label>Email</label><input name="email" type="email" required></div>
+  <div><label>Password (8+ characters)</label><input name="password" type="password" autocomplete="new-password" minlength="8" required></div>
+  <div><label>Vendor ID (optional)</label><input name="vendor_id" type="number" min="1"></div></div>
+  <button class="btn" style="margin-top:10px">Create account</button><span id="cmMsg" class="muted"></span></form></div>
+  <div class="panel"><h3>Clean old test accounts</h3><p class="muted">Deletes only manager/staff/customer accounts that look like test/demo/sample accounts. Listings are kept and unassigned; your admin account is never touched.</p>
+  <button class="btn danger" onclick="adminDeleteTestAccounts()">Delete old test accounts</button><span id="dtMsg" class="muted"></span></div>
+  <div class="panel"><h3>Users</h3>${users.users.map(u=>`<p>#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" onclick="adminUser(${u.id},'suspend')">Suspend</button> <button class="small" onclick="adminUser(${u.id},'activate')">Activate</button> <button class="small danger" onclick="adminDeleteUser(${u.id})">Delete</button>`:''}</p>`).join('')}</div>`,
   plans:`<div class="panel"><h3>Subscription plans — published by you</h3><p class="muted">Only published plans appear on the manager-only Plans page and can be bought. Unpublishing a plan stops new sales; payments already submitted for it still work.</p>
   ${plans.plans.map(p=>`<p>#${p.id} <b>${esc(p.name)}</b> — ${p.days} days — PKR ${p.price_pkr} — ${p.published?'Published':'Unpublished'} <button class="small" onclick="adminPlanEdit(${p.id},${p.days},${p.price_pkr})">Edit</button> <button class="small" onclick="adminPlanToggle(${p.id},${p.published?0:1})">${p.published?'Unpublish':'Publish'}</button></p>`).join('')||'<p class="muted">No plans yet.</p>'}
   <form onsubmit="adminCreatePlan(event)"><div class="row"><div><label>New plan name</label><input name="name" required placeholder="e.g. Starter"></div><div><label>Days</label><input name="days" type="number" min="1" max="365" required value="30"></div><div><label>Price (PKR)</label><input name="price_pkr" type="number" min="0" required value="500"></div></div>
@@ -1092,7 +1113,7 @@ function paintAdmin(){
   messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.slice(0,20).map(c=>`<p>${esc(c.name)} (${esc(c.email)}) — ${esc(c.subject)}: ${esc(c.message.slice(0,100))}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
   audit:`<div class="panel"><h3>Activity log</h3><p class="muted">Admin actions are recorded securely by Zaiqa.</p></div>`,
   };
-  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['managers','Managers'],['plans','Plans'],['payments','Payments',pendingPays||null],['approvals','Approvals',pendingApprovals||null],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['audit','Audit log']];
+  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['managers','Accounts'],['plans','Plans'],['payments','Payments',pendingPays||null],['approvals','Approvals',pendingApprovals||null],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['audit','Audit log']];
   paint(my, dashShell('Admin Dashboard', 'Zaiqa team overview.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));
   animateCounters();
   window.adminVendor=async(id,act)=>{ await api('POST',`/api/admin/vendors/${id}/${act}`,{}); renderAdmin(); };
@@ -1107,11 +1128,23 @@ function paintAdmin(){
   window.adminMarkReal=async(id)=>{ const vals=await openFormModal('Mark as real restaurant', [{key:'reason', label:'How did you verify it is real? (real phone/prices/hours checked)', type:'textarea', required:true}], 'Mark as real'); if(!vals) return; try{ await api('POST',`/api/admin/vendors/${id}/mark-real`,{reason:vals.reason}); renderAdmin(); }catch(e){ alert(e.message); } };
   window.adminAssign=async(id)=>{ const vals=await openFormModal('Assign vendor to a manager', [{key:'manager_id', label:'Manager ID (see Managers)', type:'text', required:true, placeholder:'e.g. 3'}], 'Assign'); if(!vals) return; try{ await api('POST',`/api/admin/vendors/${id}/assign-manager`,{manager_id:Number(vals.manager_id)}); renderAdmin(); }catch(e){ alert(e.message); } };
     window.adminEmergencyEdit=async(id)=>{ const vals=await openFormModal('Emergency rename', [{key:'reason', label:'Safety reason (5+ characters, required)', type:'textarea', required:true}, {key:'name', label:'New vendor name', type:'text', required:true}], 'Save edit'); if(!vals) return; if(vals.reason.trim().length<5){ alert('Safety reason must be 5+ characters.'); return; } try{ await api('PATCH','/api/manager/vendors/'+id,{name:vals.name}); renderAdmin(); }catch(e){ alert(e.message); } };
-  window.adminCreateManager=async(e)=>{ e.preventDefault(); const f=e.target;
-    try{ const j=await api('POST','/api/admin/managers',{name:f.name.value,email:f.email.value});
+  window.adminCreateAccount=async(e)=>{ e.preventDefault(); const f=e.target;
+    try{ const j=await api('POST','/api/admin/accounts',{role:f.role.value,name:f.name.value,email:f.email.value,
+        password:f.password.value,vendor_id:f.vendor_id.value?Number(f.vendor_id.value):null});
       f.reset(); await renderAdmin();
-      const el=document.getElementById('cmMsg'); if(el) el.textContent=' ✓ '+(j.message||j.note||'Manager created.'); }
+      const el=document.getElementById('cmMsg'); if(el) el.textContent=' ✓ '+(j.note||'Account created.'); }
     catch(err){ const el=document.getElementById('cmMsg'); if(el) el.textContent=' ✗ '+err.message; } };
+  window.adminDeleteTestAccounts=async()=>{ const vals=await openFormModal('Delete old test accounts',
+      [{key:'confirm',label:'Type DELETE TEST ACCOUNTS to confirm',type:'text',required:true}],'Delete test accounts');
+    if(!vals) return;
+    try{ const j=await api('POST','/api/admin/accounts/delete-test',{confirm:vals.confirm}); await renderAdmin();
+      const el=document.getElementById('dtMsg'); if(el) el.textContent=' ✓ Deleted '+j.deleted+' test account(s).'; }
+    catch(e){ alert(e.message); } };
+  window.adminDeleteUser=async(id)=>{ const vals=await openFormModal('Delete this account permanently?',
+      [{key:'confirm',label:'Type DELETE to confirm',type:'text',required:true}],'Delete account');
+    if(!vals) return;
+    try{ await api('DELETE','/api/admin/users/'+id,{confirm:vals.confirm}); renderAdmin(); }
+    catch(e){ alert(e.message); } };
   window.adminCreatePlan=async(e)=>{ e.preventDefault(); const f=e.target;
     try{ await api('POST','/api/admin/plans',{name:f.name.value,days:+f.days.value,price_pkr:+f.price_pkr.value});
       f.reset(); await renderAdmin();
