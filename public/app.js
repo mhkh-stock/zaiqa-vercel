@@ -377,6 +377,7 @@ window.toggleSave=async(id, ev)=>{
 };
 window.cartAdd=(id, delta)=>{
   const item=(window.__menu||[]).find(m=>m.id===id); if(!item) return;
+  if(delta>0 && window.__vendor && window.__vendor.is_sample){ alert('Sample listing — ordering is off, so dishes cannot be added to the cart.'); return; }
   if(delta>0 && !item.available){ alert('This dish is currently unavailable.'); return; }
   cart[id]=Math.min(20,Math.max(0,(cart[id]||0)+delta));
   if(cart[id]===0) delete cart[id];
@@ -527,7 +528,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
-  if(cartVendorId!==v.id){ for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=v.id; saveCart(); }
+  if(cartVendorId!==v.id||v.is_sample){ for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=v.id; saveCart(); }
   const img=v.primary_image_url||FALLBACK_IMG;
   const addrParts=[v.address,v.area,v.city,'Pakistan'].filter(Boolean);
   const mapParts=addrParts.filter((part,i)=>!addrParts.some((other,j)=>j!==i && other.toLowerCase().includes(part.toLowerCase()) && other.length>part.length));
@@ -581,12 +582,12 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>`:''}
   <div class="panel"><h3>Menu</h3>
   <p class="muted">${v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Add dishes, then order on WhatsApp. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
-  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
+  ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Sample — add to cart off</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
   <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b> · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
   <h4>Write a review</h4>
-  ${(!me||me.role!=='customer')?`<p class="muted">Sign in to write a review. <a href="#/login">Log in</a> or <a href="#/register">register</a> to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
+  ${v.is_sample?'<p class="muted">Reviews are off for sample listings — this is not a real restaurant.</p>':!me?`<p class="muted">Sign in as a customer to write a review. <a href="#/login">Log in</a> or <a href="#/register">register</a> to write one.</p>`:me.role!=='customer'?`<p class="muted">You are signed in as ${esc(me.role==='owner'?'admin':me.role)} — reviews are for customer accounts only. Sign out and use a customer account to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
     <div class="row"><div><label>Food (1-5)</label><input name="food" type="number" min="1" max="5" required></div>
     <div><label>Hygiene (1-5)</label><input name="hygiene" type="number" min="1" max="5" required></div>
     <div><label>Value (1-5)</label><input name="value" type="number" min="1" max="5" required></div>
@@ -1109,7 +1110,8 @@ function paintAdmin(){
   <h3>Category totals</h3><p>${rep.category_totals.map(c=>`${esc(c.category)}: ${c.n}`).join(' · ')}</p>
   <p>Listing reports pending: <b>${t.listing_reports_pending||0}</b></p></div>`,
   vendors:`<div class="panel"><h3>Restaurants</h3><p class="muted">Assign each listing to its manager (see Managers). Managers only see their own restaurant.</p><div class="table-wrap"><table><tr><th>Name</th><th>City</th><th>Status</th><th>Plan</th><th>Manager</th><th>Actions</th></tr>${vendors.vendors.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.city)}</td><td>${esc(v.status)}</td><td>${esc(v.subscription_plan||'—')}</td><td>${v.manager_id?('Manager #'+v.manager_id):'Unassigned'}</td><td>
-    <button class="small" onclick="adminAssign(${v.id})">Assign</button>
+    <button class="small" onclick="adminAssign(${v.id})">Assign manager</button>
+    <button class="small" onclick="adminAssignStaff(${v.id})">Assign staff</button>
     <button class="small" onclick="adminVendor(${v.id},'approve')">Approve</button>
     <button class="small ghost" onclick="adminVendorReason(${v.id},'reject')">Reject</button>
     <button class="small danger" onclick="adminVendorReason(${v.id},'suspend')">Suspend</button>
@@ -1152,7 +1154,8 @@ function paintAdmin(){
   window.adminUser=async(id,act)=>{ await api('POST',`/api/admin/users/${id}/${act}`,{}); renderAdmin(); };
   window.adminVerifyHalal=async(id)=>{ await api('POST',`/api/admin/vendors/${id}/verify-halal`,{}); renderAdmin(); };
   window.adminMarkReal=async(id)=>{ const vals=await openFormModal('Mark as real restaurant', [{key:'reason', label:'How did you verify it is real? (real phone/prices/hours checked)', type:'textarea', required:true}], 'Mark as real'); if(!vals) return; try{ await api('POST',`/api/admin/vendors/${id}/mark-real`,{reason:vals.reason}); renderAdmin(); }catch(e){ alert(e.message); } };
-  window.adminAssign=async(id)=>{ const vals=await openFormModal('Assign vendor to a manager', [{key:'manager_id', label:'Manager ID (see Managers)', type:'text', required:true, placeholder:'e.g. 3'}], 'Assign'); if(!vals) return; try{ await api('POST',`/api/admin/vendors/${id}/assign-manager`,{manager_id:Number(vals.manager_id)}); renderAdmin(); }catch(e){ alert(e.message); } };
+  window.adminAssign=async(id)=>{ const vals=await openFormModal('Assign vendor to a manager', [{key:'manager_id', label:'Manager ID (see Accounts)', type:'text', required:true, placeholder:'e.g. 3'}], 'Assign'); if(!vals) return; try{ await api('POST',`/api/admin/vendors/${id}/assign-manager`,{manager_id:Number(vals.manager_id)}); renderAdmin(); }catch(e){ alert(e.message); } };
+  window.adminAssignStaff=async(id)=>{ const vals=await openFormModal('Assign staff to this restaurant', [{key:'staff_id', label:'Staff ID (see Accounts; blank/0 removes all staff)', type:'text', required:true, placeholder:'e.g. 4'}], 'Assign staff'); if(!vals) return; try{ const sid=Number(vals.staff_id); await api('POST',`/api/admin/vendors/${id}/assign-staff`,{staff_id:sid||null}); renderAdmin(); }catch(e){ alert(e.message); } };
     window.adminEmergencyEdit=async(id)=>{ const vals=await openFormModal('Emergency rename', [{key:'reason', label:'Safety reason (5+ characters, required)', type:'textarea', required:true}, {key:'name', label:'New vendor name', type:'text', required:true}], 'Save edit'); if(!vals) return; if(vals.reason.trim().length<5){ alert('Safety reason must be 5+ characters.'); return; } try{ await api('PATCH','/api/manager/vendors/'+id,{name:vals.name}); renderAdmin(); }catch(e){ alert(e.message); } };
   window.adminCreateAccount=async(e)=>{ e.preventDefault(); const f=e.target;
     try{ const j=await api('POST','/api/admin/accounts',{role:f.role.value,name:f.name.value,email:f.email.value,

@@ -1,4 +1,4 @@
-// Zaiqa real-app update system (v1.3.8), like hasho/MHSI:
+// Zaiqa real-app update system (v1.3.9), like hasho/MHSI:
 // backend-connected check (GET /api/version, fallback /version.json) on
 // load + every 30 min + manual (header Update button),
 // banner when a newer version is live, press Update -> service worker
@@ -6,7 +6,7 @@
 // hash route and cart (localStorage) preserved -> "Updated to vX" toast.
 (function () {
   'use strict';
-  const APP_VERSION="1.3.8";
+  const APP_VERSION="1.3.9";
   var CHECK_MS = 30 * 60 * 1000;
   var dismissedVersion = null;
   var banner = null;
@@ -186,6 +186,7 @@
     return fetchVersion(0).then(function (data) {
       var remote = data && data.version;
       if (remote) latest = { version: remote, notes: data.notes || '' };
+      if (remote && !isNewer(remote, APP_VERSION)) latest = null;
       if (remote && isNewer(remote, APP_VERSION)) {
         setHeader('Update', false, true);
         if (manual || remote !== dismissedVersion) showBanner(remote, data.notes);
@@ -198,6 +199,7 @@
       }
       return false;
     }).catch(function () {
+      latest = null; hideBanner(); setHeader('Update', false, false);
       if (manual) {
         toast('Could not check \u2014 tap Update to retry');
         setHeader('Retry update', true, false);
@@ -238,9 +240,7 @@
       if (target) {
         sessionStorage.removeItem('zaiqa-updated-to');
         sessionStorage.removeItem('zaiqa-update-hash');
-        toast(isNewer(target, APP_VERSION)
-          ? 'Update downloaded — tap Update to finish restarting'
-          : 'Zaiqa is updated \u2713');
+        if (!isNewer(target, APP_VERSION)) toast('Zaiqa is updated \u2713');
       }
     } catch (e) {}
     check(false);

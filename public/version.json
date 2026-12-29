@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.3.8",
+  "version": "1.3.9",
   "buildDate": "2026-12-29",
-  "notes": "Restaurant list fix."
+  "notes": "Sample cart, review, update and staff assignment fixes."
 }
