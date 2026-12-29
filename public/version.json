@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.8",
+  "version": "1.4.9",
   "buildDate": "2026-12-29",
-  "notes": "Easy entry: Order food or I own a restaurant at Register, one simple Login for all, dashboards only inside Profile, manager onboarding steps."
+  "notes": "Public Plans & pricing, clearer admin contrast in both themes, and smarter search."
 }

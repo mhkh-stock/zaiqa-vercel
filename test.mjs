@@ -27,6 +27,18 @@ function seedStore(){
      subscription_plan:'Premium',subscription_expires_at:'2027-06-01T00:00:00.000Z',
      approved_at:new Date(NOW).toISOString(),halal_declared:1,halal_verified:0,
      payment_methods:'Cash on Delivery, JazzCash',is_demo:0},
+    {id:3,manager_id:null,name:'SAMPLE — Burns Road Nihari',slug:'sample-nihari',category:'Desi',city:'Karachi',
+     area:'Sample area',address:'',description:'Sample listing',delivery_phone:'',status:'approved',open:1,delivery_enabled:0,
+     delivery_fee_pkr:0,min_order_pkr:0,delivery_time:'',subscription_plan:null,subscription_expires_at:null,
+     approved_at:new Date(NOW).toISOString(),halal_declared:0,halal_verified:0,payment_methods:'Cash on Delivery',is_demo:1},
+    {id:4,manager_id:null,name:'Chapli Corner',slug:'chapli-corner',category:'Desi',city:'Peshawar',
+     area:'',address:'',description:'Also try our nihari on Fridays',delivery_phone:'03001234567',status:'approved',open:1,delivery_enabled:1,
+     delivery_fee_pkr:0,min_order_pkr:0,delivery_time:'',subscription_plan:'Basic',subscription_expires_at:'2027-06-01T00:00:00.000Z',
+     approved_at:new Date(NOW).toISOString(),halal_declared:0,halal_verified:0,payment_methods:'Cash on Delivery',is_demo:0},
+    {id:5,manager_id:null,name:'TEST Restaurant',slug:'test-restaurant',category:'Desi',city:'Lahore',
+     area:'',address:'',description:'test',delivery_phone:'03001234567',status:'approved',open:1,delivery_enabled:1,
+     delivery_fee_pkr:0,min_order_pkr:0,delivery_time:'',subscription_plan:'Basic',subscription_expires_at:'2027-06-01T00:00:00.000Z',
+     approved_at:new Date(NOW).toISOString(),halal_declared:0,halal_verified:0,payment_methods:'Cash on Delivery',is_demo:0},
   ];
   const hours=[];
   for(const vid of [1,2]) for(let d=0;d<7;d++)
@@ -38,6 +50,7 @@ function seedStore(){
     vendors,vendor_hours:hours,
     menu_items:[{id:1,vendor_id:1,name:'SAMPLE Chapli Kabab',description:'',price_pkr:450,category:'Desi',available:1},
                 {id:2,vendor_id:2,name:'Chicken Karahi',description:'',price_pkr:1200,category:'Karahi',available:1},
+                {id:4,vendor_id:3,name:'SAMPLE Beef Nihari',description:'',price_pkr:650,category:'Desi',available:1},
                 {id:3,vendor_id:2,name:'Sold Out Raita',description:'',price_pkr:100,category:'Karahi',available:0}],
     users:[],sessions:[],reviews:[],payments:[],notifications:[],order_intents:[],
     throttle_events:[],uploads:[],saved_vendors:[],contact_messages:[],
@@ -78,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.8',r.status===200&&r.data.version==='1.4.8'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.9',r.status===200&&r.data.version==='1.4.9'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.8',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.9',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -97,6 +110,14 @@ async function handlerTests(){
   check('sample sorts after real',r.data.vendors[0].slug==='real-karahi');
   r=await anon.req('GET','/api/vendors?q=karahi');
   check('dish search finds vendor + dish',r.data.vendors.some(v=>v.slug==='real-karahi'&&v.matched_dishes?.length),r.data);
+  r=await anon.req('GET','/api/vendors?q=nihari');
+  check('v1.4.9 search Nihari returns Nihari not Chapli + count',r.data.count===1&&r.data.vendors.length===1&&r.data.vendors[0].slug==='sample-nihari'&&r.data.query==='nihari',r.data);
+  r=await anon.req('GET','/api/vendors');
+  check('v1.4.9 test-named vendor hidden public, sample labelled',!r.data.vendors.some(v=>v.slug==='test-restaurant')&&r.data.vendors.filter(v=>v.is_sample).length===2,r.data.vendors.map(v=>v.slug));
+  r=await anon.req('GET','/api/vendors/test-restaurant');
+  check('v1.4.9 test vendor detail 404 public',r.status===404,r.data);
+  r=await anon.req('GET','/api/plans');
+  check('v1.4.9 public plans live prices anon',r.status===200&&r.data.plans.some(x=>x.name==='Basic'&&x.price_pkr===1500),r.data);
   r=await anon.req('POST','/api/reports',{});
   check('empty report is 400, not 500',r.status===400,r.data);
   r=await anon.req('GET','/api/vendors/real-karahi');
@@ -791,11 +812,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.6',version.version==='1.4.8'&&pkg.version==='1.4.8');
+  check('version in sync 1.4.6',version.version==='1.4.9'&&pkg.version==='1.4.9');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.8"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.9"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -958,7 +979,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
 
   const indexHtml147=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
   const styles147=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
-  check('v1.4.7 guest nav simple Login/Register, no dashboard links in index',indexHtml147.includes('data-guest-only')&&indexHtml147.includes('>Login</span>')&&indexHtml147.includes('>Register</span>')&&!indexHtml147.includes('#/manager')&&!indexHtml147.includes('#/admin')&&!indexHtml147.includes('#/offers')&&!indexHtml147.includes('For restaurants'));
+  check('v1.4.7 guest nav simple Login/Register, no dashboard links in index',indexHtml147.includes('data-guest-only')&&indexHtml147.includes('>Login</span>')&&indexHtml147.includes('>Register</span>')&&!indexHtml147.includes('#/manager')&&!indexHtml147.includes('#/admin')&&indexHtml147.includes('#/offers')&&!indexHtml147.includes('For restaurants'));
   check('v1.4.7 dashboard link only inside Profile by role',appJs.includes("me.role==='owner'?'<a class=\"btn\" href=\"#/admin\">Admin dashboard</a>'")&&appJs.includes("me.role==='manager'?'<a class=\"btn\" href=\"#/manager\">Restaurant dashboard</a>'")&&appJs.includes('data-guest-only')&&appJs.includes('data-user-only'));
   check('v1.4.7 settings UI phone/theme/location/notifications/language',appJs.includes('Contact number')&&appJs.includes('name="theme_preference"')&&appJs.includes('System (match device)')&&appJs.includes('name="location_enabled"')&&appJs.includes('never uses GPS')&&appJs.includes('name="notifications_enabled"')&&appJs.includes('name="language_preference"'));
   check('v1.4.7 theme persist + system scheme + dark css',appJs.includes("localStorage.getItem('zaiqa-theme')")&&appJs.includes("prefers-color-scheme: dark")&&styles147.includes('[data-theme="dark"]')&&indexHtml147.includes('zaiqa-theme'));
@@ -969,6 +990,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.8 one Login routes all roles to Profile',appJs.includes("location.hash='#/account'; // one simple Login for all")&&!appJs.includes("j.user.role==='owner' ? '#/admin'"));
   check('v1.4.8 manager onboarding checklist EN+Urdu in Profile',appJs.includes('Your restaurant — next steps')&&appJs.includes('loadOnboarding')&&appJs.includes('/api/manager/onboarding')&&appJs.includes('ریسٹورنٹ شامل کریں'));
   check('v1.4.8 staff invite-only copy + manager self-register backend',appJs.includes('Staff do not register here')&&coreJs.includes('MANAGER_SELF_REGISTER = true')&&coreJs.includes('manager_registered'));
+  check('v1.4.9 public Plans page + links home/footer/register',appJs.includes('Plans &amp; pricing')&&appJs.includes('Live prices for restaurants')&&!appJs.includes('Plans are only for restaurant managers')&&indexHtml147.includes('#/offers')&&appJs.includes('Own a restaurant?')&&appJs.includes('no account needed'));
+  check('v1.4.9 admin/dialog contrast both themes',styles147.includes('.dash-main .panel,.dash-main .card{background:var(--card);color:var(--ink)')&&styles147.includes('#zqModal>div,.zq-modal-card{background:var(--card) !important;color:var(--ink) !important}')&&appJs.includes("background:var(--card);color:var(--ink);border-radius:16px"));
+  check('v1.4.9 search relevance + test hide backend',coreJs.includes('relevance[v.id]>=90')&&coreJs.includes('isTestVendor')&&appJs.includes('resultCount'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

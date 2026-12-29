@@ -369,3 +369,17 @@ by this change.
   done/current/waiting status and hints. A manager cannot approve
   their own restaurant or plan; public still needs admin approval
   AND an active plan.
+
+## v1.4.9 (2026-12-29) public pricing + contrast + search (local, not pushed)
+- Admin dashboard + dialogs: card background always paired with ink
+  text in Light and Dark (no white-on-white headings).
+- **Plans & pricing is public** (`#/offers`): live published plan
+  prices/descriptions for anyone, linked from Home, desktop nav,
+  footer and Register (manager choice). Buying still needs a
+  restaurant account; admin approval + active plan still gate public.
+- Search relevance: name/dish matches outrank category/city, which
+  outrank description mentions; when a strong match exists weak
+  description-only matches are dropped ("Nihari" returns Nihari, not
+  Chapli). API returns `count`/`query`; home shows `N results for "…"`.
+- Test-named vendors (`test/testing/demo/dummy`, non-sample) are
+  hidden from public list/detail; SAMPLE listings stay labelled.

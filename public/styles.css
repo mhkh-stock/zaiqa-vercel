@@ -464,3 +464,18 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none !important}
 .check-row{display:flex;align-items:center;gap:10px;font-size:15px;margin-top:16px}
 .check-row input{width:22px;height:22px;flex:0 0 auto;accent-color:var(--green)}
 [dir="rtl"] .bottomnav,[dir="rtl"] .desktop-nav{direction:rtl}
+
+/* v1.4.9 admin/dialog contrast both themes: dashboard + modal surfaces
+   always pair card background with ink text (dark ink on white panels
+   was white-on-white in dark theme). */
+.dash-wrap{color:var(--ink)}
+.dash-head h1,.dash-head p,.dash-main h1,.dash-main h2,.dash-main h3,.dash-main h4{color:var(--ink)}
+.dash-main .panel,.dash-main .card{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.dash-side{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.dash-side button{color:var(--ink)}
+.dash-side button.active{color:#fff}
+#zqModal>div,.zq-modal-card{background:var(--card) !important;color:var(--ink) !important}
+#zqModal h3,#zqModal label{color:var(--ink)}
+#zqModal input,#zqModal select,#zqModal textarea{background:var(--card);color:var(--ink);border-color:var(--line)}
+:root[data-theme="dark"] .dash-wrap{background:linear-gradient(160deg,#16241a 0%,#1b261e 55%,#101812 100%)}
+:root[data-theme="dark"] .dash-main .panel,:root[data-theme="dark"] .dash-main .card,:root[data-theme="dark"] .dash-side{background:var(--card);color:var(--ink);border-color:var(--line)}

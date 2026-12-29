@@ -147,7 +147,7 @@ async function fetchPlans(){
   const j = await fetch('/api/plans').then(r=>r.json()).catch(()=>null);
   if(!j || !Array.isArray(j.plans)) return null;
   const plans = {};
-  for(const pl of j.plans) plans[pl.name] = { days: pl.days, price: pl.price_pkr };
+  for(const pl of j.plans) plans[pl.name] = { days: pl.days, price: pl.price_pkr, description: pl.description||'' };
   return { plans, methods: j.methods };
 }
 async function api(method, path, body){
@@ -218,7 +218,7 @@ function setSeo(title, desc){
 }
 const SEO_TITLES={'':'Zaiqa — Taste Pakistan | Restaurants, Karahi, BBQ & Sweets Directory',
 about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
-terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans — Zaiqa',
+terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans & pricing — Zaiqa',
 login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot password — Zaiqa','reset-password':'Reset password — Zaiqa',account:'My account — Zaiqa',
 track:'Track order — Zaiqa',cart:'Your cart — Zaiqa',manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
 function syncHeaderHeight(){ const h=document.querySelector('.app-header'); if(h) document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px'); }
@@ -360,10 +360,12 @@ function vendorCard(v, priceText, dishLine){
     <p><span class="price">${esc(priceText||'Prices on menu page')}</span> <span class="muted">· ${del}</span></p></div></div>`;
 }
 
-function dealCard(plan, price, days, tagline){
+function dealCard(plan, price, days, tagline, description, cta){
+  const action=cta||{href:'#/register',label:'Register restaurant'};
   return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
     <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p>
-    <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="#/login">Login</a></div></div></div>`;
+    ${description?`<p>${esc(description)}</p>`:''}
+    <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
 async function renderHome(my){ my = my ?? ++renderSeq;
   const cats=await fetch('/api/categories').then(r=>r.json()).catch(()=>({categories:[]}));
@@ -391,13 +393,12 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     const photo=CAT_PHOTOS[c]||CAT_PHOTOS['All'];
     return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" onclick="setCategory(decodeURIComponent('${encodeURIComponent(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="${esc(c||'All food categories')}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span></button>`;
   }).join('');
-  // Plans live only on the dedicated Plans page (#/offers) — they are for
-  // restaurants, not for customers browsing food on the home page.
+  // Plans & pricing is public (#/offers); home only links to it.
   paint(my, `
   <div class="section-head"><h2>Categories</h2><button class="see-all" type="button" onclick="setCategory('')">See All</button></div>
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
-  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${hasFilters?' for current filters':''}</span>${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button>':''}
+  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):hasFilters?' for current filters':''}</span>${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button>':''}
     <span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly?'':' ghost'}" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
     <select id="sortSel" style="width:auto" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
@@ -406,6 +407,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
     </select></span></div>
   <div class="grid">${cards.length?cards.join(''):'<div class="panel"><p class="muted">No restaurants match your search yet.</p><button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button></div>'}</div>
+  <div class="panel"><h3>Own a restaurant?</h3><p class="muted">See live <a href="#/offers">Plans &amp; pricing</a> — register as “I own a restaurant”, choose a plan, and go public after approval.</p><p><a class="btn" href="#/offers">Plans &amp; pricing</a></p></div>
   <div class="panel"><h3>Stay in the loop</h3><p class="muted">New restaurants and food updates, now and then.</p><form onsubmit="subscribe(event)"><label>Email</label><input name="email" type="email" required placeholder="you@example.com"><button class="btn" style="margin-top:10px">Subscribe</button><span id="nlMsg" class="muted"></span></form>
   <p class="muted" style="font-size:13px">No spam. <a href="#" onclick="unsubscribe(event)">Unsubscribe</a> any time with the same email.</p></div>`);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
@@ -503,7 +505,7 @@ function openFormModal(title, fields, submitLabel){
     overlay.id='zqModal';
     overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px';
     const card=document.createElement('div');
-    card.style.cssText='background:#fff;border-radius:16px;max-width:480px;width:100%;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.3)';
+    card.className='zq-modal-card'; card.style.cssText='background:var(--card);color:var(--ink);border-radius:16px;max-width:480px;width:100%;padding:20px;box-shadow:0 12px 40px rgba(0,0,0,.3)';
     card.innerHTML=`<h3 style="margin:0 0 12px">${esc(title)}</h3>`;
     const form=document.createElement('form');
     for(const f of fields){
@@ -514,7 +516,7 @@ function openFormModal(title, fields, submitLabel){
       if(f.type==='textarea'){ input=document.createElement('textarea'); input.rows=3; }
       else if(f.type==='select'){ input=document.createElement('select'); for(const o of (f.options||[])){ const op=document.createElement('option'); op.value=o.value; op.textContent=o.label; if(o.value===f.value) op.selected=true; input.appendChild(op); } }
       else { input=document.createElement('input'); input.type='text'; }
-      input.name=f.key; input.style.cssText='width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit';
+      input.name=f.key; input.style.cssText='width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:var(--card);color:var(--ink)';
       if(f.placeholder) input.placeholder=f.placeholder;
       if(f.value && f.type!=='select') input.value=f.value;
       if(f.required) input.required=true;
@@ -674,23 +676,25 @@ async function uploadFile(kind,file){
   return up;
 }
 async function renderOffers(my){ my = my ?? ++renderSeq;
-  // Plans are for restaurant managers only — customers and visitors
-  // never see prices here.
-  if(!me || me.role!=='manager'){ paint(my, `<h1>Plans for restaurants</h1><p>Plans are only for restaurant managers. Please <a href="#/login">log in</a> as a manager to see them.</p><p><a class="btn" href="#/account">Open your Profile</a></p>`); return; }
+  // Plans & pricing is PUBLIC: anyone can see live prices before
+  // registering. Buying still needs a restaurant (manager) account.
   const plansJ=await fetchPlans();
   const plans = plansJ&&plansJ.plans && Object.keys(plansJ.plans).length ? plansJ.plans : null;
-  if(!plans){ paint(my, `<h1>Plans for restaurants</h1><p class="muted">Plans are not published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/account">Open your Profile</a></p>`); return; }
+  if(!plans){ paint(my, `<h1>Plans &amp; pricing</h1><p class="muted">No plans are published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/register">Register — I own a restaurant</a></p>`); return; }
   const methods = plansJ&&Array.isArray(plansJ.methods) ? plansJ.methods : [];
   const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT IN THE DIRECTORY',Featured:'TOP SPOT IN THE DIRECTORY'};
-  paint(my, `<h1>Plans for restaurants</h1>
-  <p class="muted">Your listing stays live while your plan is active. Pay from your dashboard and we\'ll confirm it.</p>
-  <div class="deals-row">${Object.entries(plans).map(([n,p])=>dealCard(n,p.price,p.days,dealTaglines[n]||n)).join('')}</div>
+  const cta=!me?{href:'#/register',label:'Register restaurant'}
+    :me.role==='manager'?{href:'#/account',label:'Choose in Profile'}
+    :{href:'#/register',label:'Register restaurant'};
+  paint(my, `<h1>Plans &amp; pricing</h1>
+  <p class="muted">Live prices for restaurants. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
+  <div class="deals-row">${Object.entries(plans).map(([n,pl])=>dealCard(n,pl.price,pl.days,dealTaglines[n]||n,pl.description,cta)).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
     <li><b>1 · Register — “I own a restaurant”</b><span>Same easy Register as customers: name, email, password + emailed code. Then add your restaurant from your Profile.</span></li>
-    <li><b>2 · Pay for a plan</b><span>${esc(methods.join(' · '))} — attach the payment proof (PNG/JPEG/PDF, under 5 MB).</span></li>
-    <li><b>3 · We approve</b><span>Your subscription extends by the plan days and your listing goes public.</span></li>
-  </ul><p><a class="btn" href="#/account">Open your Profile</a></p></div>`);
+    <li><b>2 · Choose a plan &amp; pay</b><span>${esc(methods.join(' · '))} — submit the payment reference/proof from your dashboard.</span></li>
+    <li><b>3 · We approve</b><span>Admin verifies payment and approves your restaurant; your plan starts and your listing goes public.</span></li>
+  </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/account">Open your Profile</a>':'<a class="btn" href="#/register">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Login</a>'}</p></div>`);
 }
 function renderAccount(){
   if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in to see your own account, orders, saved places and settings.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
@@ -994,6 +998,7 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="regChoice('manager')">I own a restaurant</button></p>
   <p class="muted" id="regChoiceHelp">Customer account — order food, save places, track orders.</p>
+  <p class="muted">Restaurant owner? First see <a href="#/offers">Plans &amp; pricing</a> (live prices, no account needed).</p>
   <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="customer">
   <label>Name</label><input name="name" required autocomplete="name">
   ${paused?'<p class="err">New registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code — same easy steps for customers and restaurant owners.</p>'}
@@ -1321,7 +1326,7 @@ function paintAdmin(){
   <div class="panel"><h3>Clean old test accounts</h3><p class="muted">Deletes only manager/staff/customer accounts that look like test/demo/sample accounts. Listings are kept and unassigned; your admin account is never touched.</p>
   <button class="btn danger" onclick="adminDeleteTestAccounts()">Delete old test accounts</button><span id="dtMsg" class="muted"></span></div>
   <div class="panel"><h3>Users</h3><p class="muted">Suspend = deactivate (sign-in blocked, sessions revoked). Delete removes the account; a manager's listings stay, unassigned and offline. Password reset is by the user via Forgot password.</p><label>Search accounts</label><input id="acctSearch" placeholder="name, email or role" oninput="document.querySelectorAll('[data-acct]').forEach(el=>el.style.display=el.dataset.acct.toLowerCase().includes(this.value.toLowerCase())?'':'none')">${users.users.map(u=>`<p data-acct="${esc(u.name+' '+u.email+' '+u.role)}">#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" ${u.status==='suspended'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'suspend')">${u.status==='suspended'?'Suspended':'Suspend'}</button> <button class="small" ${u.status==='active'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'activate')">${u.status==='active'?'Active':'Activate'}</button> <button class="small danger" onclick="adminDeleteUser(${u.id})">Delete</button>`:''}</p>`).join('')}</div>`,
-  plans:`<div class="panel"><h3>Subscription plans — published by you</h3><p class="muted">Only published plans appear on the manager-only Plans page and can be bought. Unpublishing a plan stops new sales; payments already submitted for it still work.</p>
+  plans:`<div class="panel"><h3>Subscription plans — published by you</h3><p class="muted">Only published plans appear on the public Plans &amp; pricing page and can be bought by restaurant managers. Unpublishing a plan stops new sales; payments already submitted for it still work.</p>
   ${plans.plans.map(p=>`<p>#${p.id} <b>${esc(p.name)}</b> — ${p.days} days — PKR ${p.price_pkr} — ${p.published?'Published (managers can buy)':'Draft / unpublished (hidden, cannot be bought)'}${p.description?' — '+esc(p.description):''} <button class="small" onclick="adminPlanEdit(${p.id},${p.days},${p.price_pkr})">Edit</button> <button class="small" onclick="adminPlanToggle(${p.id},${p.published?0:1})">${p.published?'Unpublish':'Publish'}</button></p>`).join('')||'<p class="muted">No plans yet.</p>'}
   <form onsubmit="adminCreatePlan(event)"><div class="row"><div><label>New plan name</label><input name="name" required placeholder="e.g. Starter"></div><div><label>Days</label><input name="days" type="number" min="1" max="365" required value="30"></div><div><label>Price (PKR)</label><input name="price_pkr" type="number" min="0" required value="500"></div>
   <div><label>Description (optional)</label><input name="description" placeholder="e.g. For new restaurants"></div>
