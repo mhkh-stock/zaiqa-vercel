@@ -462,8 +462,8 @@ function renderCartBar(){
     <input id="ordName" placeholder="Your name" autocomplete="name" value="${esc(prev.ordName||'')}">
     <input id="ordPhone" placeholder="Mobile, e.g. 0300-1234567" autocomplete="tel" value="${esc(prev.ordPhone||'')}">
     <input id="ordAddress" placeholder="Complete delivery address" autocomplete="street-address" value="${esc(prev.ordAddress||'')}">
-    <input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
     <select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+    <input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>`}
   <div id="ordMsg" aria-live="polite"></div></div>
   ${block?'':`<button class="btn" id="ordBtn" onclick="placeWhatsAppOrder()">Order on WhatsApp</button>`}
@@ -615,12 +615,12 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <p>${v.is_sample?'<span class="badge">Sample — not a real restaurant</span>':''}${halalBadge(v)} ${v.certificates&&v.certificates.length?v.certificates.map(c=>`<span class="badge halal">✓ ${esc(c.cert_type)} verified</span>`).join(' '):''}</p>
     <p class="muted">${v.is_sample?'Ordering is off for sample listings.':v.delivery_enabled?('Accepts: '+esc(v.payment_methods||'Cash on Delivery')):'Payment: pay at the restaurant (dine-in / takeaway).'}</p>
     <div class="rider-actions">
-      <a class="msg" href="#/contact">✉ Contact Zaiqa</a>
       ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<a class="msg" href="#/contact">No phone listed</a>`}
+      <a class="msg" href="#/contact">✉ Contact Zaiqa</a>
     </div>
     <p>${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}
-    <button class="small ghost" onclick="reportListing(${v.id},'wrong_info',null)">Report</button>
-    <button class="small ghost" onclick="shareVendor(${v.id})">Share</button></p>
+    <button class="small ghost" onclick="shareVendor(${v.id})">Share</button>
+    <button class="small ghost" onclick="reportListing(${v.id},'wrong_info',null)">Report</button></p>
   </div>
   <div class="panel"><h3>Opening hours</h3>
   ${v.hours && v.hours.length?`<table class="hours-table">${v.hours.map(h=>`<tr${h.day===pktDay?' class="today"':''}><td>${DAY_NAMES[h.day]}</td><td>${h.closed?'Closed':esc(h.open)+' – '+esc(h.close)}</td></tr>`).join('')}</table>`:'<p class="muted">Opening hours not set yet.</p>'}
@@ -640,10 +640,10 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
   <h4>Write a review</h4>
   ${v.is_sample?'<p class="muted">Reviews are off for sample listings — this is not a real restaurant.</p>':!me?`<p class="muted">Sign in as a customer to write a review. <a href="#/login">Log in</a> or <a href="#/register">register</a> to write one.</p>`:me.role!=='customer'?`<p class="muted">You are signed in as ${esc(me.role==='owner'?'admin':me.role)} — reviews are for customer accounts only. Sign out and use a customer account to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
-    <div class="row"><div><label>Food (1-5)</label><input name="food" type="number" min="1" max="5" required></div>
+    <div class="row"><div><label>Overall (1-5)</label><input name="overall" type="number" min="1" max="5" required></div>
+    <div><label>Food (1-5)</label><input name="food" type="number" min="1" max="5" required></div>
     <div><label>Hygiene (1-5)</label><input name="hygiene" type="number" min="1" max="5" required></div>
     <div><label>Value (1-5)</label><input name="value" type="number" min="1" max="5" required></div>
-    <div><label>Overall (1-5)</label><input name="overall" type="number" min="1" max="5" required></div>
     ${v.delivery_enabled?'<div><label>Delivery (1-5)</label><input name="delivery" type="number" min="1" max="5"></div>':''}</div>
     <label>Delivered order reference number (from My orders, e.g. ZQ-12 — enter 12)</label><input name="order_id" type="number" min="1" required>
     <label>Comment (10+ characters)</label><textarea name="comment" rows="3" required></textarea>
@@ -716,6 +716,8 @@ function renderAccount(){
   <p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}${me.phone?' · '+esc(me.phone):''}</p>
   <p>${dashLink} ${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> <a class="btn" href="#/track">Track order</a>':''}</p></div>
   ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public<br>۱ ریسٹورنٹ شامل کریں · ۲ پلان منتخب کریں · ۳ ایڈمن کو ادائیگی کریں · ۴ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
+  ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
+  <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
   <div class="panel" style="margin-top:16px"><h3>Settings</h3>
   <form onsubmit="doProfile(event)">
   <label>Your name</label><input name="name" value="${esc(me.name)}" required autocomplete="name">
@@ -734,8 +736,6 @@ function renderAccount(){
   <label class="check-row"><input type="checkbox" name="notifications_enabled" ${prefs.notifications?'checked':''}> Notifications on</label>
   <p class="muted">Order and account updates inside Zaiqa. Turning this off stops new in-app notifications.</p>
   <button class="btn" style="margin-top:10px">Save settings</button><span id="profMsg" class="muted" aria-live="polite"></span></form></div>
-  <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
-  ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
   <div class="panel" style="margin-top:16px"><h3>Change password</h3><p class="muted">Changing your password signs you out on other devices; this device stays signed in.</p>
   <form onsubmit="doChangePassword(event)"><label>Current password</label><input name="old_password" type="password" required autocomplete="current-password">
   <label>New password (8+ characters)</label><input name="new_password" type="password" required autocomplete="new-password" minlength="8">
@@ -793,7 +793,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   if(!j || j.error || !j.vendor){
     paint(my, `<h1>Your cart</h1><div class="panel"><h3>Cart restaurant unavailable</h3>
     <p class="muted">${esc((j&&j.error)||'This restaurant is no longer available, so this cart cannot be checked out.')}</p>
-    <p><button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button> <a class="btn" href="#/">Browse restaurants</a></p></div>`);
+    <p><a class="btn" href="#/">Browse restaurants</a> <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
     return;
   }
   const v=normalizeVendor(j.vendor);
@@ -802,7 +802,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   if(!lines.length){
     paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
     <p class="muted">The dishes saved in this cart are no longer on the menu.</p>
-    <p><button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button> <a class="btn" href="#/vendor/${v.id}">Back to ${esc(v.name)}</a></p></div>`);
+    <p><a class="btn" href="#/vendor/${v.id}">Back to ${esc(v.name)}</a> <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
     return;
   }
   const total=cartTotal();
@@ -826,14 +826,14 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
     <input id="ordName" placeholder="Your name" autocomplete="name" value="${esc(prev.ordName||'')}">
     <input id="ordPhone" placeholder="Mobile, e.g. 0300-1234567" autocomplete="tel" value="${esc(prev.ordPhone||'')}">
     <input id="ordAddress" placeholder="Complete delivery address" autocomplete="street-address" value="${esc(prev.ordAddress||'')}">
-    <input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
     <select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+    <input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>
   <div id="ordMsg" aria-live="polite"></div>
   <p><button class="btn" id="ordBtn" type="button" onclick="placeWhatsAppOrder()">Order on WhatsApp</button></p>`}
   <p><a class="small ghost" href="#/vendor/${v.id}">Continue shopping</a>
-  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button>
-  <a class="small ghost" href="#/track">Track order</a></p></div>`);
+  <a class="small ghost" href="#/track">Track order</a>
+  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
 }
 function renderTrack(){
   app.innerHTML=`<h1>Track your order</h1><div class="panel"><p class="muted">Enter the reference, your mobile number and the tracking code shown when you ordered. Signed-in customers can also see status in Profile → My orders.</p>
@@ -931,11 +931,11 @@ function renderAdminSetup(){
 async function renderLogin(){
   const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({}));
   const codeCopy=health.email_configured?'We\'ll email you a login code to finish signing in.':'Sign in with your email and password.';
-  app.innerHTML=`<h1>Log in</h1><div class="panel"><form onsubmit="doLogin(event)">
+  app.innerHTML=`<h1>Log in</h1><div class="panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
   <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
   <label>Password</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
-  <div id="otpBox"></div><p class="muted">${codeCopy}</p>
+  <div id="otpBox"></div>
   <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p></div>`;
 }
 window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
@@ -1000,22 +1000,22 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <p class="muted" id="regChoiceHelp">Customer account — order food, save places, track orders.</p>
   <p class="muted">Restaurant owner? First see <a href="#/offers">Plans &amp; pricing</a> (live prices, no account needed).</p>
   <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="customer">
-  <label>Name</label><input name="name" required autocomplete="name">
   ${paused?'<p class="err">New registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code — same easy steps for customers and restaurant owners.</p>'}
+  <label>Name</label><input name="name" required autocomplete="name">
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com" autocomplete="email">
   <label>Password (8+ characters)</label><input name="password" type="password" required autocomplete="new-password" minlength="8">
   <button class="btn" style="margin-top:10px" id="regSubmit">Register — Order food</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
+  <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
+  <label>Email used at registration</label><input name="identifier" required>
+  <label>6-digit code</label><input name="code" required>
+  <button class="btn" style="margin-top:10px">Verify</button><span id="vMsg" class="muted"></span></form>
+  <p class="muted">Didn't get the code? <a href="#" onclick="doRequestCode();return false">Send a new one</a></p></div>
   <div class="panel"><h3>Staff — invited by your manager?</h3><p class="muted">Staff do not register here. Your manager/admin invites you and emails a setup code — activate it here, then log in normally. Your Staff dashboard will be inside your Profile.</p>
   <form onsubmit="doManagerSetup(event)">
   <label>Email</label><input name="email" type="email" required>
   <label>Setup code (6 digits, from the email)</label><input name="code" required>
   <label>Your new password (8+ characters)</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Activate staff account</button><span id="msMsg" class="muted"></span></form></div>
-  <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
-  <label>Email used at registration</label><input name="identifier" required>
-  <label>6-digit code</label><input name="code" required>
-  <button class="btn" style="margin-top:10px">Verify</button><span id="vMsg" class="muted"></span></form>
-  <p class="muted">Didn't get the code? <a href="#" onclick="doRequestCode();return false">Send a new one</a></p></div>
   <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. Your Profile shows only your own dashboard.</p>`;
 }
 window.regChoice=(role)=>{
@@ -1199,7 +1199,7 @@ function paintManager(){
   staff:`<div class="panel"><h3>Add staff (orders + dish availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can update order status and dish availability for your restaurant only — no prices, payments or settings.</p></div>`,
   };
-  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['details','My details'],['hours','Opening hours'],['menu','Menu',v.menu.length],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['gallery','Gallery'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
+  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['gallery','Gallery'],['details','My details'],['hours','Opening hours'],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
   paint(my, dashShell('Restaurant dashboard', v.name, items, dashMgr in secs ? dashMgr : 'overview', 'dashMgrGo', secs[dashMgr in secs ? dashMgr : 'overview']));
   animateCounters();
   window.mgrOrderNext=async(id,st)=>{ try{ await api('PATCH','/api/manager/order-intents/'+id,{status:st}); renderManager(); }catch(e){ alert(e.message); } };
@@ -1307,13 +1307,13 @@ function paintAdmin(){
   <h3>Category totals</h3><p>${rep.category_totals.map(c=>`${esc(c.category)}: ${c.n}`).join(' · ')}</p>
   <p>Listing reports pending: <b>${t.listing_reports_pending||0}</b></p></div>`,
   vendors:`<div class="panel"><h3>Restaurants</h3><p class="muted">A real restaurant is public only when it is <b>approved</b> AND has an <b>active plan</b>. Normal flow: manager chooses and pays for a plan, you verify it in <b>Payments</b>. Approved with no active plan = <b>Not public</b>. Only after payment is verified outside Payments (or for a complimentary plan), click <b>Assign plan</b> here — a reason is required and audited. <b>SAMPLE exception:</b> sample listings are shown publicly for demonstration with ordering off and need no plan. Managers only see their own restaurant.</p><div class="table-wrap"><table><tr><th>Name</th><th>City</th><th>Status</th><th>Plan</th><th>Manager</th><th>Actions</th></tr>${vendors.vendors.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.city)}</td><td>${esc(v.status)}</td><td>${(v.is_sample||v.is_demo)?'<b>SAMPLE — no plan needed</b><br><span class=muted>Public exception · ordering off</span>':esc(v.subscription_plan||'No plan')+(v.subscription_expires_at?'<br><span class=muted>until '+esc(v.subscription_expires_at.slice(0,10))+'</span>':'')+(v.status==='approved'&&!v.is_public?'<br><b>Not public — needs active plan</b>':v.is_public?'<br><span class=muted>Public — active plan</span>':'<br><span class=muted>Not public</span>')}</td><td>${v.manager_id?('Manager #'+v.manager_id):'Unassigned'}</td><td>
-    <button class="small" onclick="adminAssign(${v.id})">Assign manager</button>
-    <button class="small" onclick="adminAssignStaff(${v.id})">Assign staff</button>
-    ${(v.is_sample||v.is_demo)?'<span class="badge">SAMPLE public exception</span>':plans.plans.some(p=>Number(p.published))?`<button class="small" onclick="adminAssignPlan(${v.id})">Assign plan</button>`:'<button class="small" disabled aria-disabled="true" title="Publish a plan in the Plans tab first">Assign plan (publish a plan first)</button>'}
     ${v.status==='pending'||v.status==='pending_update'?`<button class="small" onclick="adminVendor(${v.id},'approve')">Approve</button> <button class="small ghost" onclick="adminVendorReason(${v.id},'reject')">Reject</button>`:''}
     ${v.status==='approved'?`<span class="badge">Approved</span> <button class="small danger" onclick="adminVendorReason(${v.id},'suspend')">Suspend</button>`:''}
     ${v.status==='suspended'?`<span class="badge">Suspended</span> <button class="small" onclick="adminVendor(${v.id},'approve')">Unsuspend (approve)</button>`:''}
     ${v.status==='rejected'?`<span class="badge">Rejected</span> <button class="small" onclick="adminVendor(${v.id},'approve')">Approve instead</button>`:''}
+    <button class="small" onclick="adminAssign(${v.id})">Assign manager</button>
+    <button class="small" onclick="adminAssignStaff(${v.id})">Assign staff</button>
+    ${(v.is_sample||v.is_demo)?'<span class="badge">SAMPLE public exception</span>':plans.plans.some(p=>Number(p.published))?`<button class="small" onclick="adminAssignPlan(${v.id})">Assign plan</button>`:'<button class="small" disabled aria-disabled="true" title="Publish a plan in the Plans tab first">Assign plan (publish a plan first)</button>'}
     <button class="small" ${v.halal_verified?'disabled aria-disabled="true"':''} onclick="adminVerifyHalal(${v.id})">${v.halal_verified?'Halal verified':'Verify halal'}</button>${v.is_demo?` <button class="small" onclick="adminMarkReal(${v.id})">Mark as real (verified)</button> <span class="badge">Sample</span>`:''}
     <button class="small ghost" onclick="adminEmergencyEdit(${v.id})">Emergency rename</button></td></tr>`).join('')}</table></div>
   <p class="muted">Emergency rename needs a safety reason (5+ characters).</p></div>`,
@@ -1323,9 +1323,9 @@ function paintAdmin(){
   <div><label>Password (8+ characters)</label><input name="password" type="password" autocomplete="new-password" minlength="8" required></div>
   <div><label>Vendor ID (optional)</label><input name="vendor_id" type="number" min="1"></div></div>
   <button class="btn" style="margin-top:10px">Create account</button><span id="cmMsg" class="muted"></span></form></div>
+  <div class="panel"><h3>Users</h3><p class="muted">Suspend = deactivate (sign-in blocked, sessions revoked). Delete removes the account; a manager's listings stay, unassigned and offline. Password reset is by the user via Forgot password.</p><label>Search accounts</label><input id="acctSearch" placeholder="name, email or role" oninput="document.querySelectorAll('[data-acct]').forEach(el=>el.style.display=el.dataset.acct.toLowerCase().includes(this.value.toLowerCase())?'':'none')">${users.users.map(u=>`<p data-acct="${esc(u.name+' '+u.email+' '+u.role)}">#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" ${u.status==='suspended'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'suspend')">${u.status==='suspended'?'Suspended':'Suspend'}</button> <button class="small" ${u.status==='active'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'activate')">${u.status==='active'?'Active':'Activate'}</button> <button class="small danger" onclick="adminDeleteUser(${u.id})">Delete</button>`:''}</p>`).join('')}</div>
   <div class="panel"><h3>Clean old test accounts</h3><p class="muted">Deletes only manager/staff/customer accounts that look like test/demo/sample accounts. Listings are kept and unassigned; your admin account is never touched.</p>
-  <button class="btn danger" onclick="adminDeleteTestAccounts()">Delete old test accounts</button><span id="dtMsg" class="muted"></span></div>
-  <div class="panel"><h3>Users</h3><p class="muted">Suspend = deactivate (sign-in blocked, sessions revoked). Delete removes the account; a manager's listings stay, unassigned and offline. Password reset is by the user via Forgot password.</p><label>Search accounts</label><input id="acctSearch" placeholder="name, email or role" oninput="document.querySelectorAll('[data-acct]').forEach(el=>el.style.display=el.dataset.acct.toLowerCase().includes(this.value.toLowerCase())?'':'none')">${users.users.map(u=>`<p data-acct="${esc(u.name+' '+u.email+' '+u.role)}">#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" ${u.status==='suspended'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'suspend')">${u.status==='suspended'?'Suspended':'Suspend'}</button> <button class="small" ${u.status==='active'?'disabled aria-disabled="true"':''} onclick="adminUser(${u.id},'activate')">${u.status==='active'?'Active':'Activate'}</button> <button class="small danger" onclick="adminDeleteUser(${u.id})">Delete</button>`:''}</p>`).join('')}</div>`,
+  <button class="btn danger" onclick="adminDeleteTestAccounts()">Delete old test accounts</button><span id="dtMsg" class="muted"></span></div>`,
   plans:`<div class="panel"><h3>Subscription plans — published by you</h3><p class="muted">Only published plans appear on the public Plans &amp; pricing page and can be bought by restaurant managers. Unpublishing a plan stops new sales; payments already submitted for it still work.</p>
   ${plans.plans.map(p=>`<p>#${p.id} <b>${esc(p.name)}</b> — ${p.days} days — PKR ${p.price_pkr} — ${p.published?'Published (managers can buy)':'Draft / unpublished (hidden, cannot be bought)'}${p.description?' — '+esc(p.description):''} <button class="small" onclick="adminPlanEdit(${p.id},${p.days},${p.price_pkr})">Edit</button> <button class="small" onclick="adminPlanToggle(${p.id},${p.published?0:1})">${p.published?'Unpublish':'Publish'}</button></p>`).join('')||'<p class="muted">No plans yet.</p>'}
   <form onsubmit="adminCreatePlan(event)"><div class="row"><div><label>New plan name</label><input name="name" required placeholder="e.g. Starter"></div><div><label>Days</label><input name="days" type="number" min="1" max="365" required value="30"></div><div><label>Price (PKR)</label><input name="price_pkr" type="number" min="0" required value="500"></div>
@@ -1340,9 +1340,9 @@ function paintAdmin(){
   orders:`<div class="panel"><h3>Order intents (${(ordersJ.order_intents||[]).length})</h3>${(ordersJ.order_intents||[]).map(o=>`<p><b>ZQ-${o.id}</b> Vendor #${o.vendor_id} — ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — ${esc(o.status)}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join('')||'<p class="muted">No orders yet. Customer WhatsApp orders are recorded here; the restaurant updates status (confirmed → preparing → on the way → delivered) from its dashboard.</p>'}</div>`,
   reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3><p class="muted">Reviews come only from delivered orders. Food photos stay hidden until you approve them here.</p>${reviews.reviews.map(r=>`<p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))}${Number(r.verified_order)?' · Verified order':''} — ★ ${esc(r.overall)}/5 — ${esc(r.status)} — ${esc(String(r.comment||'').slice(0,160))} ${r.photo_url&&r.photo_status==='pending'?`<br>${imgTag(r.photo_url,'review-photo','Customer food photo awaiting approval')} <button class="small" onclick="adminReviewPhoto(${r.id},'photo-approve')">Approve photo</button> <button class="small ghost" onclick="adminReviewPhoto(${r.id},'photo-reject')">Reject photo</button>`:r.photo_status==='approved'?'· Photo approved':r.photo_status==='rejected'?'· Photo rejected':''} ${r.status!=='deleted'?`<button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button>`:`<button class="small" onclick="adminReview(${r.id},'restore')">Restore</button>`}</p>`).join('')||'<p class="muted">No reviews yet. After a customer order is marked delivered, their review (and any food photo for your approval) will appear here.</p>'}</div>`,
   messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.map(c=>`<p><b>${esc(c.name)}</b> (${esc(c.email)}) — ${esc(c.subject)}<br>${esc(c.message)}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
-  audit:`<div class="panel"><h3>Backup export</h3><p class="muted">Download a JSON backup (no passwords/codes/sessions).</p><p><button class="btn" onclick="adminExport()">Download export</button></p></div><div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div>`,
+  audit:`<div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div><div class="panel"><h3>Backup export</h3><p class="muted">Download a JSON backup (no passwords/codes/sessions).</p><p><button class="btn" onclick="adminExport()">Download export</button></p></div>`,
   };
-  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['managers','Accounts'],['plans','Plans'],['payments','Payments',pendingPays||null],['approvals','Approvals',pendingApprovals||null],['reports','Reports',pendingReports||null],['orders','Orders'],['reviews','Reviews'],['messages','Messages'],['audit','Audit log']];
+  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['approvals','Approvals',pendingApprovals||null],['plans','Plans'],['payments','Payments',pendingPays||null],['orders','Orders'],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['managers','Accounts'],['audit','Audit log']];
   paint(my, dashShell('Admin Dashboard', 'Zaiqa team overview.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));
   animateCounters();
   window.adminVendor=async(id,act)=>{ await api('POST',`/api/admin/vendors/${id}/${act}`,{}); renderAdmin(); };

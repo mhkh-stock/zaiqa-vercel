@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.9",
+  "version": "1.4.10",
   "buildDate": "2026-12-29",
-  "notes": "Public Plans & pricing, clearer admin contrast in both themes, and smarter search."
+  "notes": "Options in a clearer order everywhere — profile, login/register, restaurant, cart and dashboards. Log out stays last."
 }

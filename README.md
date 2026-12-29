@@ -383,3 +383,24 @@ by this change.
   Chapli). API returns `count`/`query`; home shows `N results for "…"`.
 - Test-named vendors (`test/testing/demo/dummy`, non-sample) are
   hidden from public list/detail; SAMPLE listings stay labelled.
+
+## v1.4.10 (2026-12-29) written-options order audit (local, not pushed)
+- Footer: Delete account is now the last link (after Login/Register/
+  Profile), not before them. Header/bottom nav order unchanged
+  (Home, Saved, Cart, Track order, Plans on desktop, Login/Register
+  or Profile).
+- Profile: My orders and Notifications come before Settings;
+  Change password, Privacy & terms, Delete my account, then
+  Log out truly last.
+- Login explains the emailed code before the form; Register shows
+  the paused/code note before the fields and the Verify panel
+  directly after registering (Staff panel last).
+- Restaurant page: Call before Contact Zaiqa, Share before Report,
+  review ratings Overall/Food/Hygiene/Value/Delivery. Checkout:
+  payment method before optional instructions; Clear cart last.
+- Manager tabs grouped Menu/Gallery, details/hours, payments/
+  requests/certificates, reviews/reports, Staff last. Admin tabs:
+  Vendors/Approvals, Plans/Payments, Orders, Reports/Reviews/
+  Messages, Accounts, Audit log last; vendor Approve/Reject first
+  in row actions, Users before Clean old test accounts, Audit log
+  before Backup export.

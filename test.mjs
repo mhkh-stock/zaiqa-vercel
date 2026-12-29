@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.9',r.status===200&&r.data.version==='1.4.9'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.10'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.9',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.10',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -812,11 +812,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.6',version.version==='1.4.9'&&pkg.version==='1.4.9');
+  check('version in sync 1.4.10',version.version==='1.4.10'&&pkg.version==='1.4.10');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.9"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.10"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -994,6 +994,55 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.9 admin/dialog contrast both themes',styles147.includes('.dash-main .panel,.dash-main .card{background:var(--card);color:var(--ink)')&&styles147.includes('#zqModal>div,.zq-modal-card{background:var(--card) !important;color:var(--ink) !important}')&&appJs.includes("background:var(--card);color:var(--ink);border-radius:16px"));
   check('v1.4.9 search relevance + test hide backend',coreJs.includes('relevance[v.id]>=90')&&coreJs.includes('isTestVendor')&&appJs.includes('resultCount'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
+}
+// v1.4.10 written-options order audit (static sequence checks)
+{
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const seq=(hay,needles)=>{ let pos=-1; for(const n of needles){ const i=hay.indexOf(n,pos+1); if(i<0) return false; pos=i; } return true; };
+  const navKeys=(cls)=>{ const a=indexHtml.indexOf(cls); const slice=indexHtml.slice(a,indexHtml.indexOf('</nav>',a));
+    return [...slice.matchAll(/data-bnav="([^"]+)"/g)].map(m=>m[1]).join(','); };
+  check('v1.4.10 desktop nav order',navKeys('desktop-nav')==='home,saved,cart,track,offers,login,register,profile',navKeys('desktop-nav'));
+  check('v1.4.10 bottom nav order',navKeys('bottomnav')==='home,saved,cart,track,login,profile',navKeys('bottomnav'));
+  const footer=indexHtml.slice(indexHtml.indexOf('<footer'),indexHtml.indexOf('</footer>'));
+  check('v1.4.10 footer order, Delete account last link',
+    seq(footer,['#/about','#/contact','#/cart','#/track','#/offers','#/privacy','#/terms','#/login','#/register','#/account','/delete-account.html','© Zaiqa']));
+  const profile=appJs.slice(appJs.indexOf('function renderAccount()'),appJs.indexOf('async function loadOnboarding()'));
+  check('v1.4.10 profile order, Log out truly last panel',
+    seq(profile,['<h3>My orders</h3>','<h3>Notifications</h3>','<h3>Settings</h3>','<h3>Change password</h3>','<h3>Privacy &amp; terms</h3>','${deleteBox}','<h3>Log out</h3>'])
+    && !profile.slice(profile.indexOf('<h3>Log out</h3>')).includes('class="panel"'));
+  const login=appJs.slice(appJs.indexOf('async function renderLogin()'),appJs.indexOf('window.doLogin='));
+  check('v1.4.10 login note before fields, forgot/register after',
+    seq(login,['${codeCopy}','<label>Email</label>','<label>Password</label>','Forgot your password?','Register here']));
+  const register=appJs.slice(appJs.indexOf('async function renderRegister()'),appJs.indexOf('window.regChoice='));
+  check('v1.4.10 register note+fields order, verify before staff',
+    seq(register,['New registration is paused','<label>Name</label>','<label>Email</label>','<label>Password (8+ characters)</label>','id="verifyPanel"','Staff — invited by your manager?']));
+  check('v1.4.10 vendor call before contact, share before report',
+    seq(appJs,['class="call"','✉ Contact Zaiqa'])&&seq(appJs,['shareVendor(${v.id})','reportListing(${v.id}']));
+  check('v1.4.10 review rating order matches rating cards',
+    seq(appJs,['<label>Overall (1-5)</label>','<label>Food (1-5)</label>','<label>Hygiene (1-5)</label>','<label>Value (1-5)</label>','<label>Delivery (1-5)</label>']));
+  const payIdx=[...appJs.matchAll(/id="ordPay"/g)].map(m=>m.index);
+  const noteIdx=[...appJs.matchAll(/id="ordNotes"/g)].map(m=>m.index);
+  check('v1.4.10 checkout payment before optional instructions (vendor + cart page)',
+    payIdx.length===2&&noteIdx.length===2&&payIdx[0]<noteIdx[0]&&payIdx[1]<noteIdx[1]
+    && seq(appJs,['<input id="ordName"','<input id="ordPhone"','<input id="ordAddress"','<select id="ordPay"','<input id="ordNotes"']));
+  check('v1.4.10 cart actions continue/track before clear',
+    appJs.includes('Continue shopping</a>\n  <a class="small ghost" href="#/track">Track order</a>\n  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button>'));
+  const tabKeys=(fn)=>{ const a=appJs.indexOf('const items=[',appJs.indexOf(fn)); const line=appJs.slice(a,appJs.indexOf('];',a));
+    return [...line.matchAll(/\['([a-z]+)','[A-Z]/g)].map(m=>m[1]).join(','); };
+  check('v1.4.10 manager tab order',
+    tabKeys('function paintManager()')==='overview,orders,menu,gallery,details,hours,payments,requests,certificates,reviews,reports,staff',
+    tabKeys('function paintManager()'));
+  check('v1.4.10 admin tab order',
+    tabKeys('function paintAdmin()')==='overview,vendors,approvals,plans,payments,orders,reports,reviews,messages,managers,audit',
+    tabKeys('function paintAdmin()'));
+  check('v1.4.10 staff tabs orders before menu',
+    seq(appJs,["['orders','Orders'","['menu','Menu availability'"]));
+  check('v1.4.10 admin users before clean-test, audit log before backup',
+    seq(appJs,['<h3>Users</h3>','<h3>Clean old test accounts</h3>'])
+    && seq(appJs,['<h3>Audit log','<h3>Backup export</h3>']));
+  check('v1.4.10 admin vendor decision before assign, emergency last',
+    seq(appJs,['>Approve</button>','>Assign manager</button>','>Emergency rename</button>']));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
