@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "buildDate": "2026-12-29",
-  "notes": "Final customer-ready audit fixes."
+  "notes": "Store-ready legal details, manager account deletion, and store listing docs."
 }

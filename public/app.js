@@ -639,14 +639,14 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
 }
 function renderAccount(){
   if(!me){ app.innerHTML='<h1>Profile</h1><div class="panel"><p>You are not signed in yet. Log in to see your account, saved places and password settings — or register as a customer in one minute.</p><p><a class="btn" href="#/login">Log in</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
-  const deleteBox = (me.role==='customer'||me.role==='staff')
+  const deleteBox = (me.role==='customer'||me.role==='staff'||me.role==='manager')
     ? `<div class="panel" style="margin-top:16px;border:2px solid #ef9a9a"><h3>Delete my account</h3>
-  <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere. Guest order records are not linked to your account; signed-in orders are linked for My orders but the record itself is not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
+  <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere.${me.role==='manager'?' <b>Manager:</b> your listings will be unassigned and taken offline (not deleted, not left public) for the Zaiqa team to reassign or close, staff access to them will be removed, and your subscription payments and certificates will be deleted. Email mhkh3200@gmail.com afterwards to ask for a listing record itself to be removed.':''} Guest order records are not linked to your account; signed-in orders are linked for My orders but the record itself is not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
   <form onsubmit="doDeleteAccount(event)"><label>Your password</label><input name="password" type="password" required autocomplete="current-password">
   <label>Type DELETE to confirm</label><input name="confirm" required autocomplete="off" placeholder="DELETE">
   <button class="btn" style="margin-top:10px;background:#c62828">Delete my account permanently</button><span id="delMsg" class="muted"></span></form></div>`
     : `<div class="panel" style="margin-top:16px"><h3>Delete my account</h3>
-  <p class="muted">${me.role==='manager'?'Manager accounts cannot self-delete because your listing, payments and certificates are attached. Ask the Zaiqa owner to transfer or close the listing first, then the owner deletes your account.':'The owner account is controlled by server configuration and cannot be deleted in the app.'} See <a href="/delete-account.html">account deletion</a>.</p></div>`;
+  <p class="muted">The owner account is controlled by server configuration and cannot be deleted in the app. See <a href="/delete-account.html">account deletion</a>.</p></div>`;
   const roleLabel={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
   app.innerHTML=`<h1>Profile</h1>
   <div class="panel"><h3>Settings</h3><p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}</p>
@@ -685,11 +685,11 @@ function renderStaff(){
 }
 function renderStatic(title, html){ app.innerHTML=`<h1>${title}</h1><div class="panel">${html}</div>`; }
 window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
-  try{ await api('POST','/api/auth/delete-account',{password:f.password.value,confirm:f.confirm.value});
+  try{ const j=await api('POST','/api/auth/delete-account',{password:f.password.value,confirm:f.confirm.value});
     me=null; csrfToken=null; savedIds=new Set();
     try{ localStorage.removeItem('zaiqa-cart'); localStorage.removeItem('zaiqa-city'); }catch(err){}
     for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=null;
-    alert('Your account has been deleted. Thank you for using Zaiqa.');
+    alert(j.note||'Your account has been deleted. Thank you for using Zaiqa.');
     location.hash='#/'; render();
   }catch(err){ document.getElementById('delMsg').textContent=' ✗ '+err.message; if(btn) btn.disabled=false; } };
 // Full legal pages also live as standalone URLs for app stores:
@@ -697,7 +697,7 @@ window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const b
 function renderPrivacy(){ renderStatic('Privacy Policy',`
 <p class="muted">Last updated: 2026-12-29 · Full page: <a href="/privacy.html">privacy.html</a></p>
 <p>Zaiqa does not sell your personal data and has no advertising or third-party analytics trackers.</p>
-<p><b>[OWNER TO FILL BEFORE STORE SUBMISSION: legal/operator name, postal address and privacy contact email.]</b> Until then, use the <a href="#/contact">Contact form</a> for privacy questions.</p>
+<p>Zaiqa is operated by <b>Muhammad Hashir</b>, Pakistan. Privacy/support: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> or the <a href="#/contact">Contact form</a> (we aim to reply within 7 days).</p>
 <h3>What we collect and why</h3>
 <ul>
 <li><b>Account:</b> name, email, role and status. Passwords and emailed codes/tokens are stored only as salted hashes, never in plain text.</li>
@@ -713,25 +713,25 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <h3>Sharing</h3>
 <p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). We may disclose data if required by law. We never sell it or share it for advertising.</p>
 <h3>Security and retention</h3>
-<p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. <b>[OWNER TO FILL: exact retention for order records, contact messages, payment proofs, audit log and backups.]</b></p>
+<p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. Order records and contact messages are kept up to 12 months, manager payment proofs/certificates up to 2 years after the plan ends (or until the manager deletes their account), audit entries up to 24 months, and backups rotate out within 30 days — full detail on the <a href="/privacy.html">privacy page</a>.</p>
 <h3>Delete your account</h3>
-<p>Customers (and staff): <b>Profile → Delete my account</b> with password + typing DELETE. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. Guest order records are not linked to accounts; signed-in orders are linked for My orders but not auto-deleted, and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. Managers ask the owner to transfer/close the listing first. See <a href="/delete-account.html">account deletion</a>.</p>
+<p>Customers, staff and managers: <b>Profile → Delete my account</b> with password + typing DELETE. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. A manager's listings are unassigned and taken offline (not deleted, not left public) with staff access removed, and their payments/certificates are deleted. Guest order records are not linked to accounts; signed-in orders are linked for My orders but not auto-deleted, and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. See <a href="/delete-account.html">account deletion</a>.</p>
 <h3>Your rights</h3>
-<p>Ask us to access, correct, export or delete your data, or to stop newsletter emails, via the contact route above; we may verify it is you first. Zaiqa is not directed at children. Sample listings are examples, not real restaurants, and cannot take orders.</p>`); }
+<p>Ask us to access, correct, export or delete your data, or to stop newsletter emails, by emailing mhkh3200@gmail.com; we may verify it is you first. Zaiqa is not directed at children. Sample listings are examples, not real restaurants, and cannot take orders.</p>`); }
 function renderTerms(){ renderStatic('Terms of Use',`
 <p class="muted">Last updated: 2026-12-29 · Full page: <a href="/terms.html">terms.html</a></p>
 <p>By using Zaiqa you agree to these terms and the <a href="#/privacy">Privacy Policy</a>.</p>
-<p><b>[OWNER TO FILL BEFORE STORE SUBMISSION: legal/operator name, postal address, support email, governing law and manager-subscription refund policy.]</b> Until then, use the <a href="#/contact">Contact form</a>.</p>
+<p>Zaiqa is operated by <b>Muhammad Hashir</b>, Pakistan. Support: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> or the <a href="#/contact">Contact form</a>. These terms are governed by the laws of Pakistan.</p>
 <h3>Directory and sample listings</h3>
 <p>Listings marked <b>Sample</b> are examples, not real restaurants, and cannot take orders or reviews. Real listings are reviewed before they appear, but menu, prices, hours, delivery promises and halal declarations are the restaurant's responsibility. “Halal verified by Zaiqa”, “as listed by restaurant” and “not verified” mean exactly what they say.</p>
 <h3>Ordering and payment</h3>
 <p>Ordering records your order, then opens WhatsApp to the restaurant, which confirms availability, price and delivery. No order is confirmed until the restaurant says so. Zaiqa takes no online payment — you pay the restaurant directly. Give correct contact/address details; fake or abusive orders may be blocked.</p>
 <h3>Accounts and deletion</h3>
-<p>Keep your password and emailed codes private; you are responsible for your account. Manager/staff accounts are created by the Zaiqa team/restaurant, not self-registered. We may suspend accounts that break these terms. Customers/staff can delete their account in Profile; managers ask the owner to transfer/close the listing first.</p>
+<p>Keep your password and emailed codes private; you are responsible for your account. Manager/staff accounts are created by the Zaiqa team/restaurant, not self-registered. We may suspend accounts that break these terms. Customers, staff and managers can delete their account in Profile; a manager's listings are then unassigned and taken offline for the operator to reassign or close.</p>
 <h3>Reviews and content</h3>
 <p>Reviews must be honest and free of abuse, threats, spam and private contact details. Only submit content you have the right to share; you licence Zaiqa to display and moderate it. We may hide/remove content that breaks these rules.</p>
 <h3>Restaurants</h3>
-<p>Listings must be real businesses you may represent, with accurate details and truthful halal claims. Name/phone/link changes need approval. Listing plans are paid manually by reference/proof for verification — no card gateway — and start/extend only after approval.</p>
+<p>Listings must be real businesses you may represent, with accurate details and truthful halal claims. Name/phone/link changes need approval. Listing plans are paid manually by reference/proof for verification — no card gateway — and start/extend only after approval. If a plan payment is not approved or the plan has not started, it is refunded in full; duplicate/mistaken payments are refunded; once a plan is live the fee is not refundable for the period already used (unused part refunded pro-rata if Zaiqa ends a listing without the manager breaking these terms). Food-order refunds are from the restaurant, which took the payment. Full refund terms: <a href="/terms.html">terms page</a>.</p>
 <h3>Fair use and liability</h3>
 <p>Do not scrape, overload, attack or misuse the service or access others' accounts/private files. Zaiqa is provided “as is” without guarantee that a restaurant is open or details are error-free; confirm important details with the restaurant. To the extent allowed by law, Zaiqa is not liable for restaurants' food, delivery or payment handling.</p>`); }
 function renderContact(){

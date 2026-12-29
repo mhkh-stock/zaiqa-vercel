@@ -31,6 +31,8 @@ const required = [
   'public/terms.html',
   'public/delete-account.html',
   'docs/STORE-READINESS.md',
+  'docs/STORE-LISTING.md',
+  'public/.well-known/assetlinks.json',
   'lib/core.mjs',
   'lib/store-pg.mjs',
   'lib/memory-store.mjs',
@@ -129,6 +131,22 @@ try {
   }
 } catch (e) {
   console.error('site.webmanifest INVALID: ' + e.message); failed = true;
+}
+
+// Digital Asset Links template: must parse and keep the standard TWA
+// shape. The package/fingerprint are explicit REPLACE_WITH_ placeholders
+// until the owner builds the signed Android app (docs/STORE-LISTING.md);
+// a placeholder fingerprint can never verify, which is the safe state.
+try {
+  const al = JSON.parse(fs.readFileSync(path.join(DIR, 'public/.well-known/assetlinks.json'), 'utf8'));
+  const t = Array.isArray(al) && al[0] && al[0].target;
+  if (!t || t.namespace !== 'android_app' || !t.package_name
+      || !Array.isArray(t.sha256_cert_fingerprints) || !t.sha256_cert_fingerprints.length
+      || !(al[0].relation || []).includes('delegate_permission/common.handle_all_urls')) {
+    console.error('assetlinks.json: standard TWA shape missing'); failed = true;
+  }
+} catch (e) {
+  console.error('assetlinks.json INVALID: ' + e.message); failed = true;
 }
 
 // package.json: ESM, build runs this verifier, test runs the suite, and

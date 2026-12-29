@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.0',r.status===200&&r.data.version==='1.4.0'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.1',r.status===200&&r.data.version==='1.4.1'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.0',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.1',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -307,8 +307,48 @@ async function handlerTests(){
   await mgr2.req('POST','/api/auth/manager-setup',{email:'mgr2@example.com',code:r.data.dev_code,password:'managerpass456'});
   r=await mgr2.req('POST','/api/auth/login',{email:'mgr2@example.com',password:'managerpass456'});
   await mgr2.req('POST','/api/auth/login-verify',{email:'mgr2@example.com',code:r.data.dev_code});
-  r=await mgr2.req('POST','/api/auth/delete-account',{password:'managerpass456',confirm:'DELETE'});
-  check('manager self-delete refused 409 with route',r.status===409&&/transfer or close/.test(r.data.error),r.data);
+  // v1.4.1 manager self-delete: listings unassigned + offline, staff
+  // access removed, payments/certificates deleted, account gone.
+  const mgr3=client(handler);
+  r=await owner.req('POST','/api/admin/managers',{name:'Mgr3',email:'mgr3@example.com'});
+  await mgr3.req('POST','/api/auth/manager-setup',{email:'mgr3@example.com',code:r.data.dev_code,password:'managerpass789'});
+  r=await mgr3.req('POST','/api/auth/login',{email:'mgr3@example.com',password:'managerpass789'});
+  r=await mgr3.req('POST','/api/auth/login-verify',{email:'mgr3@example.com',code:r.data.dev_code});
+  const mgr3Id=r.data.user.id;
+  r=await mgr3.req('POST','/api/manager/vendors',{name:'Mgr3 Place',category:'Desi',city:'Peshawar',delivery_phone:'03001230001'});
+  check('mgr3 vendor created',r.status===201,r.data);
+  const mgr3Vid=r.data.id;
+  await store.update('vendors',mgr3Vid,{status:'approved',approved_at:new Date(NOW).toISOString(),
+    subscription_plan:'Premium',subscription_expires_at:'2027-06-01T00:00:00.000Z',delivery_enabled:1});
+  const staffRow=await store.insert('users',{name:'Mgr3 Staff',email:'mgr3-staff@example.com',role:'staff',
+    password_hash:'x',salt:'y',verified:1,status:'active'});
+  await store.insert('staff_assignments',{staff_id:staffRow.id,vendor_id:mgr3Vid});
+  await store.insert('payments',{manager_id:mgr3Id,vendor_id:mgr3Vid,plan:'Premium',amount_pkr:4500,
+    method:'Bank Transfer',reference_text:'MGR3-REF',status:'approved'});
+  await store.insert('certificates',{manager_id:mgr3Id,vendor_id:mgr3Vid,cert_type:'Food licence',status:'approved'});
+  r=await anon.req('GET','/api/vendors');
+  check('mgr3 listing public before delete',r.data.vendors.some(v=>v.id===mgr3Vid),r.data.vendors.map(v=>v.id));
+  r=await mgr3.req('POST','/api/auth/delete-account',{password:'wrong-password',confirm:'DELETE'});
+  check('manager delete wrong password 401, account+listing kept',r.status===401
+    &&!!store._data.users.find(u=>u.id===mgr3Id)
+    &&store._data.vendors.find(v=>v.id===mgr3Vid).manager_id===mgr3Id,r.data);
+  r=await mgr3.req('POST','/api/auth/delete-account',{password:'managerpass789',confirm:'DELETE'});
+  check('manager self-delete ok + unassigned count + honest note',r.status===200&&r.data.deleted===true
+    &&r.data.listings_unassigned===1&&r.data.listings_offline===1&&/unassigned and taken offline/.test(r.data.note),r.data);
+  const mgr3Vendor=store._data.vendors.find(v=>v.id===mgr3Vid);
+  check('listing kept, unassigned, offline, ordering off',!!mgr3Vendor&&mgr3Vendor.manager_id===null
+    &&mgr3Vendor.status==='suspended'&&Number(mgr3Vendor.open)===0&&Number(mgr3Vendor.delivery_enabled)===0,mgr3Vendor);
+  check('manager account/sessions/payments/certificates/staff-access gone',
+    !store._data.users.find(u=>u.id===mgr3Id)
+    &&!store._data.sessions.some(x=>x.user_id===mgr3Id)
+    &&!store._data.payments.some(x=>x.manager_id===mgr3Id)
+    &&!store._data.certificates.some(x=>x.manager_id===mgr3Id)
+    &&!store._data.staff_assignments.some(x=>x.vendor_id===mgr3Vid));
+  r=await anon.req('GET','/api/vendors');
+  check('unassigned listing no longer public',!r.data.vendors.some(v=>v.id===mgr3Vid),r.data.vendors.map(v=>v.id));
+  r=await mgr3.req('GET','/api/auth/me');
+  check('deleted manager session dead',r.data.user===null,r.data);
+  check('owner notified of unassigned listing',store._data.notifications.some(n=>n.audience==='admin'&&n.type==='manager_deleted'));
 
   // v1.3.4 small-bug sweep regressions
   r=await anon.req('POST','/api/order-intents',{...orderBody,items:[{menu_item_id:2,qty:1},{menu_item_id:2,qty:1}]});
@@ -528,11 +568,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.3.9',version.version==='1.4.0'&&pkg.version==='1.4.0');
+  check('version in sync 1.4.1',version.version==='1.4.1'&&pkg.version==='1.4.1');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.0"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.1"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -583,8 +623,40 @@ async function scriptTests(){
     &&manifest.shortcuts.some(x=>x.url.includes('#/account')));
   for(const f of ['privacy.html','terms.html','delete-account.html']){
     const html=fs.readFileSync(path.join(DIR,'public',f),'utf8');
-    check(f+' dated 2026-12-29 + owner placeholder honest',
-      html.includes('Last updated: 2026-12-29')&&html.includes('[OWNER TO FILL'));
+    check(f+' dated 2026-12-29 + operator/support filled, no placeholder',
+      html.includes('Last updated: 2026-12-29')&&html.includes('Muhammad Hashir')
+      &&html.includes('mhkh3200@gmail.com')&&html.includes('Pakistan')
+      &&!html.includes('[OWNER TO FILL'));
+  }
+  const termsHtml=fs.readFileSync(path.join(DIR,'public/terms.html'),'utf8');
+  const deleteHtml=fs.readFileSync(path.join(DIR,'public/delete-account.html'),'utf8');
+  check('terms governing law + refunds filled',
+    /laws of Pakistan/.test(termsHtml)&&/Refunds/.test(termsHtml)
+    &&/not approved/.test(termsHtml)&&/pro-rata/.test(termsHtml));
+  const privacyFilled=fs.readFileSync(path.join(DIR,'public/privacy.html'),'utf8');
+  check('privacy retention periods filled',
+    /12 months/.test(privacyFilled)&&/2 years/.test(privacyFilled)
+    &&/24 months/.test(privacyFilled)&&/30 days/.test(privacyFilled));
+  check('delete page covers manager self-delete offline route',
+    /Managers can self-delete/.test(deleteHtml)&&/unassigned and taken offline/.test(deleteHtml));
+  check('in-app legal filled, no placeholder, manager delete UI',
+    !appJs.includes('[OWNER TO FILL')&&appJs.includes('mhkh3200@gmail.com')
+    &&appJs.includes("me.role==='manager'")&&appJs.includes('listings will be unassigned and taken offline')
+    &&!appJs.includes('cannot self-delete'));
+  const assetlinks=JSON.parse(fs.readFileSync(path.join(DIR,'public/.well-known/assetlinks.json'),'utf8'));
+  check('assetlinks template shape + explicit placeholders',
+    assetlinks[0].relation.includes('delegate_permission/common.handle_all_urls')
+    &&assetlinks[0].target.namespace==='android_app'
+    &&assetlinks[0].target.package_name.startsWith('REPLACE_WITH_')
+    &&assetlinks[0].target.sha256_cert_fingerprints[0].startsWith('REPLACE_WITH_'));
+  const storeListing=fs.readFileSync(path.join(DIR,'docs/STORE-LISTING.md'),'utf8');
+  check('store listing doc title/short/full/data-safety/support',
+    storeListing.includes('Zaiqa — Taste Pakistan')&&storeListing.includes('Short description')
+    &&storeListing.includes('Full description')&&storeListing.includes('Data safety')
+    &&storeListing.includes('mhkh3200@gmail.com')&&storeListing.includes('Illustrative'));
+  for(const f of ['screenshot-home.svg','screenshot-vendor.svg','screenshot-wide.svg']){
+    const svg=fs.readFileSync(path.join(DIR,'public',f),'utf8');
+    check(f+' labelled illustrative sample, not real',/Illustrative preview/.test(svg)&&/not a real restaurant|not real restaurants/.test(svg));
   }
   const privacyHtml=fs.readFileSync(path.join(DIR,'public/privacy.html'),'utf8');
   check('privacy covers data/third-parties/deletion',

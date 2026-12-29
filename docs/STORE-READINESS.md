@@ -1,10 +1,16 @@
-# Zaiqa — Store Readiness (v1.4.0, 2026-12-29)
+# Zaiqa — Store Readiness (v1.4.1, 2026-12-29)
 
-Store-ready PWA audit + code fixes, done **locally**. Nothing here is a
-store submission: developer accounts, fees, signing keys, real
-restaurant/operator data and PNG assets are the owner's (checklist at
-the end). SAMPLE honesty is kept everywhere: sample listings are
-labelled, phone-less, halal-unverified, ordering/reviews off.
+Store-ready PWA audit + code fixes, done **locally** (v1.4.1 not
+pushed/deployed by this change). Legal identity is filled (operator
+Muhammad Hashir, Pakistan, support mhkh3200@gmail.com — no postal
+address invented), manager self-delete is implemented, an
+`assetlinks.json` template and copy-ready listing text
+(`docs/STORE-LISTING.md`) are in repo. Nothing here is a store
+submission: developer accounts, fees, signing keys/fingerprint, real
+restaurant data and PNG/real-screenshot assets are the owner's
+(checklist at the end). SAMPLE honesty is kept everywhere: sample
+listings are labelled, phone-less, halal-unverified,
+ordering/reviews off.
 
 ## Audit result
 
@@ -16,13 +22,15 @@ labelled, phone-less, halal-unverified, ordering/reviews off.
 | Shortcuts | PASS | Browse restaurants `/#/`, Saved `/#/saved`, My account `/#/account` |
 | Related applications | PASS | `related_applications: []`, `prefer_related_applications: false` |
 | Installability | PASS (code) | Manifest linked, viewport + `viewport-fit=cover`, theme-color, `mobile-web-app-capable`, apple-mobile-web-app meta, apple-touch-icon (incl. 192/512), service worker (`public/sw.js`: cache-first shell incl. legal pages, network-first API, offline shell fallback, waiting-worker update), HTTPS assumed from Vercel. Final proof = live Lighthouse/install prompt after deploy |
-| Privacy policy | PASS (code) / OWNER (identity) | Full policy at `public/privacy.html` (store URL `/privacy.html`) + in-app `#/privacy`; data inventory, third parties, retention, rights, deletion limits, dated 2026-12-29. Operator name/address/privacy email + exact retention periods are `[OWNER TO FILL]` placeholders — no invented data |
-| Terms | PASS (code) / OWNER (identity) | `public/terms.html` + `#/terms`; ordering/payment honesty, reviews, manager plans, liability. Operator/support/governing-law/refund placeholders for owner |
-| Delete account | PASS | `POST /api/auth/delete-account` + Profile UI (password + type DELETE, CSRF-protected, rate-limited). Customer/staff: sessions revoked; account, saved, reviews, notifications, uploads (incl. blob bytes) deleted; contact/newsletter rows for the email deleted; reports/flags/audit anonymised. Manager refused with transfer/close route; owner refused (env-controlled). Web deletion page: `/delete-account.html`. Honest limit: order intents aren't account-linked and WhatsApp messages can't be recalled — documented in policy/UI/response |
+| Privacy policy | PASS | Full policy at `public/privacy.html` (store URL `/privacy.html`) + in-app `#/privacy`; operator Muhammad Hashir, Pakistan, support mhkh3200@gmail.com (no postal address invented); retention: orders/contact/reports 12 months, payment proofs/certificates 2 years, audit 24 months, backups rotate ≤30 days (operator-enforced manually, no pruning job yet) |
+| Terms | PASS | `public/terms.html` + `#/terms`; operator/support filled, governing law Pakistan, refunds: unapproved/duplicate manager-plan payments refunded in full, live-plan used period non-refundable, pro-rata if Zaiqa ends a listing without breach, food refunds from the restaurant |
+| Delete account | PASS | `POST /api/auth/delete-account` + Profile UI (password + type DELETE, CSRF-protected, rate-limited) for customers, staff **and managers**. Sessions revoked; account, saved, reviews, notifications, uploads (incl. blob bytes) deleted; contact/newsletter rows for the email deleted; reports/flags/audit anonymised. Manager: listings unassigned to owner + taken offline (suspended, ordering off, staff access removed, owner notified), payments/certificates deleted — listing record kept offline for reassign/close, removal by email. Owner refused (env-controlled). Web page: `/delete-account.html`. Honest limits: guest order intents aren't account-linked, WhatsApp messages can't be recalled — documented in policy/UI/response |
 | Data safety declarations | PASS (filled below) | Owner copies into Play Console / App Store Connect and re-checks against live behaviour |
 | Age rating / content | PASS (notes below) | Questionnaire answers prepared; final rating is the stores' |
 | Permissions | PASS | None requested — see audit below |
-| Version sync | PASS | 1.4.0 in `package.json`, `lib/core.mjs`, `public/version.json`, `public/update.js`, `public/sw.js`, tests |
+| Version sync | PASS | 1.4.1 in `package.json`, `lib/core.mjs`, `public/version.json`, `public/update.js`, `public/sw.js`, tests |
+| Asset links (TWA) | TEMPLATE | `public/.well-known/assetlinks.json` with explicit `REPLACE_WITH_…` package/fingerprint placeholders (can never verify as-is); excluded from SPA rewrite, JSON content-type header. Owner fills real package + Play signing SHA-256 — see `docs/STORE-LISTING.md` |
+| Store listing copy | PASS (doc) | `docs/STORE-LISTING.md`: Play title/short/full, Apple name/subtitle/promo/keywords, release notes, data-safety summary, graphics + assetlinks instructions, reviewer notes |
 | Tests/build | PASS | `npm test` + `npm run build` (counts in the ship report) |
 
 ## PNG icons/screenshots for stores (owner step)
@@ -141,12 +149,10 @@ unless the wrapper adds native features.
 
 ## Remaining store blockers — owner's, not code
 
-1. Fill every `[OWNER TO FILL]` in `public/privacy.html`,
-   `public/terms.html`, `public/delete-account.html` and the in-app
-   `#/privacy` / `#/terms`: operator legal name, postal address,
-   privacy/support email, exact retention periods (orders, contact,
-   payment proofs, audit, backups), governing law, manager-plan
-   refund policy. **Do not submit with placeholders showing.**
+1. ~~Legal placeholders~~ Done in v1.4.1 (operator/support/law/
+   retention/refunds filled, no fake address). If a store form
+   requires a postal address, the owner supplies a real one there —
+   none is published in the app.
 2. Real restaurant data for the sale (name, menu, prices, phone/
    WhatsApp, hours, address, photos, halal status) — none invented
    here; SAMPLE listings stay labelled until replaced/marked real.
@@ -159,12 +165,16 @@ unless the wrapper adds native features.
 5. PNG icons (192/512/maskable/1024 + 180 apple-touch) and real
    PNG/JPEG screenshots; add PNG entries to the manifest.
 6. Google Play developer account + fee; TWA build (Bubblewrap/
-   PWABuilder), signing keystore + backup, `assetlinks.json`.
+   PWABuilder), signing keystore + backup, replace the
+   `REPLACE_WITH_…` placeholders in
+   `public/.well-known/assetlinks.json` with the real package name +
+   Play signing SHA-256 fingerprint and verify it serves as JSON.
 7. Apple Developer account + annual fee and a wrapper strategy that
    passes guideline 4.2, if iOS is wanted.
-8. Store listing copy, category (Food & Drink), support URL/email,
-   data-safety + age-rating questionnaires (use tables above),
-   payments-policy check for manager subscriptions.
+8. Paste listing copy from `docs/STORE-LISTING.md`, category
+   (Food & Drink), support URL/email, data-safety + age-rating
+   questionnaires (use tables above), payments-policy check for
+   manager subscriptions.
 9. Live verification after deploy: install prompt/Lighthouse PWA
    audit, offline open, register→OTP→order→delete-account on a real
    phone, privacy/terms/delete URLs reachable without login.

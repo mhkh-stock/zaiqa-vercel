@@ -240,3 +240,27 @@ reports/etc.; schema DDL now runs idempotently on every cold start so
 partial schemas heal and new indexes reach existing databases;
 seed dishes guarded against duplication; `scripts/migrate.mjs` is
 tracked + re-runnable with baselining. 171 tests.
+
+## v1.4.1 (2026-12-29) code-ready for stores
+Legal placeholders filled with real operator details (Muhammad
+Hashir, Pakistan, support mhkh3200@gmail.com — no postal address
+invented): Pakistan governing law, refund rules (unapproved/duplicate
+manager-plan payments refunded, live-plan period non-refundable,
+pro-rata if Zaiqa ends a listing without breach; food refunds from
+the restaurant), and retention periods (orders/contact/reports 12
+months, payment proofs/certificates 2 years, audit 24 months,
+backups rotate within 30 days) across `/privacy.html`, `/terms.html`,
+`/delete-account.html` and in-app `#/privacy` / `#/terms`. Manager
+self-delete is now real: `POST /api/auth/delete-account` (password +
+typed DELETE, Profile UI) unassigns the manager's listings to the
+owner and takes them offline (never deleted, never left public,
+staff access removed, owner notified), deletes payments/
+certificates/uploads with the account; only the env-controlled owner
+is refused. `public/.well-known/assetlinks.json` ships as an explicit
+`REPLACE_WITH_…` template (package + SHA-256 fingerprint are the
+owner's signing step; placeholder can never verify) and is excluded
+from the SPA rewrite. Screenshot SVGs stay honestly labelled
+illustrative/sample. `docs/STORE-LISTING.md` holds copy-ready Play/
+Apple title, short/full description, data-safety summary, graphics
+and assetlinks instructions. 238 tests. Not pushed/deployed by this
+change.
