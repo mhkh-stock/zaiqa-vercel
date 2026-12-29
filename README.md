@@ -275,3 +275,31 @@ Android app exists); a present file is parsed and must keep the
 standard TWA shape. The test suite treats it the same way. Includes
 the v1.4.2 navigation/header/dashboard-tab fixes. Not pushed/deployed
 by this change.
+
+## v1.4.4 (2026-12-29) authentic role workflows
+- Order status flow: sent_to_whatsapp -> confirmed -> preparing ->
+  on_the_way -> delivered (or cancelled early), updated by the owning
+  manager or assigned staff only, audited, customer notified. Customers
+  see status in My orders; guests track at #/track with reference +
+  phone + tracking code (hashed at rest, shown once at order time).
+- Reviews are authentic: customer-only, one per DELIVERED order of
+  theirs at that restaurant, marked Verified order. Optional food
+  photo (customer upload kind=review) stays hidden until admin
+  approves it in Reviews moderation.
+- Staff limits enforced server-side: order status + dish availability
+  + open/close for the assigned restaurant only. No details/hours/
+  gallery/menu create-delete/payments/certificates/staff creation.
+  Manager payments/certificates/staff require owning the vendor.
+- Plans: admin create (draft or published, with description), edit
+  days/price/description, publish/unpublish (deactivate). Manager
+  payment snapshots plan days + amount + note; admin verify starts
+  plan with subscription_started_at + expiry; reject needs a reason.
+  Public = approved AND active plan (sample exempt, ordering off).
+- Admin UI state-aware: approved vendors show Suspend only, pending
+  show Approve/Reject, suspended show Unsuspend; plan/public state
+  shown; empty Payments/Approvals/Orders/Reviews explain what will
+  appear and what to do. Accounts search; suspend = deactivate;
+  delete needs typed DELETE + reason (audit), sessions revoked,
+  listings unassigned + offline (never deleted).
+- Migration 20261229210000_role_workflows.sql (ALTERs before indexes);
+  schema-sql regenerated. Tests 293.

@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.3",
+  "version": "1.4.4",
   "buildDate": "2026-12-29",
-  "notes": "Build fix: Android asset links are optional until the signed app exists."
+  "notes": "Real role workflows: order status + guest tracking, delivered-order reviews with moderated food photos, staff limits, plan start dates."
 }

@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.3',r.status===200&&r.data.version==='1.4.3'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.4',r.status===200&&r.data.version==='1.4.4'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.3',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.4',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -165,7 +165,11 @@ async function handlerTests(){
   r=await cust.req('POST','/api/reviews',{vendor_id:1,food:5,hygiene:5,value_rating:5,overall:5,comment:'x'});
   check('sample review blocked',r.status===409,r.data);
   r=await cust.req('POST','/api/reviews',{vendor_id:2,food:5,hygiene:4,value_rating:4,overall:5,comment:'Great karahi'});
-  check('real review ok',r.status===201,r.data);
+  check('review without delivered order blocked',r.status===409,r.data);
+  const custRow0=store._data.users.find(u=>u.email==='cust@example.com');
+  const delOrd0=await store.insert('order_intents',{vendor_id:2,customer_id:custRow0.id,customer_name:'Cust',customer_phone:'03211234567',delivery_address:'House 1 Lahore',payment_method:'Cash on Delivery',items_json:'[]',items_total_pkr:1200,delivery_fee_pkr:150,grand_total_pkr:1350,status:'delivered'});
+  r=await cust.req('POST','/api/reviews',{vendor_id:2,order_id:delOrd0.id,food:5,hygiene:4,value_rating:4,overall:5,comment:'Great karahi'});
+  check('delivered-order review ok verified',r.status===201&&r.data.verified_order===true,r.data);
   r=await cust.req('POST','/api/saved/2');
   check('save vendor',r.status===200);
   r=await cust.req('POST','/api/saved',{vendor_id:2});
@@ -266,7 +270,8 @@ async function handlerTests(){
   check('delete-test customer signed in',r.status===200,r.data);
   const delId=r.data.user.id;
   await del.req('POST','/api/saved',{vendor_id:2});
-  await del.req('POST','/api/reviews',{vendor_id:2,food:4,hygiene:4,value_rating:4,overall:4,comment:'to be deleted'});
+  const delOrd=await store.insert('order_intents',{vendor_id:2,customer_id:delId,customer_name:'Del',customer_phone:'03211234567',delivery_address:'House 1 Lahore',payment_method:'Cash on Delivery',items_json:'[]',items_total_pkr:1,delivery_fee_pkr:0,grand_total_pkr:1,status:'delivered'});
+  await del.req('POST','/api/reviews',{vendor_id:2,order_id:delOrd.id,food:4,hygiene:4,value_rating:4,overall:4,comment:'to be deleted'});
   await anon.req('POST','/api/contact',{name:'Del',email:'del@example.com',subject:'hi',message:'delete me please'});
   await anon.req('POST','/api/newsletter',{email:'del@example.com'});
   await del.req('POST','/api/reports',{vendor_id:2,type:'other',message:'report by del'});
@@ -461,6 +466,122 @@ async function handlerTests(){
     check('owner cannot be deleted',r.status===409,r.data);
   }
 
+  // ===== v1.4.4 full authentic chain =====
+  {
+    r=await owner.req('POST','/api/admin/plans',{name:'ChainPlan',days:30,price_pkr:2000,description:'chain',published:false});
+    check('v144 admin creates draft plan',r.status===201,r.data);
+    const chainPlanId=r.data.id;
+    r=await anon.req('GET','/api/plans');
+    check('v144 draft plan not public/buyable list',!r.data.plans.some(x=>x.name==='ChainPlan'),r.data);
+    r=await owner.req('PATCH','/api/admin/plans/'+chainPlanId,{published:true,description:'chain live'});
+    check('v144 admin publishes plan',r.status===200,r.data);
+    const cm=client(handler);
+    r=await owner.req('POST','/api/admin/accounts',{role:'manager',name:'Chain Mgr',email:'chain-mgr@restaurant.pk',password:'chainmanager123'});
+    check('v144 admin hires manager',r.status===201,r.data); const cmId=r.data.id;
+    r=await cm.req('POST','/api/auth/login',{email:'chain-mgr@restaurant.pk',password:'chainmanager123'});
+    r=await cm.req('POST','/api/auth/login-verify',{email:'chain-mgr@restaurant.pk',code:r.data.dev_code});
+    check('v144 chain manager signed in',r.status===200,r.data);
+    r=await cm.req('POST','/api/manager/vendors',{name:'Chain Foods',category:'Desi',city:'Gujranwala',delivery_phone:'03001234568',delivery_enabled:true,delivery_fee_pkr:100});
+    check('v144 manager submits restaurant pending',r.status===201&&r.data.status==='pending',r.data);
+    const cvId=r.data.id;
+    r=await cm.req('POST','/api/manager/vendors/'+cvId+'/menu',{name:'Chain Karahi',price_pkr:1000});
+    const cmItem=r.data.id; check('v144 manager adds menu',r.status===201,r.data);
+    r=await anon.req('GET','/api/vendors?q=Chain%20Foods');
+    check('v144 pending+no plan not public',!r.data.vendors.some(v=>v.id===cvId));
+    r=await cm.req('POST','/api/manager/payments',{vendor_id:cvId,plan:'ChainPlan',method:'JazzCash',reference_text:'CHAIN-REF-1',note:'sent from my JazzCash'});
+    check('v144 manager pays manual ref snapshot days',r.status===201&&r.data.plan_days===30&&r.data.amount_pkr===2000,r.data);
+    const cpay=r.data.id;
+    r=await owner.req('POST','/api/admin/vendors/'+cvId+'/approve',{});
+    check('v144 admin approves vendor',r.status===200,r.data);
+    r=await anon.req('GET','/api/vendors?q=Chain%20Foods');
+    check('v144 approved but unpaid plan still not public',!r.data.vendors.some(v=>v.id===cvId));
+    r=await owner.req('POST','/api/admin/payments/'+cpay+'/reject',{});
+    check('v144 payment reject needs reason',r.status===400,r.data);
+    r=await owner.req('POST','/api/admin/payments/'+cpay+'/approve',{});
+    check('v144 admin verifies payment',r.status===200,r.data);
+    const cv=store._data.vendors.find(v=>v.id===cvId);
+    check('v144 plan start+end dates set',!!cv.subscription_started_at&&new Date(cv.subscription_expires_at)>new Date(cv.subscription_started_at),cv);
+    r=await anon.req('GET','/api/vendors?q=Chain%20Foods');
+    check('v144 approved+active plan public',r.data.vendors.some(v=>v.id===cvId),r.data.vendors.map(v=>v.id));
+    // staff for chain vendor
+    r=await cm.req('POST','/api/manager/staff',{vendor_id:cvId,name:'Chain Staff',email:'chain-staff@restaurant.pk'});
+    check('v144 manager adds staff',r.status===201,r.data);
+    const cs=client(handler);
+    r=await cs.req('POST','/api/auth/manager-setup',{email:'chain-staff@restaurant.pk',code:r.data.dev_code,password:'chainstaff123'});
+    r=await cs.req('POST','/api/auth/login',{email:'chain-staff@restaurant.pk',password:'chainstaff123'});
+    r=await cs.req('POST','/api/auth/login-verify',{email:'chain-staff@restaurant.pk',code:r.data.dev_code});
+    check('v144 staff signed in',r.status===200&&r.data.user.role==='staff',r.data);
+    r=await cs.req('PATCH','/api/manager/vendors/'+cvId,{city:'Hacked'});
+    check('v144 staff cannot edit details',r.status===403,r.data);
+    r=await cs.req('POST','/api/manager/vendors/'+cvId+'/menu',{name:'Hack',price_pkr:1});
+    check('v144 staff cannot add menu',r.status===403,r.data);
+    r=await cs.req('POST','/api/manager/payments',{vendor_id:cvId,plan:'ChainPlan',method:'JazzCash',reference_text:'STAFF-PAY'});
+    check('v144 staff cannot pay plan',r.status===401,r.data);
+    // customer order (cust signed in) - vendor open? hours default 11-23, NOW 20:00 PKT open
+    r=await cust.req('POST','/api/order-intents',{vendor_id:cvId,customer_name:'Cust',customer_phone:'03211234567',delivery_address:'House 9 Street 1 Gujranwala',payment_method:'Cash on Delivery',items:[{menu_item_id:cmItem,qty:1}]});
+    check('v144 customer order recorded + tracking code',r.status===201&&!!r.data.tracking_code&&r.data.reference==='ZQ-'+r.data.id,r.data);
+    const coId=r.data.id, trackCode=r.data.tracking_code;
+    r=await anon.req('POST','/api/order-track',{reference:'ZQ-'+coId,customer_phone:'03211234567',tracking_code:'WRONG'});
+    check('v144 guest track wrong code 404',r.status===404,r.data);
+    r=await anon.req('POST','/api/order-track',{reference:'ZQ-'+coId,customer_phone:'03211234567',tracking_code:trackCode});
+    check('v144 guest track ok status',r.status===200&&r.data.status==='sent_to_whatsapp',r.data);
+    r=await cust.req('POST','/api/reviews',{vendor_id:cvId,order_id:coId,food:5,hygiene:5,value_rating:5,overall:5,comment:'too early review'});
+    check('v144 review before delivered blocked',r.status===409,r.data);
+    r=await cm.req('PATCH','/api/manager/order-intents/'+coId,{status:'delivered'});
+    check('v144 order cannot skip states',r.status===409,r.data);
+    r=await mgr2.req('PATCH','/api/manager/order-intents/'+coId,{status:'confirmed'});
+    check('v144 other manager cannot touch order',r.status===404||r.status===403,r.data);
+    for(const st of ['confirmed','preparing','on_the_way']){
+      r=await cs.req('PATCH','/api/manager/order-intents/'+coId,{status:st});
+      check('v144 staff order -> '+st,r.status===200&&r.data.status===st,r.data);
+    }
+    r=await cust.req('GET','/api/account/orders');
+    check('v144 customer sees status on_the_way',r.data.orders.some(o=>o.id===coId&&o.status==='on_the_way'),r.data.orders);
+    r=await cm.req('PATCH','/api/manager/order-intents/'+coId,{status:'delivered'});
+    check('v144 manager marks delivered',r.status===200,r.data);
+    // feedback with photo
+    const pngB=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]).toString('base64');
+    r=await cust.req('POST','/api/uploads',{kind:'review',content_base64:pngB});
+    check('v144 customer uploads food photo',r.status===201,r.data);
+    const photoKey=r.data.key;
+    r=await cust.req('POST','/api/reviews',{vendor_id:cvId,order_id:coId,food:5,hygiene:5,value_rating:4,overall:5,comment:'Delivered hot and tasty',photo_key:photoKey});
+    check('v144 delivered review + photo pending',r.status===201&&r.data.photo_status==='pending',r.data);
+    const crev=r.data.id;
+    r=await anon.req('GET','/api/vendors/'+cvId);
+    check('v144 photo hidden before moderation, review verified',r.data.vendor.reviews.some(x=>x.id===crev&&x.verified_order&&!x.photo_url),r.data.vendor.reviews);
+    r=await cust.req('POST','/api/admin/reviews/'+crev+'/photo-approve',{});
+    check('v144 customer cannot use admin',r.status===401,r.data);
+    r=await owner.req('POST','/api/admin/reviews/'+crev+'/photo-approve',{});
+    check('v144 admin approves food photo',r.status===200,r.data);
+    r=await anon.req('GET','/api/vendors/'+cvId);
+    check('v144 photo public after moderation',r.data.vendor.reviews.some(x=>x.id===crev&&!!x.photo_url),r.data.vendor.reviews);
+    r=await cust.req('POST','/api/reviews',{vendor_id:cvId,order_id:coId,food:5,hygiene:5,value_rating:5,overall:5,comment:'second review same order'});
+    check('v144 one review per order',r.status===409,r.data);
+    // expired plan not public / order blocked
+    await store.update('vendors',cvId,{subscription_expires_at:'2026-01-01T00:00:00.000Z'});
+    r=await anon.req('GET','/api/vendors?q=Chain%20Foods');
+    check('v144 expired plan not public',!r.data.vendors.some(v=>v.id===cvId));
+    r=await anon.req('POST','/api/order-intents',{vendor_id:cvId,customer_name:'A',customer_phone:'03211234567',delivery_address:'House 9 Street 1 Gujranwala',payment_method:'Cash on Delivery',items:[{menu_item_id:cmItem,qty:1}]});
+    check('v144 expired plan order blocked',r.status===404,r.data);
+    await store.update('vendors',cvId,{subscription_expires_at:'2027-06-01T00:00:00.000Z'});
+    // sensitive change needs approval
+    r=await cm.req('PATCH','/api/manager/vendors/'+cvId,{delivery_phone:'03009998887'});
+    check('v144 sensitive phone -> approval request, not live',r.status===200&&!!r.data.update_request_id&&store._data.vendors.find(v=>v.id===cvId).delivery_phone==='03001234568',r.data);
+    // remove manager authentically
+    r=await owner.req('DELETE','/api/admin/users/'+cmId,{confirm:'nope'});
+    check('v144 remove manager needs DELETE confirm',r.status===400,r.data);
+    r=await owner.req('DELETE','/api/admin/users/'+cmId,{confirm:'DELETE',reason:'left the restaurant'});
+    check('v144 admin removes manager, listing offline kept',r.status===200&&r.data.listings_unassigned===1,r.data);
+    r=await cm.req('GET','/api/auth/me');
+    check('v144 removed manager session dead',r.data.user===null,r.data);
+    r=await client(handler).req('POST','/api/auth/login',{email:'chain-mgr@restaurant.pk',password:'chainmanager123'});
+    check('v144 removed manager cannot sign in',r.status===401,r.data);
+    check('v144 audit log has removal+order+payment',store._data.audit_log.some(a=>a.action==='account_deleted')&&store._data.audit_log.some(a=>a.action==='order_status'));
+    r=await anon.req('GET','/api/vendors?q=Chain%20Foods');
+    check('v144 listing offline after manager removal',!r.data.vendors.some(v=>v.id===cvId));
+  }
+
+
   // Fail-closed: no Brevo + no dev codes -> registration paused, no account
   const store2=seedStore();
   const h2=createHandler({store:store2,env:{NODE_ENV:'production'},now:()=>NOW});
@@ -495,6 +616,9 @@ async function pgTests(){
   await pool.query(migration);
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229170000_admin_setup.sql'),'utf8'));
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229180000_customer_orders.sql'),'utf8'));
+  await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229210000_role_workflows.sql'),'utf8'));
+  const col2=await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name='reviews' AND column_name IN ('order_id','photo_status') ORDER BY column_name");
+  check('pg v1.4.4 review order/photo columns',col2.rows.length===2,col2.rows);
   const col=await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name='order_intents' AND column_name='customer_id'");
   check('pg old DB DDL adds customer_id before index',col.rows.length===1);
   const store=createPgStore((t,p)=>pool.query(t,p));
@@ -568,11 +692,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.3',version.version==='1.4.3'&&pkg.version==='1.4.3');
+  check('version in sync 1.4.4',version.version==='1.4.4'&&pkg.version==='1.4.4');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.3"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.4"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -658,7 +782,7 @@ async function scriptTests(){
     check('assetlinks optional when absent (template held until signing)',true);
   }
   const verifyJs=fs.readFileSync(path.join(DIR,'scripts/verify.mjs'),'utf8');
-  check('v1.4.3 verify treats assetlinks as optional, parses it when present',
+  check('v1.4.4 verify treats assetlinks as optional, parses it when present',
     verifyJs.includes('assetlinks.json optional')
     &&verifyJs.includes('existsSync(assetlinksPath)')
     &&verifyJs.includes("JSON.parse(fs.readFileSync(assetlinksPath, 'utf8'))"));
@@ -724,7 +848,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.2 admin/staff nav highlight + aria-current',appJs.includes("'admin':'manager'")&&appJs.includes("setAttribute('aria-current','page')")&&stylesCss.includes('.bottomnav a.active{background:var(--mint)'));
   check('v1.4.2 desktop nav replaces bottom nav overlap',fs.readFileSync(path.join(DIR,'public/index.html'),'utf8').includes('desktop-nav')&&stylesCss.includes('@media(min-width:901px)')&&stylesCss.includes('.bottomnav{display:none}'));
   check('v1.4.2 tab overflow + active scroll',appJs.includes("scrollIntoView({block:'nearest',inline:'center'")&&stylesCss.includes('scroll-snap-type:x proximity')&&appJs.includes('aria-selected'));
-  check('v1.4.2 state-aware buttons',appJs.includes('aria-pressed')&&appJs.includes("v.status==='approved'?'disabled")&&appJs.includes('Make unavailable'));
+  check('v1.4.2 state-aware buttons',appJs.includes('aria-pressed')&&appJs.includes("v.status==='pending'")&&appJs.includes('Make unavailable'));
   check('v1.4.2 sticky header offset + title first',appJs.includes('syncHeaderHeight')&&stylesCss.includes('top:calc(var(--header-h)')&&appJs.indexOf('Title first')<appJs.indexOf('await refreshMe()'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
 }
