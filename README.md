@@ -264,3 +264,14 @@ illustrative/sample. `docs/STORE-LISTING.md` holds copy-ready Play/
 Apple title, short/full description, data-safety summary, graphics
 and assetlinks instructions. 238 tests. Not pushed/deployed by this
 change.
+
+## v1.4.3 (2026-12-29) build fix — assetlinks optional
+`scripts/verify.mjs` referenced an undefined `al`, so every build
+failed with `assetlinks.json INVALID: al is not defined` (the v1.4.1/
+v1.4.2 Vercel deploy error). Asset links are now optional: a missing
+`public/.well-known/assetlinks.json` logs a note and passes (the
+`REPLACE_WITH_…` template is held out of pushes until the signed
+Android app exists); a present file is parsed and must keep the
+standard TWA shape. The test suite treats it the same way. Includes
+the v1.4.2 navigation/header/dashboard-tab fixes. Not pushed/deployed
+by this change.

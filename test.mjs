@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.2',r.status===200&&r.data.version==='1.4.2'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.3',r.status===200&&r.data.version==='1.4.3'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.2',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.3',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -568,11 +568,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.2',version.version==='1.4.2'&&pkg.version==='1.4.2');
+  check('version in sync 1.4.3',version.version==='1.4.3'&&pkg.version==='1.4.3');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.2"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.3"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -643,12 +643,25 @@ async function scriptTests(){
     !appJs.includes('[OWNER TO FILL')&&appJs.includes('mhkh3200@gmail.com')
     &&appJs.includes("me.role==='manager'")&&appJs.includes('listings will be unassigned and taken offline')
     &&!appJs.includes('cannot self-delete'));
-  const assetlinks=JSON.parse(fs.readFileSync(path.join(DIR,'public/.well-known/assetlinks.json'),'utf8'));
-  check('assetlinks template shape + explicit placeholders',
-    assetlinks[0].relation.includes('delegate_permission/common.handle_all_urls')
-    &&assetlinks[0].target.namespace==='android_app'
-    &&assetlinks[0].target.package_name.startsWith('REPLACE_WITH_')
-    &&assetlinks[0].target.sha256_cert_fingerprints[0].startsWith('REPLACE_WITH_'));
+  // assetlinks is optional until the signed Android app exists: the
+  // REPLACE_WITH_ template is held out of pushes, so absence is a pass;
+  // when present it must keep the standard TWA shape.
+  const assetlinksPath=path.join(DIR,'public/.well-known/assetlinks.json');
+  if(fs.existsSync(assetlinksPath)){
+    const assetlinks=JSON.parse(fs.readFileSync(assetlinksPath,'utf8'));
+    check('assetlinks template shape + explicit placeholders',
+      assetlinks[0].relation.includes('delegate_permission/common.handle_all_urls')
+      &&assetlinks[0].target.namespace==='android_app'
+      &&assetlinks[0].target.package_name.startsWith('REPLACE_WITH_')
+      &&assetlinks[0].target.sha256_cert_fingerprints[0].startsWith('REPLACE_WITH_'));
+  }else{
+    check('assetlinks optional when absent (template held until signing)',true);
+  }
+  const verifyJs=fs.readFileSync(path.join(DIR,'scripts/verify.mjs'),'utf8');
+  check('v1.4.3 verify treats assetlinks as optional, parses it when present',
+    verifyJs.includes('assetlinks.json optional')
+    &&verifyJs.includes('existsSync(assetlinksPath)')
+    &&verifyJs.includes("JSON.parse(fs.readFileSync(assetlinksPath, 'utf8'))"));
   const storeListing=fs.readFileSync(path.join(DIR,'docs/STORE-LISTING.md'),'utf8');
   check('store listing doc title/short/full/data-safety/support',
     storeListing.includes('Zaiqa — Taste Pakistan')&&storeListing.includes('Short description')

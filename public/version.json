@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "buildDate": "2026-12-29",
-  "notes": "Navigation, header and dashboard tab fixes."
+  "notes": "Build fix: Android asset links are optional until the signed app exists."
 }
