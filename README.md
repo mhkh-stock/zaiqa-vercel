@@ -348,3 +348,24 @@ by this change.
 - Backend: `PATCH /api/auth/profile` extended + `publicUser` settings;
   migration `20261229213000_account_settings.sql` (ALTERs), schema-sql
   regenerated.
+
+## v1.4.8 (2026-12-29) easy secret role entry (local, not pushed)
+- Register is one simple choice: **Order food** (customer) or
+  **I own a restaurant** (manager). Restaurant owners self-register
+  with name/email/password + emailed code, exactly like customers
+  (`MANAGER_SELF_REGISTER=true`); no asking the team to create an
+  account. Staff still cannot self-register — manager/admin invites
+  them, they activate with the emailed setup code.
+- One simple **Login** for everyone; after login (and after register
+  verification) every role lands in **Profile**, where only their own
+  dashboard link shows (Admin for owner, Restaurant for manager,
+  Staff for staff, Saved/Track for customer). No public admin
+  register/option; the owner email can never self-register (409) and
+  only signs in. `publicUser` carries `home`/`dashboard` routing only
+  inside the signed-in session response.
+- Manager Profile shows an onboarding checklist (EN + Urdu) from
+  `GET /api/manager/onboarding`: 1 Add restaurant, 2 Choose plan,
+  3 Pay admin, 4 Admin approval, 5 Restaurant public — with
+  done/current/waiting status and hints. A manager cannot approve
+  their own restaurant or plan; public still needs admin approval
+  AND an active plan.

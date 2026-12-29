@@ -78,9 +78,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.7',r.status===200&&r.data.version==='1.4.7'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.8',r.status===200&&r.data.version==='1.4.8'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.7',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.8',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -212,6 +212,60 @@ async function handlerTests(){
   check('owner login needs OTP',r.status===200&&r.data.needs_login_code===true,r.data);
   r=await owner.req('POST','/api/auth/login-verify',{email:'owner@example.com',code:r.data.dev_code});
   check('owner OTP login ok',r.status===200&&r.data.user.role==='owner',r.data);
+
+  // v1.4.8 easy secret role entry: owner routing + no admin self-register
+  check('v1.4.8 owner lands Profile, Admin dashboard inside only',r.data.user.home==='#/account'&&r.data.user.dashboard==='#/admin',r.data.user);
+  r=await anon.req('POST','/api/auth/register-manager',{name:'Fake Admin',email:'owner@example.com',password:'password123'});
+  check('v1.4.8 admin email cannot self-register as manager',r.status===409,r.data);
+  r=await anon.req('POST','/api/auth/register-customer',{name:'Fake Admin',email:'owner@example.com',password:'password123'});
+  check('v1.4.8 admin email cannot self-register as customer',r.status===409,r.data);
+  // Restaurant owner self-registers like a customer
+  const own1=client(handler);
+  r=await own1.req('POST','/api/auth/register-manager',{name:'Rest Owner',email:'restowner@example.com',password:'ownerpass123'});
+  check('v1.4.8 manager self-register + OTP + steps note',r.status===201&&r.data.role==='manager'&&!!r.data.dev_code&&/Add restaurant/.test(r.data.note),r.data);
+  r=await own1.req('POST','/api/auth/verify',{email:'restowner@example.com',code:r.data.dev_code});
+  check('v1.4.8 manager verify -> Profile + Restaurant dashboard',r.status===200&&r.data.user.role==='manager'&&r.data.user.home==='#/account'&&r.data.user.dashboard==='#/manager',r.data);
+  r=await own1.req('GET','/api/manager/onboarding');
+  check('v1.4.8 onboarding step1 current, not public',r.status===200&&r.data.next_step==='add_restaurant'&&r.data.steps[0].status==='current'&&r.data.is_public===false&&r.data.steps.length===5,r.data);
+  r=await cust.req('GET','/api/manager/onboarding');
+  check('v1.4.8 customer cannot see manager onboarding',r.status===401,r.data);
+  r=await own1.req('POST','/api/manager/vendors',{name:'Owner Place',category:'Desi',city:'Peshawar',delivery_phone:'03015556667',delivery_enabled:true});
+  check('v1.4.8 manager adds restaurant pending',r.status===201&&r.data.status==='pending',r.data);
+  const ownVid=r.data.id;
+  r=await own1.req('GET','/api/manager/onboarding');
+  check('v1.4.8 onboarding after add: approval waiting',r.data.steps[0].status==='done'&&r.data.steps[3].status==='waiting'&&r.data.is_public===false,r.data);
+  r=await anon.req('GET','/api/vendors?q=Owner%20Place');
+  check('v1.4.8 pending self-registered restaurant not public',!r.data.vendors.some(v=>v.id===ownVid),r.data);
+  r=await own1.req('POST',`/api/admin/vendors/${ownVid}/approve`,{});
+  check('v1.4.8 manager cannot approve own restaurant',r.status===401,r.data);
+  r=await own1.req('POST','/api/manager/payments',{vendor_id:ownVid,plan:'Basic',method:'JazzCash',reference_text:'OWN-REF-1'});
+  check('v1.4.8 manager chooses plan + pays admin (pending)',r.status===201&&r.data.status==='pending',r.data);
+  const ownPay=r.data.id;
+  r=await own1.req('POST',`/api/admin/payments/${ownPay}/approve`,{});
+  check('v1.4.8 manager cannot approve own payment',r.status===401,r.data);
+  r=await own1.req('GET','/api/manager/onboarding');
+  check('v1.4.8 onboarding payment waiting, still not public',r.data.steps[2].status==='waiting'&&r.data.is_public===false,r.data);
+  r=await owner.req('POST',`/api/admin/vendors/${ownVid}/approve`,{});
+  check('v1.4.8 admin approves restaurant',r.status===200,r.data);
+  r=await anon.req('GET','/api/vendors?q=Owner%20Place');
+  check('v1.4.8 approved but unpaid plan still not public',!r.data.vendors.some(v=>v.id===ownVid),r.data);
+  r=await owner.req('POST',`/api/admin/payments/${ownPay}/approve`,{});
+  check('v1.4.8 admin verifies payment',r.status===200,r.data);
+  r=await own1.req('GET','/api/manager/onboarding');
+  check('v1.4.8 onboarding all done + public',r.data.is_public===true&&r.data.steps.every(x=>x.status==='done'),r.data);
+  r=await anon.req('GET','/api/vendors?q=Owner%20Place');
+  check('v1.4.8 restaurant public after approval + active plan',r.data.vendors.some(v=>v.id===ownVid),r.data);
+  // Staff: invited by manager, setup code, normal login, Profile routing
+  r=await own1.req('POST','/api/manager/staff',{vendor_id:ownVid,name:'Own Staff',email:'ownstaff@example.com'});
+  check('v1.4.8 manager invites staff',r.status===201&&!!r.data.dev_code,r.data);
+  const staff1=client(handler);
+  r=await staff1.req('POST','/api/auth/manager-setup',{email:'ownstaff@example.com',code:r.data.dev_code,password:'staffpass123'});
+  check('v1.4.8 staff activates with setup code',r.status===200,r.data);
+  r=await staff1.req('POST','/api/auth/login',{email:'ownstaff@example.com',password:'staffpass123'});
+  r=await staff1.req('POST','/api/auth/login-verify',{email:'ownstaff@example.com',code:r.data.dev_code});
+  check('v1.4.8 staff login -> Profile + Staff dashboard',r.status===200&&r.data.user.role==='staff'&&r.data.user.home==='#/account'&&r.data.user.dashboard==='#/manager',r.data);
+  r=await staff1.req('GET','/api/manager/onboarding');
+  check('v1.4.8 staff cannot see manager onboarding',r.status===401,r.data);
 
   // Manager creation + setup + vendor + payment idempotency
   r=await owner.req('POST','/api/admin/managers',{name:'Mgr',email:'mgr@example.com'});
@@ -731,20 +785,20 @@ async function scriptTests(){
   check('cart panel qty + remove controls',appJs.includes('cartRemove')&&appJs.includes('cart-line'));
   check('sample copy honest, ordering off, no COD instruction',appJs.includes('Ordering is off for sample listings')&&appJs.includes('Sample — not a real restaurant'));
   check('home has no dev stats/activity clutter',!appJs.includes('stat-chips')&&!appJs.includes('Activity: reviews'));
-  check('register email-only clean + verify staged',appJs.includes('name="ctype" value="email"')&&!appJs.includes('value="phone"')&&appJs.includes('id="verifyPanel" hidden'));
+  check('register email-only clean + verify staged',appJs.includes('type="email"')&&!appJs.includes('value="phone"')&&appJs.includes('id="verifyPanel" hidden'));
   check('review form gated for logged-out',appJs.includes('Sign in as a customer to write a review'));
   check('search count + clear filters',appJs.includes('resultCount')&&appJs.includes('clearFilters'));
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.6',version.version==='1.4.7'&&pkg.version==='1.4.7');
+  check('version in sync 1.4.6',version.version==='1.4.8'&&pkg.version==='1.4.8');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.7"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.8"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
-  check('manager/admin gate guidance clean',appJs.includes('Manager accounts are created by the Zaiqa team')&&appJs.includes('This area is for the Zaiqa team only'));
+  check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
   check('city list data-driven, clean note',appJs.includes('More cities coming soon'));
   check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap Update to retry')&&updateJs.includes('headerBtn.disabled = true'));
@@ -889,7 +943,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.0 manager real update-requests/reports/gallery',coreJs.includes("path==='/api/manager/update-requests'")&&coreJs.includes("path==='/api/manager/reports'")&&coreJs.includes('gallery_all'));
   check('v1.4.0 admin reports resolve + orders + export UI',appJs.includes('adminReport')&&appJs.includes('adminExport'));
   check('v1.4.0 rating subscores + approved-not-public warning',coreJs.includes('rating_food')&&appJs.includes('NOT public yet'));
-  check('v1.4.0 email-paused register/forgot copy',appJs.includes('New customer registration is paused')&&appJs.includes('Password reset by email is paused'));
+  check('v1.4.0 email-paused register/forgot copy',appJs.includes('New registration is paused')&&appJs.includes('Password reset by email is paused'));
   check('v1.4.2 admin/staff nav highlight + aria-current',appJs.includes("'admin':'manager'")&&appJs.includes("setAttribute('aria-current','page')")&&stylesCss.includes('.bottomnav a.active{background:var(--mint)'));
   check('v1.4.2 desktop nav replaces bottom nav overlap',fs.readFileSync(path.join(DIR,'public/index.html'),'utf8').includes('desktop-nav')&&stylesCss.includes('@media(min-width:901px)')&&stylesCss.includes('.bottomnav{display:none}'));
   check('v1.4.2 tab overflow + active scroll',appJs.includes("scrollIntoView({block:'nearest',inline:'center'")&&stylesCss.includes('scroll-snap-type:x proximity')&&appJs.includes('aria-selected'));
@@ -911,6 +965,10 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.7 location off clears city, language ur rtl',appJs.includes("localStorage.getItem('zaiqa-location')")&&appJs.includes('Location is off')&&appJs.includes("document.documentElement.dir=ur?'rtl':'ltr'")&&appJs.includes('NAV_UR'));
   check('v1.4.7 logout at very end of profile',appJs.indexOf('<h3>Log out</h3>')>appJs.indexOf('${deleteBox}')&&appJs.indexOf('onclick="logout()"')>appJs.indexOf('<h3>Log out</h3>'));
   check('v1.4.7 backend settings columns + migration',coreJs.includes('normalizeContactPhone')&&coreJs.includes('theme_preference')&&fs.existsSync(path.join(DIR,'db/migrations/20261229213000_account_settings.sql'))&&fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8').includes('ADD COLUMN IF NOT EXISTS theme_preference'));
+  check('v1.4.8 register choice Order food / I own a restaurant, no admin option',appJs.includes('>Order food</button>')&&appJs.includes('>I own a restaurant</button>')&&appJs.includes("'/api/auth/register-manager'")&&!appJs.includes('Register as admin')&&!appJs.includes('>Admin</button>'));
+  check('v1.4.8 one Login routes all roles to Profile',appJs.includes("location.hash='#/account'; // one simple Login for all")&&!appJs.includes("j.user.role==='owner' ? '#/admin'"));
+  check('v1.4.8 manager onboarding checklist EN+Urdu in Profile',appJs.includes('Your restaurant — next steps')&&appJs.includes('loadOnboarding')&&appJs.includes('/api/manager/onboarding')&&appJs.includes('ریسٹورنٹ شامل کریں'));
+  check('v1.4.8 staff invite-only copy + manager self-register backend',appJs.includes('Staff do not register here')&&coreJs.includes('MANAGER_SELF_REGISTER = true')&&coreJs.includes('manager_registered'));
   check('v1.3.6 responsive kept',stylesCss.includes('v1.3.6 responsive audit')&&stylesCss.includes('overflow-x:clip'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

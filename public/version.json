@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.7",
+  "version": "1.4.8",
   "buildDate": "2026-12-29",
-  "notes": "Simple Login for guests, dashboard only inside Profile, pro Settings with phone, theme, location, notifications and language."
+  "notes": "Easy entry: Order food or I own a restaurant at Register, one simple Login for all, dashboards only inside Profile, manager onboarding steps."
 }

@@ -153,7 +153,7 @@ async function fetchPlans(){
 async function api(method, path, body){
   const opts = { method, credentials:'include', headers:{'Content-Type':'application/json'} };
   if(['POST','PATCH','PUT','DELETE'].includes(method)){
-    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup','/api/auth/forgot-password','/api/auth/reset-password','/api/auth/admin-setup'].includes(path);
+    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/register-manager','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup','/api/auth/forgot-password','/api/auth/reset-password','/api/auth/admin-setup'].includes(path);
     if(!exempt){ if(!csrfToken) await getCsrf(); opts.headers['X-CSRF-Token']=csrfToken; }
     if(body!==undefined) opts.body = JSON.stringify(body);
   }
@@ -264,7 +264,7 @@ async function render(){
     if(route==='vendor') return await renderVendor(param, my);
     if(route==='offers') return await renderOffers(my);
     if(route==='saved') return await renderSaved(my);
-    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/login">Log in</a> and open your dashboard from your Profile.</p>');
+    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p>');
     if(route==='contact') return renderContact();
     if(route==='privacy') return renderPrivacy();
     if(route==='terms') return renderTerms();
@@ -687,7 +687,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   <div class="deals-row">${Object.entries(plans).map(([n,p])=>dealCard(n,p.price,p.days,dealTaglines[n]||n)).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
-    <li><b>1 · Ask us to create your manager account</b><span>You get a setup code by email — activate it on the Register page, then submit your vendor listing.</span></li>
+    <li><b>1 · Register — “I own a restaurant”</b><span>Same easy Register as customers: name, email, password + emailed code. Then add your restaurant from your Profile.</span></li>
     <li><b>2 · Pay for a plan</b><span>${esc(methods.join(' · '))} — attach the payment proof (PNG/JPEG/PDF, under 5 MB).</span></li>
     <li><b>3 · We approve</b><span>Your subscription extends by the plan days and your listing goes public.</span></li>
   </ul><p><a class="btn" href="#/account">Open your Profile</a></p></div>`);
@@ -711,6 +711,7 @@ function renderAccount(){
   <div class="panel"><h3>${esc(me.name)}</h3>
   <p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}${me.phone?' · '+esc(me.phone):''}</p>
   <p>${dashLink} ${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> <a class="btn" href="#/track">Track order</a>':''}</p></div>
+  ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public<br>۱ ریسٹورنٹ شامل کریں · ۲ پلان منتخب کریں · ۳ ایڈمن کو ادائیگی کریں · ۴ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
   <div class="panel" style="margin-top:16px"><h3>Settings</h3>
   <form onsubmit="doProfile(event)">
   <label>Your name</label><input name="name" value="${esc(me.name)}" required autocomplete="name">
@@ -740,8 +741,14 @@ function renderAccount(){
   ${deleteBox}
   <div class="panel" style="margin-top:16px"><h3>Log out</h3><p class="muted">Signed in as ${esc(me.name)} (${esc(me.email||'')}).</p>
   <p><button class="btn" type="button" onclick="logout()">Log out</button></p></div>`;
-  loadNotifs(); if(me.role==='customer') loadMyOrders();
+  loadNotifs(); if(me.role==='customer') loadMyOrders(); if(me.role==='manager') loadOnboarding();
 }
+async function loadOnboarding(){ const box=document.getElementById('mgrOnboarding'); if(!box) return;
+  try{ const j=await api('GET','/api/manager/onboarding');
+    const icon={done:'✓',current:'→',waiting:'…',todo:'○'};
+    box.innerHTML='<ol style="margin:8px 0;padding-left:20px">'+j.steps.map(st=>'<li><b>'+icon[st.status]+' '+esc(st.label_en)+' / '+esc(st.label_ur)+'</b> — '+esc(st.status)+'<br><span class="muted">'+esc(st.hint_en)+'<br>'+esc(st.hint_ur)+'</span></li>').join('')+'</ol>'
+      +(j.is_public?'<p class="ok">Your restaurant is public ✓</p>':'<p><a class="btn" href="#/manager">Open Restaurant dashboard</a></p>');
+  }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!box) return;
   try{ const j=await api('GET','/api/notifications');
     box.innerHTML=j.notifications.length?j.notifications.map(n=>`<p>${n.is_read?'':'<b>● </b>'}<b>${esc(n.title)}</b> ${esc(n.body||'')} <span class="muted">${esc(String(n.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No notifications yet.</p>';
@@ -883,7 +890,7 @@ function renderTerms(){ renderStatic('Terms of Use',`
 <h3>Ordering and payment</h3>
 <p>Ordering records your order, then opens WhatsApp to the restaurant, which confirms availability, price and delivery. No order is confirmed until the restaurant says so. Zaiqa takes no online payment — you pay the restaurant directly. Give correct contact/address details; fake or abusive orders may be blocked.</p>
 <h3>Accounts and deletion</h3>
-<p>Keep your password and emailed codes private; you are responsible for your account. Manager/staff accounts are created by the Zaiqa team/restaurant, not self-registered. We may suspend accounts that break these terms. Customers, staff and managers can delete their account in Profile; a manager's listings are then unassigned and taken offline for the operator to reassign or close.</p>
+<p>Keep your password and emailed codes private; you are responsible for your account. Restaurant owners may self-register as managers; their restaurant goes public only after admin approval and an active plan. Staff accounts are invited by their manager/admin. There is no admin self-registration. We may suspend accounts that break these terms. Customers, staff and managers can delete their account in Profile; a manager's listings are then unassigned and taken offline for the operator to reassign or close.</p>
 <h3>Reviews and content</h3>
 <p>Reviews must be honest and free of abuse, threats, spam and private contact details. Only submit content you have the right to share; you licence Zaiqa to display and moderate it. We may hide/remove content that breaks these rules.</p>
 <h3>Restaurants</h3>
@@ -914,7 +921,7 @@ function renderAdminSetup(){
   window.doAdminSetup=async(e)=>{ e.preventDefault(); const f=e.target,msg=document.getElementById('asMsg');
     if(f.password.value!==f.confirm.value){ msg.textContent=' ✗ Passwords do not match.'; return; }
     try{ const j=await api('POST','/api/auth/admin-setup',{email:f.email.value,token:f.token.value,password:f.password.value});
-      csrfToken=j.csrf_token||csrfToken; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash='#/admin'; }
+      csrfToken=j.csrf_token||csrfToken; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash='#/account'; }
     catch(err){ msg.textContent=' ✗ '+err.message; } };
 }
 async function renderLogin(){
@@ -940,7 +947,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
       <p class="muted"><a href="#" onclick="doLoginResend();return false">Code did not arrive? Send a new one</a></p>`;
       return;
     }
-    csrfToken=j.csrf_token||csrfToken; document.getElementById('lMsg').textContent=' ✓ Logged in as '+j.user.role; location.hash = j.user.role==='owner' ? '#/admin' : ['manager','staff'].includes(j.user.role) ? '#/manager' : '#/';
+    csrfToken=j.csrf_token||csrfToken; document.getElementById('lMsg').textContent=' ✓ Logged in as '+j.user.role; location.hash='#/account'; // one simple Login for all — Profile shows your own dashboard
   }catch(err){ document.getElementById('lMsg').textContent=' ✗ '+err.message; } };
 window.doLoginResend=async()=>{
   try{ const j=await api('POST','/api/auth/login',window.__loginCreds||{});
@@ -952,7 +959,7 @@ window.doLoginResend=async()=>{
 };
 window.doLoginVerify=async(e,email)=>{ e.preventDefault();
   try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value}); csrfToken=j.csrf_token||csrfToken;
-    location.hash = j.user.role==='owner' ? '#/admin' : j.user.role==='manager' ? '#/manager' : j.user.role==='staff' ? '#/manager' : '#/';
+    location.hash='#/account';
   }catch(err){ alert(err.message); } };
 async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_configured;
   app.innerHTML=`<h1>Forgot password</h1><div class="panel"><form onsubmit="doForgot(event)">
@@ -983,28 +990,42 @@ window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelec
   finally{ btn.disabled=false; } };
 async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_configured;
   app.innerHTML=`<h1>Register</h1>
-  <div class="panel"><h3>Create your account</h3><form onsubmit="doRegCustomer(event)">
-  <label>Name</label><input name="name" required>
-  <input type="hidden" name="ctype" value="email">
-  ${paused?'<p class="err">New customer registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code.</p>'}
-  <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
-  <label>Password (8+ characters)</label><input name="password" type="password" required>
-  <button class="btn" style="margin-top:10px">Register as customer</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
-  <div class="panel"><h3>Manager — your account is created by the Zaiqa team</h3><p class="muted">Managers cannot register themselves. Ask us to create your manager account — a setup code will be emailed to your email. Then activate it here.</p>
+  <div class="panel"><h3>Who are you?</h3>
+  <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
+  <button class="btn" type="button" id="regChoiceManager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="regChoice('manager')">I own a restaurant</button></p>
+  <p class="muted" id="regChoiceHelp">Customer account — order food, save places, track orders.</p>
+  <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="customer">
+  <label>Name</label><input name="name" required autocomplete="name">
+  ${paused?'<p class="err">New registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code — same easy steps for customers and restaurant owners.</p>'}
+  <label>Email</label><input name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+  <label>Password (8+ characters)</label><input name="password" type="password" required autocomplete="new-password" minlength="8">
+  <button class="btn" style="margin-top:10px" id="regSubmit">Register — Order food</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
+  <div class="panel"><h3>Staff — invited by your manager?</h3><p class="muted">Staff do not register here. Your manager/admin invites you and emails a setup code — activate it here, then log in normally. Your Staff dashboard will be inside your Profile.</p>
   <form onsubmit="doManagerSetup(event)">
   <label>Email</label><input name="email" type="email" required>
   <label>Setup code (6 digits, from the email)</label><input name="code" required>
   <label>Your new password (8+ characters)</label><input name="password" type="password" required>
-  <button class="btn" style="margin-top:10px">Activate manager account</button><span id="msMsg" class="muted"></span></form></div>
+  <button class="btn" style="margin-top:10px">Activate staff account</button><span id="msMsg" class="muted"></span></form></div>
   <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
   <label>Email used at registration</label><input name="identifier" required>
   <label>6-digit code</label><input name="code" required>
   <button class="btn" style="margin-top:10px">Verify</button><span id="vMsg" class="muted"></span></form>
-  <p class="muted">Didn't get the code? <a href="#" onclick="doRequestCode();return false">Send a new one</a></p></div>`;
+  <p class="muted">Didn't get the code? <a href="#" onclick="doRequestCode();return false">Send a new one</a></p></div>
+  <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. Your Profile shows only your own dashboard.</p>`;
 }
-window.doRegCustomer=async(e)=>{ e.preventDefault(); const f=e.target; const ct=f.ctype.value;
+window.regChoice=(role)=>{
+  document.getElementById('regRole').value=role;
+  document.getElementById('regSubmit').textContent=role==='manager'?'Register — I own a restaurant':'Register — Order food';
+  document.getElementById('regChoiceHelp').textContent=role==='manager'
+    ?'Restaurant owner account — after the emailed code, your Profile shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public. (۱ ریسٹورنٹ شامل کریں · ۲ پلان · ۳ ادائیگی · ۴ منظوری)'
+    :'Customer account — order food, save places, track orders.';
+  const c=document.getElementById('regChoiceCustomer'),m=document.getElementById('regChoiceManager');
+  if(c&&m){ const on='background:var(--green);color:#fff;border:2px solid var(--green)',off='background:var(--card);color:var(--green-dark);border:2px solid var(--green)';
+    c.style.cssText=role==='customer'?on:off; m.style.cssText=role==='manager'?on:off; }
+};
+window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; const role=f.role.value==='manager'?'manager':'customer';
   const body={name:f.name.value,password:f.password.value,email:f.email.value};
-  try{ const j=await api('POST','/api/auth/register-customer',body);
+  try{ const j=await api('POST',role==='manager'?'/api/auth/register-manager':'/api/auth/register-customer',body);
     const note = j.dev_code
       ? 'Account created. Your code: <b>'+esc(j.dev_code)+'</b> — enter it in the verify form below.'
       : 'Account created. We emailed your verification code — enter it in the verify form below.';
@@ -1012,9 +1033,10 @@ window.doRegCustomer=async(e)=>{ e.preventDefault(); const f=e.target; const ct=
     const vp=document.getElementById('verifyPanel'); if(vp){ vp.hidden=false; const idf=vp.querySelector('input[name="identifier"]'); if(idf&&body.email) idf.value=body.email; vp.scrollIntoView({behavior:'smooth',block:'center'}); }
   }
   catch(err){ document.getElementById('rcMsg').textContent=' ✗ '+err.message; } };
+window.doRegCustomer=window.doRegister;
 window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('POST','/api/auth/manager-setup',{email:f.email.value,code:f.code.value,password:f.password.value});
-    document.getElementById('msMsg').textContent=' ✓ '+(j.message||j.note||'Password set. Sign in now.'); f.reset();
+    document.getElementById('msMsg').innerHTML=' ✓ '+esc(j.message||j.note||'Password set.')+' <a href="#/login">Login</a>'; f.reset();
   }
   catch(err){ document.getElementById('msMsg').textContent=' ✗ '+err.message; } };
 window.doRequestCode=async()=>{
@@ -1027,7 +1049,7 @@ window.doRequestCode=async()=>{
   }catch(err){ alert(err.message); }
 };
 window.doVerify=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value}); csrfToken=j.csrf_token||csrfToken; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; location.hash='#/'; render(); }
+  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value}); csrfToken=j.csrf_token||csrfToken; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; location.hash='#/account'; render(); }
   catch(err){ document.getElementById('vMsg').textContent=' ✗ '+err.message; } };
 // ---- Dashboards v2 (2026-11-20): glass sidebar shell ---------------------
 // Every account dashboard (admin / manager / staff) now opens as a sidebar
@@ -1047,7 +1069,7 @@ window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
 window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
-  if(!me){ app.innerHTML='<h1>Manager sign-in</h1><div class="panel"><p>Manager accounts are created by the Zaiqa team. Activate your setup code on the <a href="#/register">Register page</a>, then log in here. Staff use the code their manager sent them (see <a href="#/staff">Staff sign-in</a>).</p><p><a class="btn" href="#/login">Manager log in</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Activate setup code</a></p></div>'; return; }
+  if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password. Your Profile will show your restaurant dashboard and next steps.</p><p>New restaurant owner? <a href="#/register">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }

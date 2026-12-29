@@ -58,9 +58,8 @@ You can delete your account in the app at any time
 managers alike.
 
 FOR RESTAURANTS
-Own a food business? Manager accounts are created by the Zaiqa team:
-email mhkh3200@gmail.com to list your restaurant, manage your menu and
-hours, and receive WhatsApp orders.
+Own a food business? Register — “I own a restaurant” (same easy steps as customers), then in your Profile: add restaurant, choose plan, pay admin, admin approval → public:
+list your restaurant, manage your menu and hours, and receive WhatsApp orders.
 
 Zaiqa is operated by Muhammad Hashir, Pakistan.
 Support: mhkh3200@gmail.com
