@@ -114,3 +114,19 @@ On every push, bump the version in all three places so they stay in sync:
 
 Pushing to GitHub (`main`) auto-deploys on Vercel; once the deploy is live,
 users on the old version get the update banner and can update in one tap.
+
+## v1.2.0 (2026-12-29) flow fixes
+Halal status badge on every card/detail (verified / restaurant-declared /
+not verified); vendor hero falls back to a labelled panel instead of a
+blank map when no real address; header/bottom-nav/version-chip no longer
+cover content; cart panel has quantity + remove controls; SAMPLE and
+dine-in copy no longer instructs COD delivery; home stats exclude SAMPLE
+from approved counts; empty activity chart replaced with an honest empty
+state; registration is email-first with phone disabled and the OTP verify
+panel staged until a code is sent; review form is sign-in gated; search
+shows a result count, scrolls to results and can clear filters; city
+choice persists and the city list comes from actual listings; vendor
+photos fall back to a clear placeholder (no duplicate stock photos);
+account button uses a person icon; Manager tab hidden for customers
+(footer link kept); `#/staff` route explains staff sign-in. SAMPLE seed
+is deterministic (Chapli Kabab House + Burns Road Nihari only).

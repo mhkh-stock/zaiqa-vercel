@@ -9,6 +9,8 @@
 // No code copied from the reel — this is an original implementation.
 let csrfToken = null, me = null, vendorsCache = [];
 const state = { q: '', cat: '', city: '', sort: '', openOnly: false };
+try{ state.city = localStorage.getItem('zaiqa-city')||''; }catch(e){}
+let scrollToResults=false, allVendorsCache=null;
 let savedIds = new Set();
 const cart = {};
 let cartVendorId = null;
@@ -34,6 +36,16 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;',
 function safeUrl(u){ try{ const x=new URL(String(u||'')); return (x.protocol==='https:'||x.protocol==='http:')?x.href:''; }catch(e){ return ''; } }
 function imgTag(src, cls, alt){
   return `<img src="${esc(src||FALLBACK_IMG)}" class="${cls||''}" alt="${esc(alt||'')}" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`;
+}
+function halalBadge(v){
+  if(v.halal_verified) return '<span class="badge halal">✓ Halal verified by Zaiqa</span>';
+  if(v.halal_declared) return '<span class="badge">Halal — as listed by restaurant (not independently verified)</span>';
+  return '<span class="badge warn">Halal status not verified</span>';
+}
+function vendorVisual(v, cls){
+  if(v.primary_image_url) return imgTag(v.primary_image_url, cls||'vimg', v.name);
+  const initial=esc((v.category||'Z').trim()[0]||'Z');
+  return `<div class="vendor-placeholder ${cls||''}" role="img" aria-label="${esc(v.name)} — no photo provided"><span class="vp-initial">${initial}</span><span class="vp-label">${esc(v.category||'Food')} · ${esc(v.city||'Pakistan')}<br><small>No photo provided${v.is_sample?' · SAMPLE':''}</small></span></div>`;
 }
 async function getCsrf(){
   // Vercel API: the session CSRF token rides on /api/auth/me.
@@ -123,7 +135,7 @@ function drawChart(canvas, labels, values){
   values.forEach((v,i)=>{ const h=(v/max)*(H-90); const x=20+i*(bw*1.6)+10;
     ctx.fillStyle='#43a047'; ctx.fillRect(x,H-50-h,bw,h);
     ctx.fillStyle='#1d241a'; ctx.font='22px sans-serif'; ctx.fillText(String(v),x,H-60-h);
-    ctx.fillStyle='#6b7280'; ctx.font='20px sans-serif'; ctx.fillText(String(labels[i]).slice(0,12),x,H-18);
+    ctx.fillStyle='#6b7280'; ctx.font='20px sans-serif'; ctx.fillText(String(labels[i]),x,H-18);
   });
 }
 function stars(n){ if(n==null) return '<span class="muted">No ratings yet</span>'; return '<span class="stars">★ '+n+'/5</span>'; }
@@ -159,6 +171,8 @@ async function render(){
   // Plans are manager-only: hide the Plans tab for everyone else.
   const offersNav=document.querySelector('[data-bnav="offers"]');
   if(offersNav) offersNav.style.display=(me && me.role==='manager')?'':'none';
+  const managerNav=document.querySelector('[data-bnav="manager"]');
+  if(managerNav) managerNav.style.display=(me && ['manager','staff','owner'].includes(me.role))?'':'none';
   const hash=location.hash.replace(/^#\//,'')||'';
   const [route, param] = hash.split('/');
   // A search belongs to the home page: entering a vendor page drops it,
@@ -169,13 +183,14 @@ async function render(){
     if(route==='vendor') return renderVendor(param, my);
     if(route==='offers') return renderOffers(my);
     if(route==='saved') return renderSaved(my);
-    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa is a public directory of Pakistani food businesses — from Peshawari chapli kabab houses to Burns Road nihari, Lahore karahi and sweet shops. Only approved vendors with a current subscription appear in the public directory.</p><p>Managers submit one vendor listing, pay for a subscription plan, and upload legal certificates. The Portal Admin reviews every payment, certificate, vendor and sensitive update before it goes live.</p>');
+    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa is a public directory of Pakistani food businesses — from Peshawari chapli kabab houses to Burns Road nihari, Lahore karahi and sweet shops. Approved vendors with a current subscription appear in the public directory, plus clearly labelled SAMPLE listings that only demonstrate how Zaiqa looks (not real restaurants, ordering disabled).</p><p>Managers submit one vendor listing, pay for a subscription plan, and upload legal certificates. The Portal Admin reviews every payment, certificate, vendor and sensitive update before it goes live.</p>');
     if(route==='contact') return renderContact();
     if(route==='privacy') return renderStatic('Privacy Policy','<p>Zaiqa stores only what the directory needs: account names, one contact channel per customer, vendor business details, reviews and messages. Passwords are stored as salted PBKDF2 hashes; session tokens are hashed. We do not sell personal data.</p>');
     if(route==='terms') return renderStatic('Terms of Use','<p>Listings must be real food businesses. Reviews must be honest and must not contain abuse, threats, spam or private contact details — flagged reviews are moderated. Vendors are responsible for their menu prices and delivery promises.</p>');
     if(route==='login') return renderLogin();
     if(route==='register') return renderRegister();
     if(route==='manager') return renderManager(my);
+    if(route==='staff') return renderStaff();
     if(route==='admin') return renderAdmin(my);
     if(route==='account') return renderAccount();
     app.innerHTML='<p>Page not found. <a href="#/">Back to directory</a></p>';
@@ -190,19 +205,27 @@ async function loadVendors(){
 }
 window.scrollToVendors=()=>{ const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth'}); };
 window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth',block:'center'}); } return false; };
-window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():'';
+window.clearFilters=()=>{ state.q=''; state.cat=''; state.city=''; state.openOnly=false; state.sort='';
+  try{ localStorage.removeItem('zaiqa-city'); }catch(e){}
+  const s=document.getElementById('topSearch'); if(s) s.value='';
+  const ct=document.getElementById('deliverCityText'); if(ct) ct.textContent='All Pakistan';
+  renderHome(); };
+window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; scrollToResults=true;
   // Search results live on the home page: from any other page, go home
   // through the route instead of painting home content under a vendor URL
   // (which also left the page stuck when the URL never changed).
   if((location.hash.replace(/^#\//,'')||'')===''){ renderHome(); } else { location.hash='#/'; } };
 document.getElementById('topSearch').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); applyFilters(); } });
-function buildCityMenu(){
+async function buildCityMenu(){
   const menu=document.getElementById('cityMenu'); if(!menu) return;
-  const majors=['','Lahore','Karachi','Peshawar','Islamabad'];
-  const seen=new Set(majors);
-  (vendorsCache||[]).forEach(v=>{ if(v.city) seen.add(v.city); });
-  const cities=[...seen];
-  menu.innerHTML=cities.map(c=>`<button type="button" onclick="setCity('${esc(c)}')">${c===''?'All Pakistan':esc(c)}</button>`).join('');
+  menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>';
+  try{
+    if(!allVendorsCache){ const j=await fetch('/api/vendors').then(r=>r.json()); allVendorsCache=(j.vendors||[]).map(normalizeVendor); }
+    const cities=[...new Set(allVendorsCache.map(v=>v.city).filter(Boolean))].sort();
+    menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>'
+      +cities.map(c=>`<button type="button" onclick="setCity('${esc(c)}')">${esc(c)}</button>`).join('')
+      +(cities.length?'':'<button type="button" disabled>No city listings yet</button>');
+  }catch(e){ /* All Pakistan stays available */ }
 }
 document.getElementById('deliverCityBtn').onclick=(e)=>{
   e.stopPropagation();
@@ -216,6 +239,7 @@ document.addEventListener('click',e=>{
 });
 window.setCity=(city)=>{
   state.city=city||'';
+  try{ if(state.city) localStorage.setItem('zaiqa-city',state.city); else localStorage.removeItem('zaiqa-city'); }catch(e){}
   document.getElementById('deliverCityText').textContent = state.city||'All Pakistan';
   const menu=document.getElementById('cityMenu'); if(menu) menu.hidden=true;
   renderHome();
@@ -239,15 +263,14 @@ async function priceRangeFor(v){
   return 'Prices on menu page';
 }
 function vendorCard(v, priceText, dishLine){
-  const img=v.primary_image_url||FALLBACK_IMG;
   const del = v.delivery_enabled ? (v.delivery_time ? esc(v.delivery_time) : 'Delivery available') : 'Dine-in / takeaway';
   const planBadge = v.is_sample ? '<span class="off-badge">SAMPLE listing</span>' : '';
   const saved = savedIds.has(v.id);
   const openLine = v.open_now ? `<span style="color:var(--green-dark);font-weight:700">● Open now${v.closes_at?(' · closes '+esc(v.closes_at)):''}</span>` : `<span class="muted">Closed${v.opens_at?(' · opens '+esc(v.opens_at)):''}</span>`;
-  return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}">${imgTag(img,'vimg',v.name)}</a><div class="vbody">
+  return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}">${vendorVisual(v,'vimg')}</a><div class="vbody">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
     <button class="heart-btn${saved?' saved':''}" type="button" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-label="Save">${saved?'♥':'♡'}</button></div>
-    <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${v.is_sample?'<span class="badge">Sample — not a real restaurant</span>':v.halal_verified?'<span class="badge halal">✓ Halal verified by Zaiqa</span>':v.halal_declared?'<span class="badge">Halal — as listed by restaurant</span>':''}</div>
+    <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${v.is_sample?'<span class="badge">Sample — not a real restaurant</span>':''}${halalBadge(v)}</div>
     <p class="vmeta">${stars(v.ratings.overall)} · ${v.ratings.count} reviews</p>
     <p class="vmeta">${openLine}</p>
     ${dishLine||''}
@@ -263,6 +286,8 @@ function dealCard(plan, price, days, tagline){
 async function renderHome(my){ my = my ?? ++renderSeq;
   const cats=await fetch('/api/categories').then(r=>r.json()).catch(()=>({categories:[]}));
   const list=await loadVendors();
+  if(!allVendorsCache){ try{ const aj=await fetch('/api/vendors').then(r=>r.json()); allVendorsCache=(aj.vendors||[]).map(normalizeVendor); }catch(e){ allVendorsCache=list; } }
+  const realAll=allVendorsCache.filter(v=>!v.is_sample), sampleAll=allVendorsCache.filter(v=>v.is_sample);
   detailsCache.clear();
   const details = await Promise.all(list.map(v=>getVendorDetails(v)));
   const q = state.q.toLowerCase();
@@ -278,7 +303,8 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   if(sort==='rating') shown.sort((a,b)=>(b.v.ratings.overall??-1)-(a.v.ratings.overall??-1));
   else if(sort==='reviews') shown.sort((a,b)=>b.v.ratings.count-a.v.ratings.count);
   else if(sort==='name') shown.sort((a,b)=>a.v.name.localeCompare(b.v.name));
-  const total=list.length;
+  const total=realAll.length;
+  const hasFilters=!!(state.q||state.cat||state.city||state.openOnly);
   const cards = shown.map(({v,d})=>{
     let dishLine='';
     if(q){ const hit=d.dishes.find(di=>di.name.toLowerCase().includes(q)); if(hit) dishLine=`<p class="dish-match">Serves: ${esc(hit.name)} — PKR ${hit.price}</p>`; }
@@ -296,13 +322,14 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   paint(my, `
   <div class="stat-chips">
     <span class="stat-chip"><b data-count="${total}">0</b> approved vendors</span>
-    <span class="stat-chip"><b data-count="${list.reduce((a,v)=>a+v.ratings.count,0)}">0</b> customer reviews</span>
-    <span class="stat-chip"><b data-count="${new Set(list.map(v=>v.city)).size}">0</b> cities covered</span>
+    <span class="stat-chip"><b data-count="${sampleAll.length}">0</b> SAMPLE listings (demo)</span>
+    <span class="stat-chip"><b data-count="${realAll.reduce((a,v)=>a+v.ratings.count,0)}">0</b> customer reviews</span>
+    <span class="stat-chip"><b data-count="${new Set(realAll.map(v=>v.city)).size}">0</b> cities with approved vendors</span>
   </div>
   <div class="section-head"><h2>Categories</h2><button class="see-all" type="button" onclick="setCategory('')">See All</button></div>
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
-  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2>
+  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${hasFilters?' for current filters':''}</span>${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button>':''}
     <span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly?'':' ghost'}" type="button" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
     <select id="sortSel" style="width:auto" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
@@ -310,13 +337,14 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="reviews"${sort==='reviews'?' selected':''}>Most reviewed</option>
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
     </select></span></div>
-  <div class="grid">${cards.length?cards.join(''):'<p class="muted">No vendors match those filters yet.</p>'}</div>
-  <div class="panel"><h3 style="margin-top:0">Activity: reviews per vendor</h3><canvas id="chart"></canvas><p class="muted">Live counts from the public directory.</p></div>
+  <div class="grid">${cards.length?cards.join(''):'<div class="panel"><p class="muted">No vendors match those filters yet.</p><button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button></div>'}</div>
+  ${realAll.some(v=>v.ratings.count>0)?'<div class="panel"><h3 style="margin-top:0">Activity: reviews per approved vendor</h3><canvas id="chart"></canvas><p class="muted">Live counts from the public directory (SAMPLE listings excluded).</p></div>':'<div class="panel"><h3 style="margin-top:0">Activity: reviews per approved vendor</h3><p class="muted">No customer reviews yet — activity will appear here once approved vendors receive reviews.</p></div>'}
   <div class="panel"><h3>📬 Zaiqa newsletter</h3><form onsubmit="subscribe(event)"><label>Email</label><input name="email" type="email" required placeholder="you@example.com"><button class="btn" style="margin-top:10px">Subscribe</button><span id="nlMsg" class="muted"></span></form>
   <p class="muted" style="font-size:13px">Occasional emails, sent only when the admin sends one. No spam.</p></div>`);
   animateCounters();
-  drawChart(document.getElementById('chart'), list.map(v=>v.name), list.map(v=>v.ratings.count));
+  if(document.getElementById('chart')) drawChart(document.getElementById('chart'), realAll.map(v=>v.name), realAll.map(v=>v.ratings.count));
   showTopRated(list);
+  if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 
 window.setSort=(val)=>{ state.sort=val||''; renderHome(); };
@@ -339,6 +367,7 @@ window.cartAdd=(id, delta)=>{
   const el=document.getElementById('qty-'+id); if(el) el.textContent=cart[id]||0;
   renderCartBar();
 };
+window.cartRemove=(id)=>{ delete cart[id]; const el=document.getElementById('qty-'+id); if(el) el.textContent='0'; renderCartBar(); };
 window.cartClear=()=>{ for(const k of Object.keys(cart)) delete cart[k]; document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0'); renderCartBar(); };
 function cartTotal(){ return (window.__menu||[]).reduce((a,m)=>a+(cart[m.id]||0)*m.price_pkr,0); }
 function renderCartBar(){
@@ -355,8 +384,10 @@ function renderCartBar(){
   else if(!v.open_now) block=`<p><b>Closed right now</b>${v.opens_at?' — opens '+esc(v.opens_at):''}. You can browse the menu and order when it reopens.</p>`;
   else if(!v.delivery_enabled) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
   else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
+  const cartItems=(window.__menu||[]).filter(m=>cart[m.id]).map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartRemove(${m.id})">Remove</button></span></div>`).join('');
   bar.innerHTML=`<div style="flex:1;min-width:260px"><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = <b>PKR '+(total+fee)+'</b>':''}</b>
-  <br><span class="muted">Order goes to the restaurant on WhatsApp. Zaiqa records the order and totals; payment is direct to the restaurant — Cash on Delivery, or manual JazzCash/Easypaisa/Bank only after they share account details and verify your payment.</span>
+  <div class="cart-lines">${cartItems}</div>
+  ${block?'':`<br><span class="muted">Order goes to the restaurant on WhatsApp. Zaiqa records the order and totals; payment is direct to the restaurant — Cash on Delivery, or manual JazzCash/Easypaisa/Bank only after they share account details and verify your payment.</span>`}
   ${block}
   ${block?'':`<div style="display:grid;gap:6px;margin-top:8px">
     <input id="ordName" placeholder="Your name" autocomplete="name" value="${esc(prev.ordName||'')}">
@@ -492,9 +523,10 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   ];
   const fmt=d=>d?String(d).slice(0,10):'—';
   const pktDay=new Date(Date.now()+5*3600*1000).getUTCDay();
+  const hasRealAddress=!v.is_sample && !!(v.address&&v.address.trim());
   paint(my, `
-  <div class="map-wrap">
-    <iframe src="${mapSrc}" title="Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+  ${hasRealAddress?`<div class="map-wrap">
+    <iframe src="${mapSrc}" title="Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`:`<div class="map-wrap vendor-hero-fallback">${vendorVisual(v,'detail-hero')}<div class="hero-fallback-info"><b>${esc(v.name)}</b><span>${esc([v.address,v.area,v.city,'Pakistan'].filter(Boolean).join(', '))}</span><span class="muted">${v.is_sample?'SAMPLE listing — no real address or map.':'Exact address not listed yet — contact the restaurant before going.'}</span></div>`}
     <div class="map-overlay">
       <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
       <span class="map-pill">${esc(v.name)}</span>
@@ -503,15 +535,15 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>
   <div class="sheet-card">
     <div class="sheet-head">
-      ${imgTag(img,'',v.name)}
+      ${vendorVisual(v,'sheet-thumb')}
       <div><h1>${esc(v.name)}</h1>
       <p class="muted" style="margin:4px 0 0">${stars(v.ratings.overall)} · ${v.ratings.count} reviews · ${esc(v.category)} · ${esc(v.city)}</p></div>
       <button class="heart-btn${savedIds.has(v.id)?' saved':''}" type="button" onclick="toggleSave(${v.id}, event)" title="Save this place" aria-label="Save" style="margin-left:auto">${savedIds.has(v.id)?'♥':'♡'}</button>
     </div>
     <p style="margin:14px 0 4px">${esc(v.description||'')}</p>
     <p class="muted">${esc(v.address||'')} ${v.area?('· '+esc(v.area)):''}</p>
-    <p>${v.is_sample?'<span class="badge">SAMPLE listing — demonstration data, not a real restaurant</span>':v.halal_verified?'<span class="badge halal">✓ Halal verified by Zaiqa</span>':v.halal_declared?'<span class="badge">Halal — as listed by the restaurant (not independently verified)</span>':''} ${v.certificates&&v.certificates.length?v.certificates.map(c=>`<span class="badge halal">✓ ${esc(c.cert_type)} verified</span>`).join(' '):''}</p>
-    <p class="muted">Accepts: ${esc(v.payment_methods||'Cash on Delivery')}</p>
+    <p>${v.is_sample?'<span class="badge">SAMPLE listing — demonstration data, not a real restaurant</span>':''}${halalBadge(v)} ${v.certificates&&v.certificates.length?v.certificates.map(c=>`<span class="badge halal">✓ ${esc(c.cert_type)} verified</span>`).join(' '):''}</p>
+    <p class="muted">${v.is_sample?'Payment: not applicable — SAMPLE listing, ordering disabled.':v.delivery_enabled?('Accepts: '+esc(v.payment_methods||'Cash on Delivery')):'Payment: pay at the restaurant (dine-in / takeaway).'}</p>
     <div class="rider-actions">
       <a class="msg" href="#/contact">✉ Contact Zaiqa</a>
       ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<a class="msg" href="#/contact">No phone listed</a>`}
@@ -537,13 +569,13 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     ${v.delivery_enabled?`<div class="card"><div class="num">${v.ratings.delivery??'—'}</div><div class="lbl">Delivery</div></div>`:''}
   </div>
   <div class="panel"><h3>Your order — Menu (PKR)</h3>
-  <p class="muted">${v.menu_last_updated?('Menu last updated '+esc(String(v.menu_last_updated).slice(0,10))):'Menu prices as listed by the restaurant.'} · Pay ${esc(v.payment_methods||'Cash on Delivery')} · Pick dishes, add your name/address, then order on WhatsApp — the restaurant confirms in chat and you pay them directly (no commission).</p>
+  <p class="muted">${v.menu_last_updated?('Menu last updated '+esc(String(v.menu_last_updated).slice(0,10))):'Menu prices as listed by the restaurant.'} ${v.is_sample?'· SAMPLE menu for demonstration only — ordering is disabled.':v.delivery_enabled?('· Pay '+esc(v.payment_methods||'Cash on Delivery')+' · Pick dishes, add your name/address, then order on WhatsApp — the restaurant confirms in chat and you pay them directly (no commission).'):'· Dine-in / takeaway only — browse the menu here and pay at the restaurant; no delivery order is taken on Zaiqa.'}</p>
   ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${m.available?`<span class="qty"><button class="qty-btn" type="button" onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" onclick="cartAdd(${m.id},1)">+</button></span>`:'<span class="muted">unavailable</span>'} <button class="small ghost" onclick="reportListing(${v.id},'wrong_price',${m.id})">Price wrong?</button></span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   <div class="panel"><h3>Gallery</h3>${v.gallery.length?`<div class="gallery-row">${v.gallery.map(g=>`<img src="${esc(g.url)}" alt="" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">`).join('')}</div>`:'<p class="muted">No gallery photos yet.</p>'}</div>
   <div class="panel"><h3>Reviews</h3>${v.reviews.length?v.reviews.map(r=>`<div style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b> · ${stars(r.overall)} <span class="muted">${r.status==='flagged'?'(flagged for moderation)':''}</span><p>${esc(r.comment)}</p>${r.photo_url?`<p><img src="${esc(r.photo_url)}" alt="Review photo" style="max-width:220px;border-radius:12px" onerror="this.style.display='none'"></p>`:''}${r.admin_reply?`<p class="muted">↩ Admin reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">🚩 Flag this review</button></div>`).join(''):'<p class="muted">No reviews yet — be the first.</p>'}
   <h4>Write a review (customers only, one per vendor)</h4>
-  <form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
+  ${(!me||me.role!=='customer')?`<p class="muted">Reviews are for signed-in customers only. <a href="#/login">Log in</a> or <a href="#/register">register</a> to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
     <div class="row"><div><label>Food (1-5)</label><input name="food" type="number" min="1" max="5" required></div>
     <div><label>Hygiene (1-5)</label><input name="hygiene" type="number" min="1" max="5" required></div>
     <div><label>Value (1-5)</label><input name="value" type="number" min="1" max="5" required></div>
@@ -551,7 +583,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     ${v.delivery_enabled?'<div><label>Delivery (1-5)</label><input name="delivery" type="number" min="1" max="5"></div>':''}</div>
     <label>Comment (10+ characters)</label><textarea name="comment" rows="3" required></textarea>
     <label>Photo (optional — image URL of the dish or place)</label><input name="photo_url" placeholder="https://…">
-    <button class="btn" style="margin-top:10px">Submit review</button><span id="revMsg" class="muted"></span></form></div>`);
+    <button class="btn" style="margin-top:10px">Submit review</button><span id="revMsg" class="muted"></span></form>`}</div>`);
   renderCartBar();
 }
 
@@ -588,7 +620,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   </ul><p><a class="btn" href="#/manager">Go to Manager Panel</a></p></div>`);
 }
 function renderAccount(){
-  if(!me){ app.innerHTML='<p>Please <a href="#/login">log in</a> first to change your password.</p>'; return; }
+  if(!me){ app.innerHTML='<h1>Profile</h1><div class="panel"><p>You are not signed in yet. Log in to see your account, saved places and password settings — or register as a customer in one minute.</p><p><a class="btn" href="#/login">Log in</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   app.innerHTML=`<h1>Account — Change password</h1><div class="panel"><p class="muted">Logged in as ${esc(me.name)} (${esc(me.role)}). Changing your password keeps this session and signs out your other sessions.</p>
   <form onsubmit="doChangePassword(event)"><label>Old password</label><input name="old_password" type="password" required>
   <label>New password (8+ characters)</label><input name="new_password" type="password" required>
@@ -598,6 +630,10 @@ function renderAccount(){
 window.doChangePassword=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('POST','/api/auth/change-password',{current_password:f.old_password.value,new_password:f.new_password.value}); document.getElementById('cpMsg').textContent=' ✓ '+j.message; f.reset(); }
   catch(err){ document.getElementById('cpMsg').textContent=' ✗ '+err.message; } };
+function renderStaff(){
+  if(me && me.role==='staff'){ location.hash='#/manager'; return; }
+  app.innerHTML=`<h1>Staff sign-in</h1><div class="panel"><p>Staff accounts are created by the restaurant manager with an access/setup code sent to the staff member's email. Staff can only manage menu and availability for their assigned vendor.</p><p>${me?'You are signed in as '+esc(me.role)+', not staff.':'Please <a href="#/login">log in</a> with your staff email and password, or activate your setup code on the <a href="#/register">Register page</a>.'}</p><p><a class="btn" href="#/login">Staff log in</a></p></div>`;
+}
 function renderStatic(title, html){ app.innerHTML=`<h1>${title}</h1><div class="panel">${html}</div>`; }
 function renderContact(){
   app.innerHTML=`<h1>Contact Zaiqa</h1><div class="panel"><form onsubmit="sendContact(event)">
@@ -613,7 +649,7 @@ function renderLogin(){
   <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
   <label>Password</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
-  <div id="otpBox"></div><p class="muted">After your password, we email a login code to your Gmail — enter it to reach your dashboard. (The code is only shown on screen when the app runs on a PC with no email connected.)</p>
+  <div id="otpBox"></div><p class="muted">After your password, we email a login code to your email — enter it to reach your dashboard. (The code is only shown on screen when the app runs on a PC with no email connected.)</p>
   <p class="muted">No account yet? <a href="#/register">Register here</a>.</p></div>`;
 }
 window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
@@ -623,7 +659,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('POST','/api/auth/login',window.__loginCreds);
     if(j.needs_login_code){
       const note = j.dev_code ? 'Local development code: <b>'+esc(j.dev_code)+'</b>'
-        : 'A login code was emailed to your Gmail — check your inbox (and spam).';
+        : 'A login code was emailed to your email — check your inbox (and spam).';
       document.getElementById('otpBox').innerHTML=`<div class="ok">${note}</div>
       <form onsubmit="doLoginVerify(event,'${esc(j.email||window.__loginCreds.email)}')"><label>Login code (6 digits)</label><input name="code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button></form>
       <p class="muted"><a href="#" onclick="doLoginResend();return false">Code did not arrive? Send a new one</a></p>`;
@@ -647,31 +683,32 @@ function renderRegister(){
   app.innerHTML=`<h1>Register</h1>
   <div class="panel"><h3>Customer — exactly one contact channel</h3><form onsubmit="doRegCustomer(event)">
   <label>Name</label><input name="name" required>
-  <label><input type="radio" name="ctype" value="email" checked style="width:auto"> Email</label>
-  <label><input type="radio" name="ctype" value="phone" style="width:auto"> Phone (not available yet — use your Gmail)</label>
-  <label>Email (if email chosen)</label><input name="email" type="email">
-  <label>Phone (if phone chosen, e.g. 03001234567)</label><input name="phone">
+  <p class="muted">Choose how we send your verification code:</p>
+  <label><input type="radio" name="ctype" value="email" checked style="width:auto"> Email — code sent to your email</label>
+  <label class="muted"><input type="radio" name="ctype" value="phone" disabled style="width:auto"> Phone — not available yet (coming soon)</label>
+  <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
   <label>Password (8+ characters)</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Register as customer</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
-  <div class="panel"><h3>Manager — your account is created by the Portal Admin</h3><p class="muted">Managers cannot register themselves. Ask the Portal Admin to create your manager account — a setup code will be emailed to your Gmail. Then activate it here.</p>
+  <div class="panel"><h3>Manager — your account is created by the Portal Admin</h3><p class="muted">Managers cannot register themselves. Ask the Portal Admin to create your manager account — a setup code will be emailed to your email. Then activate it here.</p>
   <form onsubmit="doManagerSetup(event)">
   <label>Email (the one the admin used)</label><input name="email" type="email" required>
   <label>Setup code (6 digits, from the email)</label><input name="code" required>
   <label>Your new password (8+ characters)</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Activate manager account</button><span id="msMsg" class="muted"></span></form></div>
-  <div class="panel"><h3>Verify your account</h3><form onsubmit="doVerify(event)">
+  <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
   <label>Email used at registration</label><input name="identifier" required>
   <label>6-digit code</label><input name="code" required>
   <button class="btn" style="margin-top:10px">Verify</button><span id="vMsg" class="muted"></span></form>
   <p class="muted">Didn't get the code? <a href="#" onclick="doRequestCode();return false">Send a new one</a></p></div>`;
 }
 window.doRegCustomer=async(e)=>{ e.preventDefault(); const f=e.target; const ct=f.ctype.value;
-  const body={name:f.name.value,password:f.password.value}; if(ct==='email') body.email=f.email.value; else body.phone=f.phone.value;
+  const body={name:f.name.value,password:f.password.value,email:f.email.value};
   try{ const j=await api('POST','/api/auth/register-customer',body);
     const note = j.dev_code
       ? 'Account created. Local development code: <b>'+esc(j.dev_code)+'</b> — enter it in the verify form below.'
       : 'Account created. We emailed your verification code — enter it in the verify form below.';
     document.getElementById('rcCode').innerHTML=`<div class="ok">${note}</div>`;
+    const vp=document.getElementById('verifyPanel'); if(vp){ vp.hidden=false; const idf=vp.querySelector('input[name="identifier"]'); if(idf&&body.email) idf.value=body.email; vp.scrollIntoView({behavior:'smooth',block:'center'}); }
   }
   catch(err){ document.getElementById('rcMsg').textContent=' ✗ '+err.message; } };
 window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target;
@@ -926,7 +963,7 @@ function paintAdmin(){
     <button class="small" onclick="adminVerifyHalal(${v.id})">Verify halal</button>${v.is_demo?` <button class="small" onclick="adminMarkReal(${v.id})">Mark listing REAL (verified)</button> <span class="badge">SAMPLE</span>`:''}
     <button class="small ghost" onclick="adminEmergencyEdit(${v.id})">Emergency rename</button></td></tr>`).join('')}</table></div>
   <p class="muted">Emergency rename requires a safety reason (5+ characters). Vendor deletion and unassign are not supported by the Vercel API yet.</p></div>`,
-  managers:`<div class="panel"><h3>Create a manager account</h3><p class="muted">Managers cannot register themselves. Create the account here — a setup code is emailed to their Gmail, and they activate it from the Register page with their own password. Then assign their vendor from the Vendors section.</p>
+  managers:`<div class="panel"><h3>Create a manager account</h3><p class="muted">Managers cannot register themselves. Create the account here — a setup code is emailed to their email, and they activate it from the Register page with their own password. Then assign their vendor from the Vendors section.</p>
   <form onsubmit="adminCreateManager(event)"><div class="row"><div><label>Manager name</label><input name="name" required></div><div><label>Manager email</label><input name="email" type="email" required></div></div>
   <button class="btn" style="margin-top:10px">Create manager</button><span id="cmMsg" class="muted"></span></form></div>
   <div class="panel"><h3>Users — suspend / activate</h3>${users.users.map(u=>`<p>#${u.id} ${esc(u.name)} (${esc(u.email||u.phone||'')}) — ${esc(u.role)} — ${esc(u.status)} ${u.role!=='owner'?`<button class="small ghost" onclick="adminUser(${u.id},'suspend')">Suspend</button> <button class="small" onclick="adminUser(${u.id},'activate')">Activate</button>`:''}</p>`).join('')}</div>`,
@@ -974,4 +1011,5 @@ function paintAdmin(){
     catch(e){ alert(e.message); } };
 }
 window.addEventListener('hashchange', render);
+{ const ct=document.getElementById('deliverCityText'); if(ct&&state.city) ct.textContent=state.city; }
 render();

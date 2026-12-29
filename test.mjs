@@ -308,6 +308,25 @@ async function scriptTests(){
   }finally{ fs.rmSync(tmp,{recursive:true,force:true}); }
 }
 
+// v1.2.0 frontend flow regression checks (static, no browser needed)
+{
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const version=JSON.parse(fs.readFileSync(path.join(DIR,'public/version.json'),'utf8'));
+  const pkg=JSON.parse(fs.readFileSync(path.join(DIR,'package.json'),'utf8'));
+  check('halal badge always shown (verified/declared/not verified)',appJs.includes('Halal status not verified')&&appJs.includes('halalBadge(v)'));
+  check('vendor hero fallback, no blank map for sample',appJs.includes('vendor-hero-fallback')&&appJs.includes('hasRealAddress'));
+  check('cart panel qty + remove controls',appJs.includes('cartRemove')&&appJs.includes('cart-line'));
+  check('sample copy has no COD instruction',appJs.includes('Payment: not applicable'));
+  check('stats exclude SAMPLE from approved',appJs.includes('realAll')&&appJs.includes('SAMPLE listings (demo)'));
+  check('register phone disabled + verify staged',appJs.includes('value="phone" disabled')&&appJs.includes('id="verifyPanel" hidden'));
+  check('review form gated for logged-out',appJs.includes('Reviews are for signed-in customers only'));
+  check('search count + clear filters',appJs.includes('resultCount')&&appJs.includes('clearFilters'));
+  check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
+  check('staff route exists',appJs.includes("route==='staff'")&&indexHtml.includes('#/staff'));
+  check('no Gmail copy',!appJs.includes('Gmail'));
+  check('version in sync 1.2.0',version.version==='1.2.0'&&pkg.version==='1.2.0');
+}
 await handlerTests();
 await pgTests();
 await scriptTests();
