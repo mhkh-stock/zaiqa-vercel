@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.11",
+  "version": "1.4.12",
   "buildDate": "2026-12-29",
-  "notes": "Mark as real now works in one guided step: real name, manager and phone together, with a clear result."
+  "notes": "Uploaded dish and restaurant photos now show properly, and settings and listing edits validate more safely."
 }

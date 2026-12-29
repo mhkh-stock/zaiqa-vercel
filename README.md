@@ -421,3 +421,23 @@ by this change.
 - Test-residue cleanup guidance in Admin -> Accounts: suspend TEST
   vendors, unpublish TEST plans, check TEST orders/reviews, delete old
   test accounts, confirm in Audit log.
+
+## v1.4.12 (2026-12-29) grand deep-test fixes (local, not pushed)
+- Uploaded dish/restaurant photos (`/api/uploads?key=...`) were stored
+  but stripped from the public vendor/menu API, so they never showed;
+  `publicImgUrl` now passes our upload route (and http(s)) through for
+  primary/banner/menu/gallery/review images, and manager create /
+  sensitive-update accept an owned upload URL for image fields.
+- Sensitive update requests can no longer blank the restaurant name or
+  delivery phone (refused at request and at admin approval, so old
+  pending requests cannot un-name/un-phone a live listing); image/maps
+  links may still be cleared.
+- Invalid delivery fee / min order on vendor create is a 400 instead
+  of silently storing 0.
+- Settings/vendor/menu/plan booleans are strict: the string "false"
+  is a 400 instead of saving as true.
+- Mutations require `Content-Type: application/json` (415 otherwise),
+  so cross-site simple form posts cannot reach guest order/contact or
+  auth endpoints; `/health` is GET-only.
+- Test suite: the v1.3.4 static block sat after `process.exit` and
+  never ran — moved before the summary; v1.4.12 regression tests added.

@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.11'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.12'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.11',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.12',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -829,11 +829,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.11',version.version==='1.4.11'&&pkg.version==='1.4.11');
+  check('version in sync 1.4.12',version.version==='1.4.12'&&pkg.version==='1.4.12');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.11"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.12"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -947,7 +947,55 @@ async function scriptTests(){
     indexHtml.includes('apple-touch-icon')&&indexHtml.includes('viewport-fit=cover')
     &&indexHtml.includes('name="theme-color"'));
 }
+
+// v1.4.12 grand deep-test regressions
+async function grandTests(){
+  const store=seedStore();
+  store._data.menu_items.find(m=>m.id===2).image_url='/api/uploads?key=menu%2F10%2Fxyz';
+  store._data.vendors.find(v=>v.id===2).primary_image_url='/api/uploads?key=vendor%2F10%2Fabc';
+  const handler=createHandler({store,env:{ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'},
+    now:()=>NOW,sendEmail:async()=>{},
+    blobStore:async()=>({set:async()=>{},get:async()=>new Uint8Array([1]),delete:async()=>{}})});
+  const anon=client(handler);
+  let r=await anon.req('GET','/api/vendors/real-karahi');
+  check('v1412 uploaded menu+primary photos survive public API',
+    r.data.vendor.menu.find(m=>m.id===2).image_url==='/api/uploads?key=menu%2F10%2Fxyz'
+    &&r.data.vendor.primary_image_url==='/api/uploads?key=vendor%2F10%2Fabc',r.data.vendor);
+  const raw=await handler(new Request('https://example.test/api/order-intents',{method:'POST',
+    headers:{'Content-Type':'text/plain','x-nf-client-connection-ip':'10.7.0.9'},
+    body:JSON.stringify({vendor_id:2,customer_name:'Evil',customer_phone:'03001112223',
+      delivery_address:'123 Some Street Lahore',items:[{menu_item_id:2,qty:1}]})}));
+  check('v1412 cross-site text/plain order refused 415, nothing recorded',
+    raw.status===415&&store._data.order_intents.length===0,raw.status);
+  r=await anon.req('DELETE','/health');
+  check('v1412 health is GET-only',r.status===404,r.data);
+  // manager session for settings/listing validation
+  const mgr=client(handler);
+  r=await mgr.req('POST','/api/auth/register-manager',{name:'Grand Mgr',email:'grand-mgr@example.com',password:'grand-pass-123'});
+  r=await mgr.req('POST','/api/auth/verify',{email:'grand-mgr@example.com',code:r.data.dev_code});
+  check('v1412 grand manager verified',r.status===200&&r.data.user.role==='manager',r.data);
+  r=await mgr.req('PATCH','/api/auth/profile',{location_enabled:'false',notifications_enabled:'false'});
+  check('v1412 settings string false is 400, not saved as true',r.status===400,r.data);
+  r=await mgr.req('PATCH','/api/auth/profile',{location_enabled:false,notifications_enabled:false});
+  check('v1412 settings real false saves off',r.status===200&&r.data.user.location_enabled===false&&r.data.user.notifications_enabled===false,r.data);
+  r=await mgr.req('POST','/api/manager/vendors',{name:'Grand Place',category:'Desi',city:'Lahore',
+    delivery_phone:'03009998877',delivery_fee_pkr:-50,min_order_pkr:1.5});
+  check('v1412 invalid delivery fee/min order 400, not silently 0',r.status===400,r.data);
+  r=await mgr.req('POST','/api/manager/vendors',{name:'Grand Place',category:'Desi',city:'Lahore',
+    delivery_phone:'03009998877',delivery_fee_pkr:200,min_order_pkr:500});
+  const gv=r.data.id;
+  check('v1412 valid vendor created for sensitive tests',r.status===201&&!!gv,r.data);
+  r=await mgr.req('PATCH','/api/manager/vendors/'+gv,{name:'',delivery_phone:''});
+  check('v1412 sensitive blank name/phone refused',r.status===400,r.data);
+  r=await mgr.req('PATCH','/api/manager/vendors/'+gv,{open:'false'});
+  check('v1412 vendor open string false is 400',r.status===400,r.data);
+  const v=await store.get('vendors',gv);
+  check('v1412 vendor name/phone intact after refused edits',
+    v.name==='Grand Place'&&v.delivery_phone==='03009998877',v);
+}
+
 await handlerTests();
+await grandTests();
 await pgTests();
 await scriptTests();
 check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes("route==='admin-setup'")
@@ -1064,10 +1112,6 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     appJs.includes('Real restaurant name (no SAMPLE/TEST)')&&appJs.includes('Manager account ID (see Accounts)')
     &&appJs.includes('Not marked real: ')&&appJs.includes('Test-residue cleanup order'));
 }
-console.log(`\n${passed} passed, ${failures.length} failed`);
-for(const f of failures)console.log('FAIL: '+f);
-process.exit(failures.length?1:0);
-
 // v1.3.4 attraction images + frontend bug sweep (static)
 {
   const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
@@ -1087,3 +1131,7 @@ process.exit(failures.length?1:0);
   check('signed-in CSRF also for contact/order/report',coreJs.includes('no cross-site posts as you')&&appJs.includes("'X-CSRF-Token':csrfToken"));
   check('sample ribbon + hero photo styles',stylesCss.includes('.sample-ribbon')&&stylesCss.includes('.hero-art img'));
 }
+console.log(`\n${passed} passed, ${failures.length} failed`);
+for(const f of failures)console.log('FAIL: '+f);
+process.exit(failures.length?1:0);
+
