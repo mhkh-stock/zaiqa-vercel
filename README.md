@@ -131,6 +131,11 @@ account button uses a person icon; Manager tab hidden for customers
 (footer link kept); `#/staff` route explains staff sign-in. SAMPLE seed
 is deterministic (Chapli Kabab House + Burns Road Nihari only).
 
+## v1.2.2 (2026-12-29) update-check fix
+Version fetch gets an 8s AbortController timeout + one retry and
+"Could not check — tap to retry" feedback; chip disabled while a
+manual check runs. No more hung "Checking…" with no prompt.
+
 ## v1.2.1 (2026-12-29) real-user test fixes
 Version chip moved into the footer flow so it never overlays content;
 bottom-nav scroll clearance (`scroll-padding-bottom` + end padding);

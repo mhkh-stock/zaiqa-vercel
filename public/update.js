@@ -3,7 +3,7 @@
 // No external dependencies; inline styles only.
 (function () {
   'use strict';
-  const APP_VERSION="1.2.1";
+  const APP_VERSION="1.2.2";
   var CHECK_MS = 30 * 60 * 1000;
   var scriptSrc = (document.currentScript && document.currentScript.src) || (location.origin + '/update.js');
   var dismissedVersion = null;
@@ -107,11 +107,24 @@
       url = new URL('/version.json', location.origin);
     }
     url.searchParams.set('t', String(Date.now()));
-    return fetch(url.toString(), { cache: 'no-store' })
-      .then(function (res) {
-        if (!res.ok) throw new Error('version check failed: ' + res.status);
-        return res.json();
-      })
+    // 8s timeout + one retry: a hung fetch must never leave a manual
+    // check on "Checking..." with no prompt/feedback (v1.2.1 live bug).
+    function fetchVersion(attempt) {
+      var ctrl = ('AbortController' in window) ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : null;
+      return fetch(url.toString(), { cache: 'no-store', signal: ctrl ? ctrl.signal : undefined })
+        .then(function (res) {
+          if (timer) clearTimeout(timer);
+          if (!res.ok) throw new Error('version check failed: ' + res.status);
+          return res.json();
+        })
+        .catch(function (err) {
+          if (timer) clearTimeout(timer);
+          if (attempt < 1) return fetchVersion(attempt + 1);
+          throw err;
+        });
+    }
+    return fetchVersion(0)
       .then(function (data) {
         var remote = data && data.version;
         if (remote && isNewer(remote, APP_VERSION)) {
@@ -122,7 +135,7 @@
         }
       })
       .catch(function () {
-        if (manual) setChipText('Could not check for updates', true);
+        if (manual) setChipText('Could not check \u2014 tap to retry', true);
       });
   }
 
@@ -154,8 +167,10 @@
         'cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.25);max-width:calc(100vw - 20px);box-sizing:border-box;';
     }
     chip.addEventListener('click', function () {
+      if (chip.disabled) return;
+      chip.disabled = true;
       setChipText('Checking\u2026', false);
-      check(true);
+      check(true).then(function () { chip.disabled = false; }, function () { chip.disabled = false; });
     });
     if (footer) footer.appendChild(chip); else document.body.appendChild(chip);
     check(false);

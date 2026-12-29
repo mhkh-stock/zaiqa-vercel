@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "buildDate": "2026-12-29",
-  "notes": "Real-user test fixes: version chip in footer (no content overlay), bottom-nav scroll clearance, contact form clears + duplicate guard, manager/admin sign-in guidance, smaller vendor hero fallback, city coverage note."
+  "notes": "Update check: 8s timeout + retry + tap-to-retry feedback, no hung Checking state."
 }

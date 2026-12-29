@@ -325,16 +325,17 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists',appJs.includes("route==='staff'")&&indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.2.1',version.version==='1.2.1'&&pkg.version==='1.2.1');
+  check('version in sync 1.2.1',version.version==='1.2.2'&&pkg.version==='1.2.2');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('R2 chip in footer flow, not fixed overlay',updateJs.includes('footer.appendChild(chip)')&&updateJs.includes('APP_VERSION="1.2.1"'));
+  check('R2 chip in footer flow, not fixed overlay',updateJs.includes('footer.appendChild(chip)')&&updateJs.includes('APP_VERSION="1.2.2"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('R4 manager/admin gate guidance',appJs.includes('Manager accounts are created by the Portal Admin')&&appJs.includes('no admin self-registration or access code'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
   check('R6 city coverage note, data-driven list',appJs.includes('More cities appear here as real vendors join'));
+  check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap to retry')&&updateJs.includes('chip.disabled = true'));
 }
 await handlerTests();
 await pgTests();
