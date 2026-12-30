@@ -579,3 +579,8 @@ full-width phone bottom navigation with safe-area spacing so content, toasts
 and cart bar are never covered, responsive 360/390/tablet/desktop layouts,
 dark theme, focus and reduced-motion support. Internal/useless details stay
 hidden from customers; role tools remain inside their own dashboards.
+
+## v1.4.23 (2026-12-30) Calm professional theme
+Softer writing colours and font weights (headings/buttons 600, body 400,
+labels 500), compact subtle offline note instead of the large yellow-bordered
+card, polished header/search/profile, WCAG contrast kept, system + phone.

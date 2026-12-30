@@ -403,7 +403,7 @@ function offlinePanel(){
       ? 'Offline you can see your profile, saved places, cart draft and last orders, search saved restaurants/menus, and save an order draft. It syncs on reconnect — never shown as placed before that.'
       : 'Offline you can see your own dashboard snapshot. Menu/detail edits save as drafts and sync on reconnect. Approvals, payments and order-status changes need internet.')
     : 'Offline as a guest you can browse saved restaurants, menus, plans, download and help, search the saved copy, and keep a cart draft. Login, register and payment need internet; an order can only be saved as a draft.';
-  return `<div class="panel offline-panel"><h3>${offOnline?'Saved drafts waiting to sync':'You are offline'}</h3><p class="muted">${esc(lines)}</p><p class="muted">Last updated on this device: <b>${esc(offStamp(at))}</b>. ${esc(offStaleNote(at))}${q.length?(' '+q.length+' draft(s) waiting to sync.'):''}</p></div>`;
+  return `<div class="panel offline-panel"><h3>${offOnline?'Saved drafts waiting to sync':'You are offline — saved copy'}</h3><p>${esc(lines)}</p><p>Last updated ${esc(offStamp(at))}. ${esc(offStaleNote(at))}${q.length?(' '+q.length+' draft(s) waiting to sync.'):''}</p></div>`;
 }
 
 
