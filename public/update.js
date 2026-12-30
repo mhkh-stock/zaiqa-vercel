@@ -1,4 +1,4 @@
-// Zaiqa real-app update system (v1.4.17), like hasho/MHSI:
+// Zaiqa real-app update system (v1.4.18), like hasho/MHSI:
 // backend-connected check (GET /api/version, fallback /version.json) on
 // load + every 30 min + manual (header Update button),
 // banner when a newer version is live, press Update -> service worker
@@ -6,7 +6,7 @@
 // hash route and cart (localStorage) preserved -> "Updated to vX" toast.
 (function () {
   'use strict';
-  const APP_VERSION="1.4.17";
+  const APP_VERSION="1.4.18";
   var CHECK_MS = 30 * 60 * 1000;
   var dismissedVersion = null;
   var banner = null;
@@ -75,7 +75,8 @@
     hideBanner();
     banner = document.createElement('div');
     banner.setAttribute('role', 'alert');
-    banner.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483646;' +
+    banner.className = 'zq-update-banner';
+    banner.style.cssText = 'position:fixed;top:calc(var(--header-h,156px) + 8px);left:12px;right:12px;z-index:65;border-radius:16px;' +
       'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 12px;' +
       'padding:calc(10px + env(safe-area-inset-top,0px)) 14px 10px;' +
       'background:#14532d;color:#fff;font:500 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
@@ -182,6 +183,22 @@
         throw err;
       });
   }
+  function userBusy() {
+    var el = document.activeElement;
+    return !!(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable));
+  }
+  function maybeAutoApply(remote, notes, manual) {
+    // A stale cached app updates itself (small restart, route + cart
+    // preserved) instead of sitting behind a banner. One attempt per
+    // version per tab session: if that restart still lands stale, or
+    // the user is typing, fall back to the non-overlapping banner.
+    var attempted = null;
+    try { attempted = sessionStorage.getItem('zaiqa-auto-update-attempted'); } catch (e) {}
+    if (manual || userBusy() || attempted === remote) { showBanner(remote, notes); return; }
+    try { sessionStorage.setItem('zaiqa-auto-update-attempted', remote); } catch (e) {}
+    toast('Updating Zaiqa to the latest version\u2026');
+    setTimeout(function () { applyUpdate(remote); }, 900);
+  }
   function check(manual) {
     return fetchVersion(0).then(function (data) {
       var remote = data && data.version;
@@ -189,9 +206,10 @@
       if (remote && !isNewer(remote, APP_VERSION)) latest = null;
       if (remote && isNewer(remote, APP_VERSION)) {
         setHeader('Update', false, true);
-        if (manual || remote !== dismissedVersion) showBanner(remote, data.notes);
+        if (remote !== dismissedVersion) maybeAutoApply(remote, data.notes, manual);
         return true;
       }
+      try { sessionStorage.removeItem('zaiqa-auto-update-attempted'); } catch (e) {}
       setHeader('Update', false, false);
       if (manual) {
         setHeader('Up to date \u2713', true, false);

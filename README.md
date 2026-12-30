@@ -449,6 +449,11 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
 - Menu shows a visible Direct WhatsApp order button (and per-dish WhatsApp order); sample/closed/no-delivery states are honestly disabled.
 - Restaurant page opens with Google Map centred on the restaurant; sample listings show city area only, labelled not a real location.
 
+## v1.4.18 (2026-12-30) Update/search/header fixes
+- Stale cached app auto-applies a newer version once per tab session (route + cart preserved; typing or a failed restart falls back to a banner below the sticky header, never overlapping it).
+- Search/clear/sort/city changes show a loading state at once and never leave stale results; empty results in a city suggest matching places in another city / all Pakistan. Clear search removes only text, Clear filters keeps the city, All Pakistan is its own action.
+- Zaiqa wordmark in the header, Cart + Track links in the header, live header-height tracking for sticky offsets, red still closed dot, “No phone listed” is plain text not a link, map loading/failure states, signed-in notice on Login/Register, and high-contrast plan cards.
+
 ## v1.4.17 (2026-12-30) Live-bug fixes
 - PNG PWA icons (192/512/maskable/apple-touch) + PNG screenshots in the manifest, generated at Vercel build time from base64 text in `scripts/gen-png-assets.mjs` because the GitHub push route is UTF-8 text only and cannot carry binary PNGs; SVG icons remain as fallback.
 - SPA fallback no longer swallows missing static files: `/icon-192.png`-style misses and other file URLs return an honest 404 instead of the app shell; extensionless routes still load the app.

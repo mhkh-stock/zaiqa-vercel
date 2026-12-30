@@ -279,6 +279,8 @@ login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot
 track:'Track order — Zaiqa',cart:'Your cart — Zaiqa',manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
 function syncHeaderHeight(){ const h=document.querySelector('.app-header'); if(h) document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px'); }
 window.addEventListener('resize',syncHeaderHeight);
+if(window.ResizeObserver){ const hdr=document.querySelector('.app-header'); if(hdr) new ResizeObserver(syncHeaderHeight).observe(hdr); }
+requestAnimationFrame(syncHeaderHeight);
 
 // Password show/hide + inline hints on every password field
 // (login, register, reset, change, delete, setup, modal forms).
@@ -365,15 +367,16 @@ async function render(){
     app.innerHTML='<p>Page not found. <a href="#/">Back to directory</a></p>';
   }catch(e){ paint(my, `<div class="err">${esc(e.message)}</div>`); }
 }
-async function loadVendors(){
+async function loadVendors(over){
+  const o=Object.assign({},state,over||{});
   const params=new URLSearchParams();
-  if(state.cat) params.set('category',state.cat);
-  if(state.city) params.set('city',state.city);
-  if(state.q) params.set('q',state.q);
+  if(o.cat) params.set('category',o.cat);
+  if(o.city) params.set('city',o.city);
+  if(o.q) params.set('q',o.q);
   const r=await fetch('/api/vendors?'+params.toString());
   const j=await r.json().catch(()=>({}));
   if(!r.ok) throw new Error(j.error||'Could not load restaurants. Check your connection and try again.');
-  vendorsCache=(j.vendors||[]).map(normalizeVendor); return vendorsCache;
+  const list=(j.vendors||[]).map(normalizeVendor); if(!over) vendorsCache=list; return list;
 }
 window.scrollToVendors=()=>{ const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth'}); };
 window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth',block:'center'}); } return false; };
@@ -384,7 +387,7 @@ window.clearSearch=()=>{ state.q=''; const s=document.getElementById('topSearch'
 window.clearFilters=()=>{ state.q=''; state.cat=''; state.openOnly=false; state.sort='';
   const s=document.getElementById('topSearch'); if(s) s.value='';
   goHome(); };
-window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; scrollToResults=true;
+window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; if(s)s.setAttribute('aria-busy','true'); scrollToResults=true;
   // Search results live on the home page: from any other page, go home
   // through the route instead of painting home content under a vendor URL
   // (which also left the page stuck when the URL never changed).
@@ -468,9 +471,18 @@ function renderDownload(){paint(renderSeq,`<h1>Download Zaiqa Pakistan</h1>${dow
 <div class="panel"><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
 <div class="panel"><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
 <p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p>`);}
+let homeSeq=0;
 async function renderHome(my){ my = my ?? ++renderSeq;
+  const seq=++homeSeq;
+  // Replace stale results at once with a loading state: searching,
+  // clearing, sorting or changing city must never leave the previous
+  // result set on screen looking like the new answer.
+  paint(my, `<div class="loading-box" role="status" aria-live="polite" aria-busy="true"><span class="spinner" aria-hidden="true"></span>${state.q?('Searching for “'+esc(state.q)+'”'+(state.city?(' in '+esc(state.city)):'')+'…'):'Loading places…'}</div>`);
   const cats=await fetch('/api/categories'+(state.city?('?city='+encodeURIComponent(state.city)):'')).then(r=>r.json()).catch(()=>({categories:[]}));
+  if(seq!==homeSeq||my!==renderSeq) return;
   const list=await loadVendors();
+  if(seq!==homeSeq||my!==renderSeq) return;
+  const sBusy=document.getElementById('topSearch'); if(sBusy)sBusy.removeAttribute('aria-busy');
   if(!state.cat&&!state.city&&!state.q) allVendorsCache=list;
   const q = state.q.toLowerCase();
   const priceTextOf=(v)=>v.price_from_pkr==null?'Prices on menu page'
@@ -481,7 +493,19 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   if(sort==='rating') shown.sort((a,b)=>(b.v.ratings.overall??-1)-(a.v.ratings.overall??-1));
   else if(sort==='reviews') shown.sort((a,b)=>b.v.ratings.count-a.v.ratings.count);
   else if(sort==='name') shown.sort((a,b)=>a.v.name.localeCompare(b.v.name));
-  const hasFilters=!!(state.q||state.cat||state.city||state.openOnly);
+  const hasFilters=!!(state.cat||state.openOnly||state.sort);
+  // Cross-city suggestion: nothing here, but the same search matches
+  // elsewhere — say so and offer that city instead of a dead end.
+  let crossCity='';
+  if(!shown.length && state.city && (state.q||state.cat)){
+    try{ const elsewhere=await loadVendors({city:''});
+      if(seq!==homeSeq||my!==renderSeq) return;
+      const others=elsewhere.filter(v=>v.city&&v.city!==state.city&&(!state.openOnly||v.open_now));
+      if(others.length){ const byCity={}; others.forEach(v=>byCity[v.city]=(byCity[v.city]||0)+1);
+        const best=Object.entries(byCity).sort((a,b)=>b[1]-a[1])[0];
+        crossCity=`<div class="panel cross-city"><p>No matches in <b>${esc(state.city)}</b>, but ${others.length} place${others.length===1?'':'s'} match${others.length===1?'es':''} elsewhere — most in <b>${esc(best[0])}</b> (${best[1]}).</p><p><button class="btn" type="button" onclick="setCity(decodeURIComponent('${encodeURIComponent(best[0])}'))">Show ${esc(best[0])}</button> <button class="btn" type="button" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="setCity('')">Search all Pakistan</button></p></div>`; }
+    }catch(e){}
+  }
   const cards = shown.map(({v,d})=>{
     let dishLine='';
     if(q){ const hit=d.dishes.find(di=>di.name.toLowerCase().includes(q)); if(hit) dishLine=`<p class="dish-match">Serves: ${esc(hit.name)} — PKR ${hit.price}</p>`; }
@@ -509,7 +533,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   <div class="section-head"><h2>Categories</h2><button class="see-all" type="button" onclick="setCategory('')">See All</button></div>
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
-  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):hasFilters?' for current filters':''}</span>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button>':''}
+  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''}${hasFilters?' · filters on':''}</span>${state.q?'<button class="small ghost" type="button" title="Remove only the search text; city and filters stay" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost" type="button" title="Remove category, open-now and sort; your city stays" onclick="clearFilters()">Clear filters</button>':''}${state.city?'<button class="small ghost" type="button" title="Show every city" onclick="setCity(\'\')">All Pakistan</button>':''}
     <span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly?'':' ghost'}" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
     <select id="sortSel" style="width:auto" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
@@ -517,7 +541,8 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="reviews"${sort==='reviews'?' selected':''}>Most reviewed</option>
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
     </select></span></div>
-  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):'<div class="panel"><p class="muted">No restaurants match your search yet.</p><button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button></div>'}</div>
+  ${crossCity}
+  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="small ghost" type="button" onclick="setCity(\'\')">Search all Pakistan</button>':''}</p></div>`}</div>
   <div class="panel"><h3>Own a restaurant?</h3><p class="muted">See live <a href="#/offers">Plans &amp; pricing</a> — register as “I own a restaurant”, choose a plan, and go public after approval.</p><p><a class="btn" href="#/offers">Plans &amp; pricing</a></p></div>
   ${downloadPanel()}
   <div class="panel"><h3>Stay in the loop</h3><p class="muted">New restaurants and food updates, now and then.</p><form onsubmit="subscribe(event)"><label>Email</label><input name="email" type="email" required placeholder="you@example.com"><button class="btn" style="margin-top:10px">Subscribe</button><span id="nlMsg" class="muted"></span></form>
@@ -731,7 +756,9 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const hasRealAddress=!v.is_sample && !!(v.address&&v.address.trim());
   paint(my, `
   <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
-    <iframe src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+    <div class="map-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span> Loading map…</div>
+    <iframe src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
+    <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps below.</div>
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
       <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
@@ -752,7 +779,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <p>${v.is_sample?'<span class="badge">Sample — not a real restaurant</span>':''}${halalBadge(v)} ${v.certificates&&v.certificates.length?v.certificates.map(c=>`<span class="badge halal">✓ ${esc(c.cert_type)} verified</span>`).join(' '):''}</p>
     <p class="muted">${v.is_sample?'Ordering is off for sample listings.':v.delivery_enabled?('Accepts: '+esc(v.payment_methods||'Cash on Delivery')):'Payment: pay at the restaurant (dine-in / takeaway).'}</p>
     <div class="rider-actions">
-      ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<a class="msg" href="#/contact">No phone listed</a>`}
+      ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<span class="msg no-phone" aria-disabled="true" title="This restaurant has not listed a phone number">No phone listed</span>`}
       <a class="msg" href="#/contact">✉ Contact Zaiqa</a>
     </div>
     <p>${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}
@@ -1066,10 +1093,15 @@ function renderAdminSetup(){
       csrfToken=j.csrf_token||csrfToken; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash='#/account'; }
     catch(err){ msg.textContent=' ✗ '+err.message; } };
 }
+function signedInNotice(){
+  if(!me) return '';
+  const role={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
+  return `<div class="ok signed-in-notice" role="status">You are already signed in as <b>${esc(me.name)}</b> (${esc(role)}${me.email?' · '+esc(me.email):''}). <a href="#/account">Go to your Profile</a> — or log out below to use a different account. <button class="small" type="button" onclick="logout()">Log out</button></div>`;
+}
 async function renderLogin(){
   const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({}));
   const codeCopy=health.email_configured?'We\'ll email you a login code to finish signing in.':'Sign in with your email and password.';
-  app.innerHTML=`<h1>Log in</h1><div class="panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
+  app.innerHTML=`<h1>Log in</h1>${signedInNotice()}<div class="panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
   <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
   <label>Password</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
@@ -1131,7 +1163,7 @@ window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelec
   }catch(err){ document.getElementById('rpMsg').textContent=' ✗ '+err.message; }
   finally{ btn.disabled=false; } };
 async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_configured;
-  app.innerHTML=`<h1>Register</h1>
+  app.innerHTML=`<h1>Register</h1>${signedInNotice()}
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="regChoice('manager')">I own a restaurant</button></p>

@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.17",
+  "version": "1.4.18",
   "buildDate": "2026-12-30",
-  "notes": "PNG app icons and screenshots, honest 404s, clear search keeps your city, friendlier restaurant-not-found page, dismissible messages, password show/hide with hints, and yearly plan totals."
+  "notes": "Faster auto-update, clearer search and city suggestions, Zaiqa wordmark, map loading state, signed-in notices, readable plan cards, and Cart/Track in the header."
 }
