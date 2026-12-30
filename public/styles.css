@@ -1716,3 +1716,20 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,
  .hero::after{background:linear-gradient(0deg,rgba(3,28,15,.88) 0%,rgba(3,28,15,.55) 40%,rgba(3,28,15,.08) 68%,rgba(3,28,15,0) 82%)}
  .hero-text{width:100%}
 }
+
+/* ---------- v1.4.63 hero: natural, professional, decent ----------
+   No glass box, no heavy glow: natural photo, calm typography,
+   honest spacing like a real food brand. Words sit directly on
+   a soft natural gradient; one clear amber action. */
+.hero-text{background:transparent;border:0;backdrop-filter:none;
+  padding:0;max-width:600px}
+.hero-text h1{font-size:clamp(38px,4.6vw,56px);font-weight:650;
+  letter-spacing:-.02em;line-height:1.08;text-shadow:0 1px 12px rgba(0,0,0,.35)}
+.hero-text p{font-size:17px;line-height:1.55;max-width:480px;
+  margin:14px 0 22px;color:rgba(255,255,255,.95)}
+.hero .cta-orange{padding:14px 26px;font-size:16px;font-weight:600}
+.hero-key-actions{margin-top:14px;gap:10px}
+@media(max-width:720px){
+ .hero-text h1{font-size:34px}
+ .hero-text p{font-size:15.5px;margin:12px 0 18px}
+}
