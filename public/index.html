@@ -58,11 +58,12 @@
     <div class="header-left">
       <a class="brand" href="#/" aria-label="Zaiqa home"><span class="avatar" id="avatarBox">Z</span><span class="wordmark">Zaiqa</span></a>
       <div class="deliver-to">
-        <span class="deliver-label">Location</span>
-        <button class="deliver-city" id="deliverCityBtn" type="button">
-          <span id="deliverCityText">All Pakistan</span> <span class="chev">▾</span>
+        <button class="deliver-city" id="deliverCityBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="cityMenu" aria-label="Choose location">
+          <svg class="loc-pin" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          <span class="loc-text"><span class="deliver-label">Location</span><span id="deliverCityText">All Pakistan</span></span>
+          <span class="chev" aria-hidden="true">▾</span>
         </button>
-        <div class="city-menu" id="cityMenu" hidden></div>
+        <div class="city-menu" id="cityMenu" role="listbox" aria-label="Choose location" hidden></div>
       </div>
     </div>
     <nav class="desktop-nav" aria-label="Main navigation">

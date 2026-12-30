@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.25",
+  "version": "1.4.26",
   "buildDate": "2026-12-30",
   "notes": "Single-position navigation: no duplicate buttons in header, bottom nav or footer."
 }

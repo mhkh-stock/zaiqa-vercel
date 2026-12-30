@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.25'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.26'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.25',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.26',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -258,6 +258,42 @@ async function handlerTests(){
 
   // v1.4.8 easy secret role entry: owner routing + no admin self-register
   check('v1.4.8 owner lands Profile, Admin dashboard inside only',r.data.user.home==='#/account'&&r.data.user.dashboard==='#/admin',r.data.user);
+  // v1.4.26 admin-managed locations
+  r=await anon.req('GET','/api/locations');
+  check('v1426 guest locations seeded from vendor cities + Peshawar/Karachi',
+    r.status===200&&r.data.all_pakistan===true
+    &&['Peshawar','Karachi','Lahore'].every(n=>r.data.locations.some(l=>l.name===n&&l.published)),r.data);
+  check('v1426 location vendor counts',r.data.locations.find(l=>l.name==='Peshawar').vendor_count>=2,r.data.locations);
+  for(const [m,path,body] of [['GET','/api/admin/locations'],['POST','/api/admin/locations',{name:'Islamabad'}],
+      ['PATCH','/api/admin/locations/1',{published:false}],['DELETE','/api/admin/locations/1',{}]]){
+    const gr=await anon.req(m,path,body);
+    check('v1426 guest blocked '+m+' '+path,gr.status===401,gr.status);
+  }
+  r=await owner.req('POST','/api/admin/locations',{name:'All Pakistan'});
+  check('v1426 All Pakistan reserved',r.status===400,r.data);
+  r=await owner.req('POST','/api/admin/locations',{name:'peshawar'});
+  check('v1426 duplicate location 409',r.status===409,r.data);
+  r=await owner.req('POST','/api/admin/locations',{name:'Islamabad',sort_order:5,published:true});
+  check('v1426 admin adds location',r.status===201&&r.data.location.name==='Islamabad',r.data);
+  const isbId=r.data.id;
+  r=await anon.req('GET','/api/locations');
+  check('v1426 new location first by sort_order',r.data.locations[0].name==='Islamabad',r.data.locations);
+  r=await owner.req('PATCH','/api/admin/locations/'+isbId,{published:false});
+  check('v1426 admin unpublishes location',r.status===200&&r.data.location.published===false,r.data);
+  r=await anon.req('GET','/api/locations');
+  check('v1426 unpublished hidden from guest',!r.data.locations.some(l=>l.name==='Islamabad'),r.data.locations);
+  r=await owner.req('PATCH','/api/admin/locations/'+isbId,{name:'Rawalpindi',published:true});
+  check('v1426 admin edits location',r.status===200&&r.data.location.name==='Rawalpindi',r.data);
+  r=await owner.req('GET','/api/admin/locations');
+  const pesh=r.data.locations.find(l=>l.name==='Peshawar');
+  r=await owner.req('DELETE','/api/admin/locations/'+pesh.id,{});
+  check('v1426 delete guard vendors use it',r.status===409&&/restaurant/.test(r.data.error),r.data);
+  r=await owner.req('DELETE','/api/admin/locations/'+isbId,{});
+  check('v1426 admin deletes unused location',r.status===200&&r.data.deleted==='Rawalpindi',r.data);
+  check('v1426 location audit entries',store._data.audit_log.some(a=>a.action==='location_created')
+    &&store._data.audit_log.some(a=>a.action==='location_updated')
+    &&store._data.audit_log.some(a=>a.action==='location_deleted'));
+
   r=await anon.req('POST','/api/auth/register-manager',{name:'Fake Admin',email:'owner@example.com',password:'password123'});
   check('v1.4.8 admin email cannot self-register as manager',r.status===409,r.data);
   r=await anon.req('POST','/api/auth/register-customer',{name:'Fake Admin',email:'owner@example.com',password:'password123'});
@@ -279,6 +315,8 @@ async function handlerTests(){
   check('v1.4.8 onboarding after add: approval waiting',r.data.steps[0].status==='done'&&r.data.steps[3].status==='waiting'&&r.data.is_public===false,r.data);
   r=await anon.req('GET','/api/vendors?q=Owner%20Place');
   check('v1.4.8 pending self-registered restaurant not public',!r.data.vendors.some(v=>v.id===ownVid),r.data);
+  r=await own1.req('POST','/api/manager/vendors',{name:'Nowhere Place',category:'Desi',city:'Nowhere City',delivery_phone:'03015556668'});
+  check('v1426 manager city must be published location',r.status===400,r.data);
   r=await own1.req('POST',`/api/admin/vendors/${ownVid}/approve`,{});
   check('v1.4.8 manager cannot approve own restaurant',r.status===401,r.data);
   r=await own1.req('POST','/api/manager/payments',{vendor_id:ownVid,plan:'Basic',method:'JazzCash',reference_text:'OWN-REF-1'});
@@ -323,6 +361,7 @@ async function handlerTests(){
   const mgrId=r.data.user.id;
   // assign existing real vendor to manager for payment flow
   await store.update('vendors',2,{manager_id:mgrId});
+  await owner.req('POST','/api/admin/locations',{name:'Multan',published:true});
   r=await mgr.req('POST','/api/manager/vendors',{name:'New Place',category:'BBQ',city:'Multan',
     delivery_phone:'03019876543',google_maps_url:'javascript:alert(1)'});
   check('javascript: URL rejected',r.status===400,r.data);
@@ -632,6 +671,7 @@ async function handlerTests(){
     r=await cm.req('POST','/api/auth/login',{email:'chain-mgr@restaurant.pk',password:'chainmanager123'});
     r=await cm.req('POST','/api/auth/login-verify',{email:'chain-mgr@restaurant.pk',code:r.data.dev_code});
     check('v144 chain manager signed in',r.status===200,r.data);
+    await owner.req('POST','/api/admin/locations',{name:'Gujranwala',published:true});
     r=await cm.req('POST','/api/manager/vendors',{name:'Chain Foods',category:'Desi',city:'Gujranwala',delivery_phone:'03001234568',delivery_enabled:true,delivery_fee_pkr:100});
     check('v144 manager submits restaurant pending',r.status===201&&r.data.status==='pending',r.data);
     const cvId=r.data.id;
@@ -1214,16 +1254,16 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.25',version.version==='1.4.25'&&pkg.version==='1.4.25');
+  check('version in sync 1.4.26',version.version==='1.4.26'&&pkg.version==='1.4.26');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.25"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.26"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
-  check('city list data-driven, clean note',appJs.includes('More cities coming soon'));
+  check('city list admin-managed locations',appJs.includes("/api/locations")&&appJs.includes('Choose location')&&appJs.includes('cityOptionsHtml'));
   check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap Update to retry')&&updateJs.includes('headerBtn.disabled = true'));
   // v1.4.16 header/status/toast/reviews/categories
   check('v1415 header height + compact desktop nav no overlap',stylesCss.includes('--header-h:156px')&&stylesCss.includes('max-width:1140px')&&stylesCss.includes('.city-menu{top:calc(100% + 10px)'));
@@ -1495,7 +1535,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     tabKeys('function paintManager()')==='overview,orders,menu,gallery,details,hours,payments,requests,certificates,reviews,reports,staff',
     tabKeys('function paintManager()'));
   check('v1.4.10 admin tab order',
-    tabKeys('function paintAdmin()')==='overview,vendors,approvals,plans,payments,orders,reports,reviews,messages,managers,audit',
+    tabKeys('function paintAdmin()')==='overview,vendors,approvals,plans,locations,payments,orders,reports,reviews,messages,managers,audit',
     tabKeys('function paintAdmin()'));
   check('v1.4.10 staff tabs orders before menu',
     seq(appJs,["['orders','Orders'","['menu','Menu availability'"]));
@@ -1590,6 +1630,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     check('v1425 bottom nav Home/Search/Cart/Orders/Profile only',bnav.includes('data-bnav="home"')&&bnav.includes('id="bnavSearch"')&&bnav.includes('data-bnav="cart"')&&bnav.includes('>Orders<')&&bnav.includes('data-bnav="profile"')&&!bnav.includes('saved')&&!bnav.includes('register'));
     check('v1425 desktop nav Home/Saved only, header single cart/orders/account',dnav.includes('data-bnav="home"')&&dnav.includes('data-bnav="saved"')&&!/#\/(cart|track|login|register|account)/.test(dnav)&&(idx.match(/href="#\/cart"/g)||[]).length===2&&(idx.match(/href="#\/login"/g)||[]).length===1&&!idx.includes('href="#/register"')&&idx.includes('id="accountLabel"'));
   }
+  check('v1426 professional location selector system+phone',indexHtml.includes('aria-haspopup="listbox"')&&indexHtml.includes('loc-pin')&&stylesCss.includes('v1.4.26 professional location selector')&&stylesCss.includes('.city-row.selected')&&stylesCss.includes('@media(max-width:640px)')&&appJs.includes('aria-expanded'));
+  check('v1426 admin locations tab + manager dropdown',appJs.includes("['locations','Locations']")&&appJs.includes('adminCreateLocation')&&appJs.includes('adminLocationDelete')&&appJs.includes('<select name="city" required>${cityOptionsHtml'));
   check('v1423 offline compact subtle',stylesCss.includes('.offline-panel{border:1px solid var(--line)')&&!stylesCss.includes('.offline-panel{border:2px solid #ffca28;background:#fffdf5}\\nbody')&&appJs.includes('saved copy'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

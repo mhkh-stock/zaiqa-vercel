@@ -840,35 +840,68 @@ document.getElementById('topSearch').addEventListener('input',e=>{
 });
 const searchClearBtn=document.getElementById('searchClear');
 if(searchClearBtn) searchClearBtn.onclick=()=>clearSearch();
+
+let locationsCache=null;
+async function fetchLocations(force){
+  if(locationsCache&&!force) return locationsCache;
+  try{ const j=await api('GET','/api/locations');
+    locationsCache=(j.locations||[]).filter(l=>l&&l.name); }
+  catch(e){ locationsCache=locationsCache||[]; }
+  return locationsCache;
+}
+function cityOptionsHtml(current){
+  const list=(locationsCache||[]).map(l=>l.name);
+  if(current&&!list.some(n=>n.toLowerCase()===String(current).toLowerCase())) list.unshift(current);
+  if(!list.length) return '<option value="">No locations published yet — ask Zaiqa admin</option>';
+  return list.map(n=>`<option value="${esc(n)}"${n===current?' selected':''}>${esc(n)}</option>`).join('');
+}
 async function buildCityMenu(){
   const menu=document.getElementById('cityMenu'); if(!menu) return;
-  menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>';
-  try{
-    const j=await fetch('/api/vendors').then(r=>r.json());
-    allVendorsCache=(j.vendors||[]).map(normalizeVendor);
-    const cities=[...new Set(allVendorsCache.map(v=>v.city).filter(Boolean))].sort();
-    menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>'
-      +cities.map(c=>`<button type="button" onclick="setCity(decodeURIComponent('${encArg(c)}'))">${esc(c)}</button>`).join('')
-      +(cities.length?'<div class="city-note">More cities coming soon.</div>':'<button type="button" disabled>No city listings yet</button>');
-  }catch(e){ /* All Pakistan stays available */ }
+  const btn=document.getElementById('deliverCityBtn');
+  const row=(name,count,sub)=>{ const sel=(state.city||'')===name;
+    return `<button type="button" role="option" aria-selected="${sel}" class="city-row${sel?' selected':''}" onclick="setCity(decodeURIComponent('${encArg(name)}'))"><span class="city-row-main"><span class="city-row-name">${esc(name||'All Pakistan')}</span><span class="city-row-sub">${esc(sub)}</span></span>${count!=null?`<span class="city-count">${count} place${count===1?'':'s'}</span>`:''}<span class="city-check" aria-hidden="true">${sel?'✓':''}</span></button>`; };
+  menu.innerHTML='<div class="city-menu-head">Choose location</div><div class="city-note">Loading locations…</div>';
+  const locations=await fetchLocations(true);
+  let list=locations;
+  if(!list.length){ // offline/older server fallback: cities from saved listings
+    try{ const j=await fetch('/api/vendors').then(r=>r.json());
+      allVendorsCache=(j.vendors||[]).map(normalizeVendor);
+      const byCity={}; allVendorsCache.forEach(v=>{ if(v.city)byCity[v.city]=(byCity[v.city]||0)+1; });
+      list=Object.keys(byCity).sort().map(name=>({name,vendor_count:byCity[name]}));
+    }catch(e){ list=[]; }
+  }
+  const total=list.reduce((a,l)=>a+Number(l.vendor_count||0),0);
+  menu.innerHTML='<div class="city-menu-head">Choose location</div>'
+    +row('',total||null,'Everywhere in Pakistan')
+    +(list.length?list.map(l=>row(l.name,Number(l.vendor_count||0),'Restaurants in '+l.name)).join('')
+      :'<div class="city-note">No locations published yet.</div>')
+    +'<div class="city-note">Zaiqa never uses GPS — you choose the city.</div>';
+  if(btn) btn.setAttribute('aria-expanded',menu.hidden?'false':'true');
 }
 document.getElementById('deliverCityBtn').onclick=(e)=>{
   e.stopPropagation();
   const menu0=document.getElementById('cityMenu');
   if(!prefs.location){ menu0.innerHTML='<div class="city-note">Location is off, so Zaiqa shows All Pakistan and does not use your city. Turn it on in '+(me?'<a href="#/account">Profile → Settings</a>':'<a href="#/login">Login</a> → Profile → Settings')+'. Zaiqa never uses GPS.</div>'; menu0.hidden=!menu0.hidden; return; }
-  buildCityMenu();
   const menu=document.getElementById('cityMenu');
   menu.hidden=!menu.hidden;
+  e.currentTarget.setAttribute('aria-expanded',menu.hidden?'false':'true');
+  if(!menu.hidden) buildCityMenu();
 };
 document.addEventListener('click',e=>{
   const menu=document.getElementById('cityMenu');
-  if(menu && !menu.hidden && !e.target.closest('#cityMenu') && !e.target.closest('#deliverCityBtn')) menu.hidden=true;
+  if(menu && !menu.hidden && !e.target.closest('#cityMenu') && !e.target.closest('#deliverCityBtn')){
+    menu.hidden=true; document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false'); }
 });
+document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
+  const menu=document.getElementById('cityMenu');
+  if(menu&&!menu.hidden){ menu.hidden=true;
+    const b=document.getElementById('deliverCityBtn'); b?.setAttribute('aria-expanded','false'); b?.focus(); } });
 window.setCity=(city)=>{ if(!prefs.location){ state.city=''; return; }
   state.city=city||'';
   try{ if(state.city) localStorage.setItem('zaiqa-city',state.city); else localStorage.removeItem('zaiqa-city'); }catch(e){}
   document.getElementById('deliverCityText').textContent = state.city||'All Pakistan';
   const menu=document.getElementById('cityMenu'); if(menu) menu.hidden=true;
+  document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false');
   goHome();
 };
 window.setCategory=(cat)=>{ state.cat=cat||''; goHome(); };
@@ -1833,11 +1866,11 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     const [urJ,rpJ]=await Promise.all([api('GET','/api/manager/update-requests').catch(()=>({update_requests:[]})),api('GET','/api/manager/reports').catch(()=>({reports:[]}))]); mv.update_requests=(urJ.update_requests||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.reports=(rpJ.reports||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.gallery=mv.gallery_all||mv.gallery; mv.certificates=mv.certificates.filter(x=>Number(x.vendor_id)===Number(mv.id));
     const staffJ=await api('GET','/api/manager/staff?vendor_id='+mv.id).catch(()=>({staff:[]})); mv.staff=staffJ.staff||[];
   }
-  if(!j.vendor){
+  if(!j.vendor){ await fetchLocations(true);
     paint(my, `<h1>Restaurant dashboard</h1><p class="muted">No vendor assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your restaurant</h3><form onsubmit="submitVendor(event)">
     <label>Business name</label><input name="name" required>
     <div class="row"><div><label>Category</label><select name="category"><option>Desi</option><option>BBQ</option><option>Karahi</option><option>Fast Food</option><option>Sweets</option><option>Chinese</option><option>Bakery</option><option>Beverages</option></select></div>
-    <div><label>City</label><input name="city" required></div></div>
+    <div><label>Location (city)</label><select name="city" required>${cityOptionsHtml('')}</select></div></div>
     <label>Area</label><input name="area"><label>Address</label><input name="address">
     <label>Description</label><textarea name="description" rows="3"></textarea>
     <label>Delivery phone</label><input name="delivery_phone"><label>Google Maps URL</label><input name="google_maps_url">
@@ -1851,7 +1884,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
       try{ await api('POST','/api/manager/vendors',body); renderManager(); }catch(err){ document.getElementById('svMsg').textContent=' ✗ '+err.message; } };
     return;
   }
-  mgrPlans=await fetchPlans();
+  mgrPlans=await fetchPlans(); await fetchLocations(true);
   mgrData=j; paintManager();
 }
 function paintManager(){
@@ -1874,7 +1907,7 @@ function paintManager(){
   details:`<div class="panel"><h3>Edit details</h3><p class="muted">Description, area, address, city, category, open/closed and delivery settings change here instantly. Name, maps link, delivery phone, images need a Zaiqa-approved update request (see Update requests).</p>
   <form onsubmit="editDetails(event,${v.id})">
     <div class="row"><div><label>Category</label><select name="category">${catOpts}</select></div>
-    <div><label>City</label><input name="city" value="${esc(v.city)}" required></div></div>
+    <div><label>Location (city)</label><select name="city" required>${cityOptionsHtml(v.city)}</select></div></div>
     <label>Area</label><input name="area" value="${esc(v.area||'')}">
     <label>Address</label><input name="address" value="${esc(v.address||'')}">
     <label>Description</label><textarea name="description" rows="3">${esc(v.description||'')}</textarea>
@@ -2001,11 +2034,11 @@ function paintManager(){
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML='<div class="err">This area is for the Zaiqa team only.</div>'; return; }
-  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, auditJ, ordersJ] = await Promise.all([
+  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, locationsJ, auditJ, ordersJ] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),
     api('GET','/api/admin/update-requests'), api('GET','/api/admin/reviews'),
     api('GET','/api/admin/certificates'), api('GET','/api/admin/gallery'), api('GET','/api/admin/users'), api('GET','/api/admin/contacts'),
-    api('GET','/api/admin/plans'), api('GET','/api/admin/audit-log').catch(()=>({log:[]})), api('GET','/api/admin/order-intents').catch(()=>({order_intents:[]})),
+    api('GET','/api/admin/plans'), api('GET','/api/admin/locations').catch(()=>({locations:[]})), api('GET','/api/admin/audit-log').catch(()=>({log:[]})), api('GET','/api/admin/order-intents').catch(()=>({order_intents:[]})),
   ]).catch(e=>{ paint(my, `<div class="err">${esc(e.message)}</div>`); return []; });
   if(!vendors) return;
   // Vercel API has no admin totals/activity/audit-log endpoints yet:
@@ -2033,12 +2066,12 @@ async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
       .map(v=>({name:v.name,city:v.city,avg_overall:v.ratings.overall,n:v.ratings.count})),
     category_totals:Object.entries(catTotals).map(([category,n])=>({category,n})),
     stale_menus:[]};
-  adminData={rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, ordersJ};
+  adminData={rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, locationsJ, ordersJ};
   paintAdmin();
 }
 function paintAdmin(){
   const my=adminMy, d=adminData; if(!d) return;
-  const {rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, ordersJ}=d;
+  const {rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, locationsJ, ordersJ}=d;
   const t=rep.totals;
   const pendingVendors=vendors.vendors.filter(v=>v.status==='pending'||v.status==='pending_update').length;
   const pendingPays=pays.payments.filter(p=>p.status==='pending').length;
@@ -2086,6 +2119,11 @@ function paintAdmin(){
   <div><label>Description (optional)</label><input name="description" placeholder="e.g. For new restaurants"></div>
   <div><label><input type="checkbox" name="published" style="width:auto" checked> Publish now (untick = draft)</label></div></div>
   <button class="btn" style="margin-top:10px">Add plan</button><span id="planMsg" class="muted"></span></form></div>`,
+  locations:`<div class="panel"><h3>Locations</h3><p class="muted">These are the cities customers choose at the top of Zaiqa and managers choose for their restaurant. <b>All Pakistan</b> is built in. Unpublish to hide a location without deleting it. A location used by restaurants cannot be deleted — move those restaurants first. Renaming updates its restaurants automatically.</p>
+  ${(locationsJ.locations||[]).map(l=>`<p class="loc-admin-row"><span><b>${esc(l.name)}</b> <span class="muted">· ${Number(l.vendor_count||0)} restaurant(s) · order ${Number(l.sort_order||100)} · ${l.published?'Published':'Hidden'}</span></span><span><button class="small" onclick="adminLocationEdit(${l.id},decodeURIComponent('${encArg(l.name)}'),${Number(l.sort_order||100)},${l.published?1:0})">Edit</button> <button class="small" onclick="adminLocationToggle(${l.id},${l.published?0:1})">${l.published?'Unpublish':'Publish'}</button> <button class="small danger" onclick="adminLocationDelete(${l.id},decodeURIComponent('${encArg(l.name)}'))">Delete</button></span></p>`).join('')||'<p class="muted">No locations yet — add your first city below.</p>'}
+  <form onsubmit="adminCreateLocation(event)"><div class="row"><div><label>New location (city)</label><input name="name" required maxlength="60" placeholder="e.g. Islamabad"></div><div><label>Order (lower first)</label><input name="sort_order" type="number" min="0" max="100000" value="100"></div>
+  <div><label><input type="checkbox" name="published" style="width:auto" checked> Publish now</label></div></div>
+  <button class="btn" style="margin-top:10px">Add location</button><span id="locMsg" class="muted"></span></form></div>`,
   payments:`<div class="panel"><h3>Payments — verify before a plan starts</h3><p class="muted">Manual payments only (no card gateway): check the reference/proof against your JazzCash/Easypaisa/bank, then Approve — the plan starts that day if the restaurant is approved; before approval the days are banked and the clock starts on approval. Reject needs a reason the manager can see.</p>${pays.payments.map(p=>`<p>#${p.id} Manager #${p.manager_id} · Vendor #${p.vendor_id||'—'} — ${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} PKR ${Number(p.amount_pkr).toLocaleString()} — ${esc(p.method)} — ref <b>${esc(p.reference_text||'')}</b>${p.note?' — '+esc(p.note):''} — <b>${esc(p.status)}</b> ${p.proof_path?`<a href="/api/uploads?key=${encodeURIComponent(p.proof_path)}" target="_blank" rel="noopener">View proof</a>`:''} ${p.status==='pending'?`<button class="small" onclick="adminPay(${p.id},'approve')">${(()=>{const vv=vendors.vendors.find(x=>Number(x.id)===Number(p.vendor_id));return vv&&vv.status==='approved'?'Verify &amp; start plan':'Verify payment (days banked until approval)';})()}</button> <button class="small ghost" onclick="adminPay(${p.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No payments yet. When a manager pays for a plan and submits the reference/proof, it will appear here for your verification — nothing goes public on payment alone.</p>'}</div>`,
   approvals:`<div class="panel"><h3>Certificates</h3><p class="muted">Files are private (admin + uploading manager). Approving shows a certificate badge on the public page; the file stays private.</p>${certs.certificates.map(c=>`<p>#${c.id} <b>${esc(c.vendor_name||('Vendor #'+c.vendor_id))}</b> — ${esc(c.manager_name||('Manager #'+c.manager_id))}${c.manager_email?' ('+esc(c.manager_email)+')':''} — ${esc(c.cert_type)} — <b>${esc(c.status)}</b>${c.admin_note?' — '+esc(c.admin_note):''} ${c.file_url?`<a href="${esc(c.file_url)}" target="_blank" rel="noopener">View certificate file</a>`:'<span class="muted">no file</span>'} ${c.status==='pending'?`<button class="small" onclick="adminCert(${c.id},'approve')">Approve</button> <button class="small ghost" onclick="adminCert(${c.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No certificates yet. Manager-submitted certificates will appear here to approve or reject.</p>'}</div>
   <div class="panel"><h3>Gallery images (pending approval)</h3>${gallery.gallery.filter(g=>g.status==='pending').map(g=>`<div class="gallery-fig">${imgTag(g.url,'','Pending gallery photo for vendor '+g.vendor_id)}<p>#${g.id} Vendor #${g.vendor_id} ${esc(g.caption||'')} <button class="small" onclick="adminGallery(${g.id},'approve')">Approve</button> <button class="small ghost" onclick="adminGallery(${g.id},'reject')">Reject</button></p></div>`).join('')||'<p class="muted">No pending gallery images. Manager gallery photos wait here before showing publicly.</p>'}</div>
@@ -2096,7 +2134,7 @@ function paintAdmin(){
   messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.map(c=>`<p><b>${esc(c.name)}</b> (${esc(c.email)}) — ${esc(c.subject)}<br>${esc(c.message)}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
   audit:`<div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div><div class="panel"><h3>Backup export</h3><p class="muted">Download a JSON backup (no passwords/codes/sessions).</p><p><button class="btn" onclick="adminExport()">Download export</button></p></div>`,
   };
-  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['approvals','Approvals',pendingApprovals||null],['plans','Plans'],['payments','Payments',pendingPays||null],['orders','Orders'],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['managers','Accounts'],['audit','Audit log']];
+  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['approvals','Approvals',pendingApprovals||null],['plans','Plans'],['locations','Locations'],['payments','Payments',pendingPays||null],['orders','Orders'],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['managers','Accounts'],['audit','Audit log']];
   paint(my, dashShell('Admin Dashboard', 'Zaiqa team overview.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));
   animateCounters();
   window.adminVendor=async(id,act)=>{ await api('POST',`/api/admin/vendors/${id}/${act}`,{}); renderAdmin(); };
@@ -2161,6 +2199,25 @@ function paintAdmin(){
   window.adminPlanToggle=async(id,published)=>{ await api('PATCH','/api/admin/plans/'+id,{published:!!published}); renderAdmin(); };
   window.adminPlanEdit=async(id,days,price)=>{ const vals=await openFormModal('Edit plan', [{key:'days', label:'Days (1-365)', type:'text', value:String(days), required:true}, {key:'price_pkr', label:'Price in PKR', type:'text', value:String(price), required:true}], 'Save plan'); if(!vals) return;
     try{ await api('PATCH','/api/admin/plans/'+id,{days:+vals.days,price_pkr:+vals.price_pkr}); renderAdmin(); }
+    catch(e){ alert(e.message); } };
+  window.adminCreateLocation=async(e)=>{ e.preventDefault(); const f=e.target;
+    try{ await api('POST','/api/admin/locations',{name:f.name.value,sort_order:+f.sort_order.value,published:f.published.checked});
+      locationsCache=null; await renderAdmin();
+      const el=document.getElementById('locMsg'); if(el) el.textContent=' ✓ Location added.'; }
+    catch(err){ const el=document.getElementById('locMsg'); if(el) el.textContent=' ✗ '+err.message; } };
+  window.adminLocationToggle=async(id,published)=>{ try{ await api('PATCH','/api/admin/locations/'+id,{published:!!published}); locationsCache=null; renderAdmin(); }catch(e){ alert(e.message); } };
+  window.adminLocationEdit=async(id,name,sortOrder,published)=>{ const vals=await openFormModal('Edit location',
+      [{key:'name',label:'Location (city)',type:'text',value:name,required:true},
+       {key:'sort_order',label:'Order (lower first)',type:'text',value:String(sortOrder),required:true}],'Save location');
+    if(!vals) return;
+    try{ const j=await api('PATCH','/api/admin/locations/'+id,{name:vals.name,sort_order:+vals.sort_order});
+      locationsCache=null; await renderAdmin();
+      if(j.vendors_updated) alert('Location renamed — '+j.vendors_updated+' restaurant(s) updated.'); }
+    catch(e){ alert(e.message); } };
+  window.adminLocationDelete=async(id,name)=>{ const vals=await openFormModal('Delete location?',
+      [{key:'confirm',label:'Type DELETE to remove '+name,type:'text',required:true}],'Delete location');
+    if(!vals) return; if(vals.confirm.trim()!=='DELETE'){ alert('Type DELETE to confirm.'); return; }
+    try{ await api('DELETE','/api/admin/locations/'+id,{}); locationsCache=null; renderAdmin(); }
     catch(e){ alert(e.message); } };
 }
 window.addEventListener('hashchange', render);

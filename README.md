@@ -599,3 +599,12 @@ one Login/Profile button (desktop also Home/Saved); phone bottom nav =
 Home, Search, Cart, Orders, Profile/Login only; footer = About, Contact,
 For restaurants, Download, Privacy, Terms, Delete account. Register lives
 on the Login page; Saved lives in Profile on phone.
+
+## v1.4.26 (2026-12-30) Admin-managed locations
+Locations (cities) are stored in the DB `locations` table and managed in
+Admin → Locations: add, edit/rename (restaurants update automatically),
+publish/unpublish, reorder, delete (blocked while restaurants use it).
+"All Pakistan" is built in. The front location selector and the manager
+restaurant city dropdown read the live published list; managers can only
+choose a published location. Professional pin-pill selector with counts
+and selected state on system and phone. All changes are audit-logged.
