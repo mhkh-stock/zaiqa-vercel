@@ -61,11 +61,13 @@ const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Searc
 // live server-verified session (refreshMe), never a saved copy.
 const ROLE_LABELS={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'};
 function roleLabelOf(user){ const r=typeof user==='string'?user:(user&&user.role); return ROLE_LABELS[r]||r||'Guest'; }
-function roleHomeHash(user){ if(user&&typeof user==='object'&&user.home) return user.home;
+function managerPending(user){ return !!(user&&typeof user==='object'&&user.role==='manager'&&user.certificate_approved===false); }
+function roleHomeHash(user){ if(managerPending(user)) return '#/manager-pending';
+  if(user&&typeof user==='object'&&user.home) return user.home;
   const r=typeof user==='string'?user:(user&&user.role);
   return r==='owner'?'#/admin':(r==='manager'||r==='staff')?'#/manager':'#/account'; }
 function roleHomeLabel(user){ const r=typeof user==='string'?user:(user&&user.role);
-  return r==='owner'?'Admin dashboard':r==='manager'?'Manager dashboard':r==='staff'?'Staff dashboard':'My account'; }
+  return r==='owner'?'Admin dashboard':managerPending(user)?'Approval pending':r==='manager'?'Manager dashboard':r==='staff'?'Staff dashboard':'My account'; }
 function roleBadgeHtml(user){ const u=user||me; if(!u) return '';
   return `<span class="role-badge role-${esc(u.role)}">${esc(roleLabelOf(u))}</span>`; }
 function wrongRolePanel(areaLabel){
@@ -811,6 +813,15 @@ async function render(){
   const hash=location.hash.replace(/^#\//,'')||'';
   const [hashPath, hashQuery=''] = hash.split('?');
   const [route, param] = hashPath.split('/');
+  // Pending-only lock: unapproved manager sees ONLY the pending page.
+  document.body.classList.toggle('manager-pending-lock',managerPending(me));
+  if(managerPending(me)&&route!=='manager-pending'){
+    if(location.hash!=='#/manager-pending') history.replaceState(null,'','#/manager-pending');
+    return await renderManagerPending(my);
+  }
+  if(me&&me.role==='manager'&&me.certificate_approved&&route==='manager-pending'){
+    history.replaceState(null,'','#/manager'); return await renderManager(my);
+  }
   if(route==='') applySearchParams(hashQuery);
   const robotsMeta=document.querySelector('meta[name="robots"]');
   if(robotsMeta) robotsMeta.setAttribute('content','index, follow, max-image-preview:large');
@@ -836,6 +847,7 @@ async function render(){
     if(route==='register') return renderRegister();
     if(route==='forgot-password') return renderForgot();
     if(route==='reset-password') return renderReset();
+    if(route==='manager-pending') return await renderManagerPending(my);
     if(route==='manager') return await renderManager(my);
     if(route==='staff') return renderStaff();
     if(route==='admin') return await renderAdmin(my);
@@ -1806,7 +1818,7 @@ function renderAccount(){
   <div class="panel role-identity"><h3>${esc(me.name)} ${roleBadgeHtml()}</h3>
   <p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}${me.phone?' · '+esc(me.phone):''}</p>
   <p class="role-quick">${quick}</p></div>
-  ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Register + food certificate · 2 Add restaurant · 3 Admin verifies certificate · 4 Choose plan & pay · 5 Admin approval → public<br>۱ رجسٹریشن + فوڈ سرٹیفکیٹ · ۲ ریسٹورنٹ شامل کریں · ۳ ایڈمن سرٹیفکیٹ تصدیق کرے · ۴ پلان اور ادائیگی · ۵ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
+  ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Register + food certificate · 2 Approval pending (at most 2 working days) · 3 Add restaurant · 4 Choose plan & pay · 5 Admin approval → public<br>۱ رجسٹریشن + فوڈ سرٹیفکیٹ · ۲ ریسٹورنٹ شامل کریں · ۳ ایڈمن سرٹیفکیٹ تصدیق کرے · ۴ پلان اور ادائیگی · ۵ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
   ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
   <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
   <div class="panel" id="accountSettings" style="margin-top:16px"><h3>Settings</h3>
@@ -2163,7 +2175,7 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)" onclick="regChoice('manager')">I own a restaurant</button></p>
-  <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Register + food certificate · 2 Add restaurant · 3 Admin verifies certificate · 4 Choose plan & pay · 5 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
+  <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Register + food certificate · 2 Approval pending (at most 2 working days) · 3 Add restaurant · 4 Choose plan & pay · 5 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
   <p class="muted">Restaurant owner? First see <a href="#/offers">Plans &amp; pricing</a> (live prices, no account needed).</p>
   <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="${wantManager?'manager':'customer'}">
   ${paused?'<p class="err">New registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code — same easy steps for customers and restaurant owners.</p>'}
@@ -2200,7 +2212,7 @@ window.regChoice=(role)=>{
   document.getElementById('regRole').value=role;
   document.getElementById('regSubmit').textContent=role==='manager'?'Register — I own a restaurant':'Register — Order food';
   document.getElementById('regChoiceHelp').textContent=role==='manager'
-    ?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Register + food certificate · 2 Add restaurant · 3 Admin verifies certificate · 4 Choose plan & pay · 5 Admin approval → public. (۱ سرٹیفکیٹ · ۲ ریسٹورنٹ · ۳ ایڈمن تصدیق · ۴ پلان/ادائیگی · ۵ منظوری)'
+    ?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Register + food certificate · 2 Approval pending (at most 2 working days) · 3 Add restaurant · 4 Choose plan & pay · 5 Admin approval → public. (۱ سرٹیفکیٹ · ۲ ریسٹورنٹ · ۳ ایڈمن تصدیق · ۴ پلان/ادائیگی · ۵ منظوری)'
     :'Customer account — order food, save places, track orders.';
   const certBox=document.getElementById('regCertFields');
   if(certBox){ certBox.hidden=role!=='manager';
@@ -2277,6 +2289,74 @@ function dashShell(title, sub, items, active, goFn, content){
 window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
 window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
+
+async function renderManagerPending(my){ my = my ?? ++renderSeq;
+  if(!me||me.role!=='manager'){ location.hash='#/login'; return; }
+  if(me.certificate_approved){ location.hash='#/manager'; return; }
+  document.body.classList.add('manager-pending-lock');
+  let onb=null,certs=[],notifs=[],unread=0;
+  try{ [onb,certs,notifs]=await Promise.all([
+    api('GET','/api/manager/onboarding').catch(()=>null),
+    api('GET','/api/manager/certificates').then(j=>j.certificates||[]).catch(()=>[]),
+    api('GET','/api/notifications').then(j=>{unread=j.unread||0;return j.notifications||[];}).catch(()=>[])]);
+  }catch(e){}
+  const fc=(onb&&onb.food_certificate)||{status:me.certificate_status||'pending',message:'Waiting for admin verification.',approval_time:'at most 2 working days',approval_due_date:me.approval_due_date||null};
+  const latest=certs[0]||null;
+  const needUpload=['missing','rejected','expired'].includes(fc.status);
+  const title=fc.status==='rejected'?'Certificate rejected — upload again'
+    :fc.status==='missing'?'Upload your food certificate'
+    :fc.status==='expired'?'Certificate expired — upload renewed certificate'
+    :'Approval pending';
+  paint(my, `<div class="pending-page">
+    <div class="pending-topbar">
+      <div class="pending-brand"><span class="pending-logo">Z</span><span>Zaiqa</span></div>
+      <div class="pending-top-actions">
+        <button type="button" class="pending-bell" id="pendingBellBtn" aria-label="Notifications" title="Notifications" aria-expanded="false" onclick="togglePendingNotifs()">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          ${unread?`<span class="pending-bell-dot" aria-label="${unread} unread"></span>`:''}
+        </button>
+        <button type="button" class="small ghost" onclick="logout()">Log out</button>
+      </div>
+    </div>
+    <div class="panel pending-notifs" id="pendingNotifs" hidden>
+      <h3>Notifications</h3>
+      ${notifs.length?notifs.map(n=>`<p>${n.is_read?'':'<b>● </b>'}<b>${esc(n.title)}</b> ${esc(n.body||'')} <span class="muted">${esc(String(n.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No notifications yet. Admin approval will appear here.</p>'}
+      ${unread?'<p><button class="small" type="button" onclick="markPendingNotifsRead()">Mark all read</button></p>':''}
+    </div>
+    <div class="panel pending-card">
+      <p class="pending-clock" aria-hidden="true">⏳</p>
+      <h1>${esc(title)}</h1>
+      <p><span class="badge plan">Status: ${esc(fc.status)}</span> <span class="badge">${esc(me.name)} · Manager</span></p>
+      <p class="pending-time"><b>Approval time: at most 2 working days.</b></p>
+      ${fc.submitted_at?`<p class="muted">Submitted: ${esc(String(fc.submitted_at).slice(0,10))}${fc.approval_due_date?' · Approval by: <b>'+esc(fc.approval_due_date)+'</b>':''}</p>`:''}
+      <p>${esc(fc.message||'')}</p>
+      ${latest?`<p class="muted">Certificate: <b>${esc(latest.cert_type)}</b>${latest.certificate_number?' '+esc(latest.certificate_number):''}${latest.issuing_authority?' · '+esc(latest.issuing_authority):''}${latest.expires_at?' · expires '+esc(String(latest.expires_at).slice(0,10)):''}${latest.admin_note?' · Admin: '+esc(latest.admin_note):''}</p>`:''}
+      <p class="muted">This is your only page until admin approves your food certificate. Dashboard, restaurant, menu and plans unlock after approval — nothing else is open before that.</p>
+      ${needUpload?`<form onsubmit="submitPendingCert(event)">
+        <label>Certificate type</label><select name="cert_type" required><option>Food Licence</option><option>Food Authority Certificate</option><option>Food Safety Certificate</option><option>Halal Certificate</option></select>
+        <label>Certificate number</label><input name="certificate_number" required placeholder="e.g. PFA-2026-12345">
+        <label>Issuing authority</label><input name="issuing_authority" required placeholder="e.g. Punjab Food Authority">
+        <label>Certificate expiry date</label><input name="certificate_expires_at" type="date" required>
+        <label>Certificate file (PNG/JPEG/WebP/PDF, under 5 MB) — required</label><input name="cert_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf" required>
+        <button class="btn" style="margin-top:10px">Submit for admin verification</button><span id="pendingCertMsg" class="muted"></span></form>`
+      :'<p><button class="btn" type="button" onclick="checkPendingApproval()">Check approval status</button></p>'}
+      <p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a></p>
+    </div></div>`);
+  window.togglePendingNotifs=()=>{ const box=document.getElementById('pendingNotifs');
+    const btn=document.getElementById('pendingBellBtn'); if(!box) return;
+    box.hidden=!box.hidden; if(btn) btn.setAttribute('aria-expanded',box.hidden?'false':'true'); };
+  window.markPendingNotifsRead=async()=>{ try{ await api('POST','/api/notifications/read',{}); render(); }catch(e){ alert(e.message); } };
+  window.checkPendingApproval=async()=>{ await refreshMe();
+    if(me&&me.certificate_approved){ document.body.classList.remove('manager-pending-lock'); location.hash='#/manager'; }
+    else render(); };
+  window.submitPendingCert=async(e)=>{ e.preventDefault(); const f=e.target;
+    try{ const file=f.cert_file.files[0]; if(!file) throw new Error('Upload the certificate file first.');
+      const up=await api('POST','/api/uploads',{kind:'certificate',content_base64:await fileToBase64(file)});
+      await api('POST','/api/manager/certificates',{cert_type:f.cert_type.value,certificate_number:f.certificate_number.value,
+        issuing_authority:f.issuing_authority.value,certificate_expires_at:f.certificate_expires_at.value,file_key:up.key});
+      await refreshMe(); render();
+    }catch(err){ const m=document.getElementById('pendingCertMsg'); if(m)m.textContent=' ✗ '+err.message; } };
+}
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
   if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). You will land on your Manager dashboard with your next steps.</p><p>New restaurant owner? <a href="#/register?role=manager">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Register</a></p></div>'; return; }
   if(me.role==='staff'){

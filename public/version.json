@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.44",
+  "version": "1.4.45",
   "buildDate": "2026-12-30",
-  "notes": "Restaurant owners submit an authentic food certificate with registration; admin verifies it before any plan can be bought."
+  "notes": "Restaurant owners stay on the approval-pending page only until admin verifies their food certificate (at most 2 working days)."
 }

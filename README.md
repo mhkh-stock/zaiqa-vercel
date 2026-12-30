@@ -634,6 +634,19 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.45 (2026-12-30) Pending page only until certificate approval
+- A manager whose food certificate is missing/pending/rejected/expired
+  is stuck on ONE page: Approval pending, showing **at most 2 working
+  days** approval time, submitted date and approval-by date. No front
+  page, dashboard, restaurant, menu, plan or other page opens before
+  admin approval — enforced in the router AND on the server (only
+  session, notifications, certificate status/upload, logout and account
+  deletion are allowed).
+- Notification bell sits top-right on that pending page only (unread
+  dot, opens notifications in place); the front page has no
+  notification button. Rejected/missing/expired managers re-upload on
+  the pending page; after admin approval the dashboard unlocks.
+
 ## v1.4.44 (2026-12-30) Food certificate before plan
 - Manager registration data now requires an authentic food certificate:
   type (Food Licence / Food Authority / Food Safety / Halal), certificate

@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.44'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.45'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.44',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.45',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -333,30 +333,33 @@ async function handlerTests(){
   r=await own1.req('POST','/api/auth/register-manager',{name:'Rest Owner',email:'restowner@example.com',password:'ownerpass123',...CERT});
   check('v1.4.8 manager self-register + OTP + steps note',r.status===201&&r.data.role==='manager'&&!!r.data.dev_code&&/Add restaurant/.test(r.data.note),r.data);
   r=await own1.req('POST','/api/auth/verify',{email:'restowner@example.com',code:r.data.dev_code});
-  check('v1.4.40 manager verify -> Manager dashboard home',r.status===200&&r.data.user.role==='manager'&&r.data.user.home==='#/manager'&&r.data.user.dashboard==='#/manager',r.data);
+  check('v1445 manager verify -> pending page only',r.status===200&&r.data.user.role==='manager'&&r.data.user.home==='#/manager-pending'&&r.data.user.certificate_approved===false&&r.data.user.certificate_status==='pending',r.data);
   r=await own1.req('GET','/api/manager/onboarding');
-  check('v1.4.8 onboarding step1 current, not public',r.status===200&&r.data.next_step==='add_restaurant'&&r.data.steps[0].status==='current'&&r.data.is_public===false&&r.data.steps.length===6,r.data);
+  check('v1445 onboarding pending, at most 2 working days',r.status===200&&r.data.next_step==='food_certificate'&&r.data.food_certificate.approval_time==='at most 2 working days'&&!!r.data.food_certificate.approval_due_date&&r.data.is_public===false&&r.data.steps.length===6,r.data);
   r=await cust.req('GET','/api/manager/onboarding');
   check('v1.4.8 customer cannot see manager onboarding',r.status===401,r.data);
+  for(const [m,path,body] of [['GET','/api/vendors',undefined],['GET','/api/plans',undefined],['GET','/api/manager/vendors',undefined],['POST','/api/manager/vendors',{name:'Owner Place',category:'Desi',city:'Peshawar',delivery_phone:'03015556667'}],['POST','/api/manager/payments',{vendor_id:1,plan:'Basic',method:'JazzCash',reference_text:'OWN-REF-1'}],['GET','/api/account/orders',undefined]])
+    { const rr=await own1.req(m,path,body); check('v1445 pending manager blocked '+m+' '+path,rr.status===403&&rr.data.code==='certificate_pending',rr.data); }
+  r=await own1.req('GET','/api/notifications');
+  check('v1445 pending manager notifications allowed',r.status===200,r.data);
+  const ownCert=(await store.list('certificates',{manager_id:(await store.find('users',{email:'restowner@example.com'})).id}))[0];
+  check('v1444 registration certificate pending with file',!!ownCert&&ownCert.certificate_number==='PFA-2026-12345'&&!!ownCert.file_path,ownCert);
+  r=await owner.req('POST','/api/admin/certificates/'+ownCert.id+'/approve',{});
+  check('v1444 admin verifies food certificate',r.status===200,r.data);
+  r=await own1.req('GET','/api/auth/me');
+  check('v1445 after approval dashboard unlocks',r.data.user.certificate_approved===true&&r.data.user.home==='#/manager',r.data);
   r=await own1.req('POST','/api/manager/vendors',{name:'Owner Place',category:'Desi',city:'Peshawar',delivery_phone:'03015556667',delivery_enabled:true});
   check('v1.4.8 manager adds restaurant pending',r.status===201&&r.data.status==='pending',r.data);
   const ownVid=r.data.id;
+  check('v1444 registration certificate attached to restaurant',Number((await store.get('certificates',ownCert.id)).vendor_id)===Number(ownVid));
   r=await own1.req('GET','/api/manager/onboarding');
-  check('v1.4.8 onboarding after add: approval waiting',r.data.steps[0].status==='done'&&r.data.steps.find(x=>x.key==='admin_approval').status==='waiting'&&r.data.is_public===false,r.data);
+  check('v1.4.8 onboarding after add: approval waiting',r.data.steps.find(x=>x.key==='food_certificate').status==='done'&&r.data.steps.find(x=>x.key==='admin_approval').status==='waiting'&&r.data.is_public===false,r.data);
   r=await anon.req('GET','/api/vendors?q=Owner%20Place');
   check('v1.4.8 pending self-registered restaurant not public',!r.data.vendors.some(v=>v.id===ownVid),r.data);
   r=await own1.req('POST','/api/manager/vendors',{name:'Nowhere Place',category:'Desi',city:'Nowhere City',delivery_phone:'03015556668'});
   check('v1426 manager city must be published location',r.status===400,r.data);
   r=await own1.req('POST',`/api/admin/vendors/${ownVid}/approve`,{});
   check('v1.4.8 manager cannot approve own restaurant',r.status===401,r.data);
-  r=await own1.req('POST','/api/manager/payments',{vendor_id:ownVid,plan:'Basic',method:'JazzCash',reference_text:'OWN-REF-1'});
-  check('v1444 plan blocked until certificate admin-approved',r.status===403&&r.data.code==='food_certificate_required'&&r.data.food_certificate.status==='pending',r.data);
-  const ownCert=(await store.list('certificates',{manager_id:(await store.find('users',{email:'restowner@example.com'})).id}))[0];
-  check('v1444 registration certificate attached to restaurant',!!ownCert&&Number(ownCert.vendor_id)===Number(ownVid)&&ownCert.certificate_number==='PFA-2026-12345'&&!!ownCert.file_path,ownCert);
-  r=await owner.req('POST','/api/admin/certificates/'+ownCert.id+'/approve',{});
-  check('v1444 admin verifies food certificate',r.status===200,r.data);
-  r=await own1.req('GET','/api/manager/onboarding');
-  check('v1444 onboarding certificate done + can buy',r.data.food_certificate.can_buy_plan===true&&r.data.steps.find(x=>x.key==='food_certificate').status==='done',r.data);
   r=await own1.req('POST','/api/manager/payments',{vendor_id:ownVid,plan:'Basic',method:'JazzCash',reference_text:'OWN-REF-1'});
   check('v1.4.8 manager chooses plan + pays admin (pending)',r.status===201&&r.data.status==='pending',r.data);
   const ownPay=r.data.id;
@@ -399,6 +402,12 @@ async function handlerTests(){
   const mgrId=r.data.user.id;
   // assign existing real vendor to manager for payment flow
   await store.update('vendors',2,{manager_id:mgrId});
+  r=await mgr.req('POST','/api/manager/vendors',{name:'Blocked Place',category:'BBQ',city:'Lahore',delivery_phone:'03019876543'});
+  check('v1445 invited manager stuck pending, no restaurant page',r.status===403&&r.data.code==='certificate_pending',r.data);
+  r=await mgr.req('POST','/api/manager/certificates',{cert_type:'Food Licence',certificate_number:'PFA-2026-999',issuing_authority:'Punjab Food Authority',certificate_expires_at:'2028-12-31',certificate_file_base64:CERT_PNG});
+  check('v1445 pending page certificate upload allowed',r.status===201,r.data);
+  r=await owner.req('POST','/api/admin/certificates/'+r.data.id+'/approve',{});
+  check('v1445 invited manager certificate approved',r.status===200,r.data);
   await owner.req('POST','/api/admin/locations',{name:'Multan',published:true});
   r=await mgr.req('POST','/api/manager/vendors',{name:'New Place',category:'BBQ',city:'Multan',
     delivery_phone:'03019876543',google_maps_url:'javascript:alert(1)'});
@@ -410,13 +419,9 @@ async function handlerTests(){
   check('pending vendor not public',!r.data.vendors.some(v=>v.id===newVid));
   r=await mgr.req('PATCH','/api/manager/vendors/2',{delivery_phone:'03001112223'});
   check('sensitive change -> update request',r.status===200&&!!r.data.update_request_id,r.data);
-  r=await mgr.req('POST','/api/manager/payments',{vendor_id:2,plan:'Basic',method:'JazzCash',reference_text:'REF-123'});
-  check('v1444 invited manager plan blocked, no certificate',r.status===403&&r.data.food_certificate.status==='missing',r.data);
-  r=await mgr.req('POST','/api/manager/certificates',{vendor_id:2,cert_type:'Food Licence',certificate_number:'PFA-2026-999',issuing_authority:'Punjab Food Authority',certificate_expires_at:'2028-12-31',certificate_file_base64:CERT_PNG});
-  check('v1444 manager uploads certificate pending',r.status===201&&r.data.status==='pending'&&r.data.can_buy_plan===false,r.data);
-  const mgrCertId=r.data.id;
-  r=await owner.req('POST','/api/admin/certificates/'+mgrCertId+'/approve',{});
-  check('v1444 admin approves uploaded certificate',r.status===200,r.data);
+  r=await mgr.req('POST','/api/manager/certificates',{vendor_id:2,cert_type:'Food Licence',certificate_number:'PFA-2026-1001',issuing_authority:'Punjab Food Authority',certificate_expires_at:'2028-12-31',certificate_file_base64:CERT_PNG});
+  r=await owner.req('POST','/api/admin/certificates/'+r.data.id+'/approve',{});
+  check('v1445 vendor2 certificate approved for plan',r.status===200,r.data);
   r=await mgr.req('POST','/api/manager/payments',{vendor_id:2,plan:'Basic',method:'JazzCash',reference_text:'REF-123'});
   check('payment submit pending, server amount',r.status===201&&r.data.amount_pkr===1500,r.data);
   const payId=r.data.id;
@@ -519,7 +524,8 @@ async function handlerTests(){
   r=await owner.req('POST','/api/admin/managers',{name:'Mgr2',email:'mgr2@example.com'});
   await mgr2.req('POST','/api/auth/manager-setup',{email:'mgr2@example.com',code:r.data.dev_code,password:'managerpass456'});
   r=await mgr2.req('POST','/api/auth/login',{email:'mgr2@example.com',password:'managerpass456'});
-  await mgr2.req('POST','/api/auth/login-verify',{email:'mgr2@example.com',code:r.data.dev_code});
+  r=await mgr2.req('POST','/api/auth/login-verify',{email:'mgr2@example.com',code:r.data.dev_code});
+  await store.insert('certificates',{manager_id:r.data.user.id,vendor_id:null,cert_type:'Food Licence',certificate_number:'PFA-2',issuing_authority:'Punjab Food Authority',expires_at:'2028-12-31',file_path:'certificate/'+r.data.user.id+'/seed',status:'approved'});
   // v1.4.2 manager self-delete: listings unassigned + offline, staff
   // access removed, payments/certificates deleted, account gone.
   const mgr3=client(handler);
@@ -528,6 +534,7 @@ async function handlerTests(){
   r=await mgr3.req('POST','/api/auth/login',{email:'mgr3@example.com',password:'managerpass789'});
   r=await mgr3.req('POST','/api/auth/login-verify',{email:'mgr3@example.com',code:r.data.dev_code});
   const mgr3Id=r.data.user.id;
+  await store.insert('certificates',{manager_id:mgr3Id,vendor_id:null,cert_type:'Food Licence',certificate_number:'PFA-3',issuing_authority:'Punjab Food Authority',expires_at:'2028-12-31',file_path:'certificate/'+mgr3Id+'/seed',status:'approved'});
   r=await mgr3.req('POST','/api/manager/vendors',{name:'Mgr3 Place',category:'Desi',city:'Peshawar',delivery_phone:'03001230001'});
   check('mgr3 vendor created',r.status===201,r.data);
   const mgr3Vid=r.data.id;
@@ -727,6 +734,9 @@ async function handlerTests(){
     r=await cm.req('POST','/api/auth/login-verify',{email:'chain-mgr@restaurant.pk',code:r.data.dev_code});
     check('v144 chain manager signed in',r.status===200,r.data);
     await owner.req('POST','/api/admin/locations',{name:'Gujranwala',published:true});
+    r=await cm.req('POST','/api/manager/certificates',{...CERT,cert_type:'Food Licence'});
+    r=await owner.req('POST','/api/admin/certificates/'+r.data.id+'/approve',{});
+    check('v1445 chain certificate approved before dashboard',r.status===200,r.data);
     r=await cm.req('POST','/api/manager/vendors',{name:'Chain Foods',category:'Desi',city:'Gujranwala',delivery_phone:'03001234568',delivery_enabled:true,delivery_fee_pkr:100});
     check('v144 manager submits restaurant pending',r.status===201&&r.data.status==='pending',r.data);
     const cvId=r.data.id;
@@ -734,12 +744,6 @@ async function handlerTests(){
     const cmItem=r.data.id; check('v144 manager adds menu',r.status===201,r.data);
     r=await anon.req('GET','/api/vendors?q=Chain%20Foods');
     check('v144 pending+no plan not public',!r.data.vendors.some(v=>v.id===cvId));
-    r=await cm.req('POST','/api/manager/payments',{vendor_id:cvId,plan:'ChainPlan',method:'JazzCash',reference_text:'CHAIN-REF-1',note:'sent from my JazzCash'});
-    check('v1444 chain plan blocked before certificate',r.status===403,r.data);
-    r=await cm.req('POST','/api/manager/certificates',{vendor_id:cvId,...CERT,cert_type:'Food Licence'});
-    const chainCertId=r.data.id;
-    r=await owner.req('POST','/api/admin/certificates/'+chainCertId+'/approve',{});
-    check('v1444 chain certificate approved',r.status===200,r.data);
     r=await cm.req('POST','/api/manager/payments',{vendor_id:cvId,plan:'ChainPlan',method:'JazzCash',reference_text:'CHAIN-REF-1',note:'sent from my JazzCash'});
     check('v144 manager pays manual ref snapshot days',r.status===201&&r.data.plan_days===30&&r.data.amount_pkr===2000,r.data);
     const cpay=r.data.id;
@@ -909,14 +913,14 @@ async function v1419Tests(){
   let mgr=client(handler);
   r=await mgr.req('POST','/api/auth/register-manager',{name:'Clock Mgr',email:'clock@example.com',password:'clockpass123',...CERT});
   r=await mgr.req('POST','/api/auth/verify',{email:'clock@example.com',code:r.data.dev_code});
-  check('v1419 clock manager verified',r.status===200,r.data);
+  check('v1419 clock manager verified',r.status===200&&r.data.user.home==='#/manager-pending',r.data);
+  const clockCert0=(await store.list('certificates',{manager_id:(await store.find('users',{email:'clock@example.com'})).id}))[0];
+  r=await owner.req('POST','/api/admin/certificates/'+clockCert0.id+'/approve',{});
+  check('v1445 clock certificate approved unlocks dashboard',r.status===200,r.data);
   r=await mgr.req('POST','/api/manager/vendors',{name:'Clock Karahi',category:'Karahi',city:'Lahore',
     delivery_phone:'03005556667',delivery_enabled:true});
   const cv=r.data.id;
   check('v1419 pending vendor created',r.status===201&&!!cv,r.data);
-  const clockCert=(await store.list('certificates',{manager_id:(await store.find('users',{email:'clock@example.com'})).id}))[0];
-  r=await owner.req('POST','/api/admin/certificates/'+clockCert.id+'/approve',{});
-  check('v1444 clock certificate approved before plan',r.status===200,r.data);
   r=await mgr.req('POST','/api/manager/payments',{vendor_id:cv,plan:'Basic',method:'JazzCash',reference_text:'CLOCK-REF-1'});
   const payId=r.data.id;
   check('v1419 payment note says clock starts on approval',r.status===201&&/clock starts only when/.test(r.data.note||''),r.data);
@@ -1164,7 +1168,8 @@ async function v1420Tests(){
   const mgr=client(handler);
   r=await mgr.req('POST','/api/auth/register-manager',{name:'Scale Mgr',email:'scale-mgr@example.com',password:'scale-pass-123',...CERT});
   r=await mgr.req('POST','/api/auth/verify',{email:'scale-mgr@example.com',code:r.data.dev_code});
-  check('v1420 scale manager verified',r.status===200,r.data);
+  check('v1420 scale manager verified pending',r.status===200&&r.data.user.home==='#/manager-pending',r.data);
+  for(const c of await store.list('certificates',{manager_id:r.data.user.id})) await store.update('certificates',c.id,{status:'approved'});
   r=await mgr.req('GET','/api/auth/me');
   check('v1420 auth me no-store + vary cookie',r.res.headers.get('cache-control')==='no-store'&&/Cookie/.test(r.res.headers.get('vary')||''),r.data);
   // manager orders scale: 250 newer orders at another vendor must not
@@ -1394,11 +1399,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.44',version.version==='1.4.44'&&pkg.version==='1.4.44');
+  check('version in sync 1.4.45',version.version==='1.4.45'&&pkg.version==='1.4.45');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.44"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.45"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1549,7 +1554,8 @@ async function grandTests(){
   const mgr=client(handler);
   r=await mgr.req('POST','/api/auth/register-manager',{name:'Grand Mgr',email:'grand-mgr@example.com',password:'grand-pass-123',...CERT});
   r=await mgr.req('POST','/api/auth/verify',{email:'grand-mgr@example.com',code:r.data.dev_code});
-  check('v1412 grand manager verified',r.status===200&&r.data.user.role==='manager',r.data);
+  check('v1412 grand manager verified pending',r.status===200&&r.data.user.home==='#/manager-pending',r.data);
+  for(const c of await store.list('certificates',{manager_id:r.data.user.id})) await store.update('certificates',c.id,{status:'approved'});
   r=await mgr.req('PATCH','/api/auth/profile',{location_enabled:'false',notifications_enabled:'false'});
   check('v1412 settings string false is 400, not saved as true',r.status===400,r.data);
   r=await mgr.req('PATCH','/api/auth/profile',{location_enabled:false,notifications_enabled:false});
@@ -1653,6 +1659,7 @@ async function aiTests(){
   r=await mgr.req('POST','/api/auth/register-manager',{name:'AI Mgr',email:'ai-mgr@example.com',password:'managerpass123',...CERT});
   r=await mgr.req('POST','/api/auth/verify',{email:'ai-mgr@example.com',code:r.data.dev_code});
   const mgrId=r.data.user.id;
+  for(const c of await store.list('certificates',{manager_id:mgrId})) await store.update('certificates',c.id,{status:'approved'});
   await store.update('vendors',2,{manager_id:mgrId});
   r=await mgr.req('GET','/api/manager/ai?vendor_id=2');
   check('v1431 manager insights own restaurant',r.status===200&&r.data.insights.demand.orders_total>=1&&r.data.insights.top_dishes.some(d=>d.name==='chicken karahi'),r.data);
@@ -2056,6 +2063,18 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1444 admin verify certificate before plan UI',
     appJs.includes('Food certificates — verify before plan')&&appJs.includes('Verify &amp; approve')
     &&appJs.includes('cannot be approved until the manager'));
+}
+{
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const css=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  check('v1445 pending page only + 2 working days + bell top right specific page',
+    appJs.includes("route!=='manager-pending'")&&appJs.includes('Approval time: at most 2 working days')
+    &&appJs.includes('id="pendingBellBtn"')&&appJs.includes('pending-top-actions')
+    &&appJs.includes('This is your only page until admin approves')
+    &&css.includes('body.manager-pending-lock header')&&css.includes('.pending-bell{'));
+  check('v1445 no notification bell on front page markup',
+    !indexHtml.includes('pendingBellBtn')&&!indexHtml.includes('aria-label="Notifications"'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);

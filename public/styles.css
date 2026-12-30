@@ -1317,3 +1317,21 @@ a{color:var(--link)}
 :focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
 .app-header :focus-visible,.hero :focus-visible,.map-wrap :focus-visible{
   outline:3px solid #ffd54f;outline-offset:2px}
+
+/* v1.4.45 manager pending-only page: no front/header/nav/footer,
+   notification bell top-right on this specific page only. */
+body.manager-pending-lock header,body.manager-pending-lock .hero,
+body.manager-pending-lock .footer,body.manager-pending-lock .bottomnav,
+body.manager-pending-lock .float-order{display:none!important}
+body.manager-pending-lock .layout{padding-top:18px}
+.pending-page{max-width:680px;margin:0 auto}
+.pending-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 16px}
+.pending-brand{display:flex;align-items:center;gap:10px;font-size:24px;font-weight:700}
+.pending-logo{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:14px;background:var(--btn-primary-bg);color:#fff;font-weight:600}
+.pending-top-actions{display:flex;align-items:center;gap:10px;margin-left:auto}
+.pending-bell{position:relative;width:48px;height:48px;border-radius:50%;border:2px solid var(--btn-border);background:var(--btn-secondary-bg);color:var(--btn-secondary-text);display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+.pending-bell-dot{position:absolute;top:7px;right:8px;width:11px;height:11px;border-radius:50%;background:#d32f2f;border:2px solid var(--card,#fff)}
+.pending-card{text-align:left}
+.pending-clock{font-size:42px;margin:0}
+.pending-time{font-size:19px}
+.pending-notifs{margin-bottom:14px}
