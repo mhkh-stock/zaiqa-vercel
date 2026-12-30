@@ -634,6 +634,29 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.46 (2026-12-30) Every-button proper workflow audit
+- Enumerated every clickable (header, search/chips, categories/filters,
+  cards, vendor, cart/checkout/WhatsApp, track, account/notifications,
+  manager/staff/admin tabs+actions, plans, auth, footer, download,
+  AI, GPS, bottom nav) and added a regression test that fails if any
+  inline handler is undefined, any hash link targets a missing route,
+  any href="#" dead link returns, or any button is unwired.
+- Fixed: plan-card "Register restaurant" opened the customer form
+  (now manager registration); 6 resend-code href="#" pseudo-links are
+  real buttons; duplicate GPS route button on vendor page removed
+  (single position, note beside it); duplicate See All + empty-state
+  clear buttons removed (filter bar is the one position); Download
+  page "How to install" self-link removed; order button locks as
+  "Order recorded" after success and empty-cart taps explain instead
+  of erroring; per-dish WhatsApp order now finishes the cross-cart
+  warning flow; hero Browse restaurants waits for the grid instead
+  of doing nothing while loading; unread bell dot opens Profile
+  notifications for every role; Mark all read only shows with unread;
+  newsletter subscribe/unsubscribe (handlers existed, no UI) wired in
+  the footer; manager overview approved-not-public notice has a real
+  Plan & payments button; cart "Continue shopping" duplicate vendor
+  link became Browse more restaurants.
+
 ## v1.4.45 (2026-12-30) Pending page only until certificate approval
 - A manager whose food certificate is missing/pending/rejected/expired
   is stuck on ONE page: Approval pending, showing **at most 2 working

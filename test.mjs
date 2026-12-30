@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.45'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.46'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.45',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.46',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1399,11 +1399,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.45',version.version==='1.4.45'&&pkg.version==='1.4.45');
+  check('version in sync 1.4.46',version.version==='1.4.46'&&pkg.version==='1.4.46');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.45"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.46"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1789,7 +1789,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     payIdx.length===2&&noteIdx.length===2&&payIdx[0]<noteIdx[0]&&payIdx[1]<noteIdx[1]
     && seq(appJs,['<input id="ordName"','<input id="ordPhone"','<input id="ordAddress"','<select id="ordPay"','<input id="ordNotes"']));
   check('v1.4.10 cart actions continue/track before clear',
-    appJs.includes('Continue shopping</a>\n  <a class="small ghost" href="#/track">Track order</a>\n  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button>'));
+    appJs.includes('Browse more restaurants</a>\n  <a class="small ghost" href="#/track">Track order</a>\n  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button>'));
   const tabKeys=(fn)=>{ const a=appJs.indexOf('const items=[',appJs.indexOf(fn)); const line=appJs.slice(a,appJs.indexOf('];',a));
     return [...line.matchAll(/\['([a-z]+)','[A-Z]/g)].map(m=>m[1]).join(','); };
   check('v1.4.40 manager tab order status-orders-menu-plan-ai',
@@ -2075,6 +2075,79 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&css.includes('body.manager-pending-lock header')&&css.includes('.pending-bell{'));
   check('v1445 no notification bell on front page markup',
     !indexHtml.includes('pendingBellBtn')&&!indexHtml.includes('aria-label="Notifications"'));
+}
+{
+  // v1.4.46 every-button workflow audit: statically enumerate EVERY
+  // clickable in app.js/index.html/update.js and assert each one is
+  // wired — inline handler defined, hash route exists in the router,
+  // no href="#"/javascript: dead links, and every button without an
+  // inline handler is a form submit, disabled-with-reason, or wired
+  // by id/data attribute. Catches future dead buttons automatically.
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
+  const css=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  const all=appJs+'\n'+indexHtml;
+  const clickables=(all.match(/<button\b/g)||[]).length+(all.match(/<a\s/g)||[]).length;
+  check('v1446 button inventory enumerated (>=260 clickables)',clickables>=260,{clickables});
+  const defined=new Set();
+  for(const m of appJs.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)) defined.add(m[1]);
+  for(const m of appJs.matchAll(/window\.([A-Za-z_$][\w$]*)\s*=/g)) defined.add(m[1]);
+  const builtins=new Set(['decodeURIComponent','encodeURIComponent','Number','String','document','location','sessionStorage','localStorage','event','return','if']);
+  const unwired=[];
+  for(const m of all.matchAll(/on(?:click|submit|change|input)="([^"]*)"/g))
+    for(const c of m[1].matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g))
+      if(!defined.has(c[1])&&!builtins.has(c[1])) unwired.push(c[1]);
+  check('v1446 every inline handler is defined',unwired.length===0,{unwired:[...new Set(unwired)]});
+  const routes=new Set(['']);
+  for(const m of appJs.matchAll(/route==='([a-z-]+)'/g)) routes.add(m[1]);
+  const badRoutes=[];
+  for(const m of all.matchAll(/href="#\/([a-z-]*)/g)) if(!routes.has(m[1])) badRoutes.push(m[1]);
+  check('v1446 every hash link targets a real route',badRoutes.length===0,{badRoutes});
+  check('v1446 no dead href="#" or javascript: links',
+    !all.includes('href="#"')&&!all.includes('href="javascript:'));
+  const deadButtons=[];
+  for(const src of [appJs,indexHtml]){
+    let depth=0;
+    for(const m of src.matchAll(/<form\b[^>]*>|<\/form>|<button\b[^>]*>/g)){
+      const t=m[0];
+      if(t.startsWith('<form')) depth++;
+      else if(t==='</form>') depth=Math.max(0,depth-1);
+      else if(!t.includes('onclick')&&!t.includes('disabled')&&depth===0){
+        const id=(t.match(/id="([^"]+)"/)||[])[1];
+        const wiredById=id&&(appJs.includes("getElementById('"+id+"')")||updateJs.includes("getElementById('"+id+"')"));
+        const wiredByData=t.includes('data-theme-choice')&&appJs.includes('[data-theme-choice]');
+        if(!wiredById&&!wiredByData) deadButtons.push(t.slice(0,100));
+      }
+    }
+  }
+  check('v1446 every button is submit/disabled/id-wired/handled',deadButtons.length===0,{deadButtons});
+  check('v1446 offers plan CTA goes to manager registration',
+    appJs.includes("{href:'#/register?role=manager',label:'Register restaurant'}")
+    &&!appJs.includes("{href:'#/register',label:'Register restaurant'}"));
+  check('v1446 single GPS route button on vendor page',
+    (appJs.match(/gpsRouteMap\(this\)/g)||[]).length===1
+    &&appJs.includes('gps-route-note'));
+  check('v1446 no duplicate See All / empty-state clear buttons',
+    !appJs.includes('class="see-all"')&&appJs.includes('filter bar above to widen'));
+  check('v1446 download page has no How-to-install self-link',
+    appJs.includes('downloadPanel(true)')&&appJs.includes('onDownloadPage'));
+  check('v1446 order button cannot re-fire after recording',
+    appJs.includes("btn.textContent='Order recorded ✓'")
+    &&appJs.includes('your cart is empty, so there is nothing to order yet')
+    &&appJs.includes('window.directWhatsAppOrder=async'));
+  check('v1446 hero Browse waits for restaurants grid',
+    appJs.includes('Restaurants are still loading'));
+  check('v1446 unread bell goes to notifications, mark-read only when unread',
+    appJs.includes('window.__unreadNotifs')&&appJs.includes('id="markReadRow" hidden'));
+  check('v1446 newsletter subscribe/unsubscribe wired in footer',
+    indexHtml.includes('onsubmit="subscribe(event)"')
+    &&indexHtml.includes('onclick="unsubscribe(event)"')
+    &&indexHtml.includes('id="nlMsg"')&&css.includes('.footer-newsletter'));
+  check('v1446 resend-code actions are real buttons',
+    (appJs.match(/class="link-btn"/g)||[]).length>=6&&css.includes('.link-btn{'));
+  check('v1446 manager overview plan button, cart browse-more route',
+    appJs.includes("dashMgrGo(\\'payments\\')")&&appJs.includes('Browse more restaurants'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);

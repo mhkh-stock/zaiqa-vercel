@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.45",
+  "version": "1.4.46",
   "buildDate": "2026-12-30",
-  "notes": "Restaurant owners stay on the approval-pending page only until admin verifies their food certificate (at most 2 working days)."
+  "notes": "Every button checked: plan cards open restaurant registration, resend-code actions are real buttons, one GPS route button, no duplicate clear/See-All buttons, order button locks after recording, unread bell opens notifications, newsletter subscribe in footer."
 }

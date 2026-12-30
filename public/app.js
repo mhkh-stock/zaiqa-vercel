@@ -614,10 +614,15 @@ async function updateBellDot(){
   if(!me) return;
   try{
     const j = await api('GET','/api/notifications');
+    window.__unreadNotifs=j.unread||0;
     if((j.unread||0) > 0) dot.hidden = false;
   }catch(e){ /* bell dot is best-effort only */ }
 }
 document.getElementById('bellBtn').onclick = ()=>{
+  // Unread dot means notifications are waiting: go straight to them
+  // (Profile → Notifications works for every role). No unread: role home.
+  if(me && window.__unreadNotifs>0){ location.hash='#/account';
+    setTimeout(()=>document.getElementById('myNotifs')?.scrollIntoView({behavior:'smooth',block:'center'}),600); return; }
   location.hash = me ? roleHomeHash(me) : '#/login';
 };
 // Header theme button (v1.4.36): one icon position before Account on
@@ -946,7 +951,9 @@ function syncSearchClear(){
   const b=document.getElementById('searchClear'), inp=document.getElementById('topSearch');
   if(b) b.hidden=!(inp&&inp.value);
 }
-window.scrollToVendors=()=>{ const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth'}); };
+window.scrollToVendors=()=>{ let tries=0; const go=()=>{ const el=document.getElementById('vendorsGrid');
+  if(el){ el.scrollIntoView({behavior:'smooth'}); return; }
+  if(++tries<20) setTimeout(go,150); else showToast('Restaurants are still loading — one moment.'); }; go(); };
 window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth',block:'center'}); } return false; };
 function goHome(){ syncSearchUrl(); if((location.hash.replace(/^#\//,'')||'').split('?')[0]===''){ renderHome(); } else { location.hash='#/'+searchQueryString(); } }
 // Clearing search/filters keeps the chosen city: city is a location
@@ -1123,7 +1130,7 @@ function vendorCard(v, priceText, dishLine){
   const planBadge = v.is_sample ? '<span class="off-badge">Sample</span>' : '';
   const saved = savedIds.has(v.id);
   const openLine = statusLine(v);
-  return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}">${vendorVisual(v,'vimg')}</a><div class="vbody">
+  return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}" tabindex="-1" aria-hidden="true">${vendorVisual(v,'vimg')}</a><div class="vbody">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
     <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
     <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${halalBadge(v)}</div>
@@ -1137,7 +1144,7 @@ function vendorCard(v, priceText, dishLine){
 }
 
 function dealCard(plan, price, days, tagline, description, cta){
-  const action=cta||{href:'#/register',label:'Register restaurant'};
+  const action=cta||{href:'#/register?role=manager',label:'Register restaurant'};
   return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
     <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="muted">≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month</p>
     ${description?`<p>${esc(description)}</p>`:''}
@@ -1204,13 +1211,13 @@ window.installZaiqa=async()=>{ if(applyInstalledState()){showToast('Zaiqa is alr
  if(deferredInstall){deferredInstall.prompt();const c=await deferredInstall.userChoice.catch(()=>null);deferredInstall=null;if(c&&c.outcome==='accepted')showToast('Installing Zaiqa…');else showToast('Install cancelled — you can install any time from Download / Install app.');return;}
  const ua=navigator.userAgent||''; const ios=/iphone|ipad|ipod/i.test(ua);
  showToast(ios?'iPhone/iPad: tap Share, then “Add to Home Screen”.':'Use your browser menu: “Install Zaiqa” / “Add to Home Screen” / “Install app”.'); location.hash='#/download'; };
-function downloadPanel(){return `<div class="panel" data-download-panel><h3>Download / Install Zaiqa</h3>
+function downloadPanel(onDownloadPage){return `<div class="panel" data-download-panel><h3>Download / Install Zaiqa</h3>
 <p class="muted">Install Zaiqa Pakistan as an app on <b>PC / Windows / Mac</b>, <b>Android</b> or <b>iPhone</b>. It is a free web app (PWA) from this website — no app-store account needed, and updates arrive here automatically.</p>
-<p><button class="btn" type="button" data-install-btn data-download-cta onclick="installZaiqa()">⬇ Install Zaiqa app</button> <a class="btn" href="#/download" data-download-cta style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">How to install</a></p>
+<p><button class="btn" type="button" data-install-btn data-download-cta onclick="installZaiqa()">⬇ Install Zaiqa app</button>${onDownloadPage?'':' <a class="btn" href="#/download" data-download-cta style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">How to install</a>'}</p>
 <p class="muted" style="font-size:13px">PC/Chrome/Edge: install icon in the address bar or menu → Install Zaiqa. Android Chrome: menu → Install app / Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>`;}
 function renderDownload(){paint(renderSeq,`<h1 data-download-panel>Download Zaiqa Pakistan</h1>${offlinePanel()}
 <div class="panel" data-installed-panel><h1 style="margin-top:0">Zaiqa is already installed ✓</h1><p class="muted">The Zaiqa app is on this device, so there is nothing to download. Open it from your home screen, desktop or start menu — updates arrive automatically.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>
-${downloadPanel()}
+${downloadPanel(true)}
 <div class="panel" data-download-panel><h3>PC / Windows / Mac</h3><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
 <div class="panel" data-download-panel><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
 <div class="panel" data-download-panel><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
@@ -1315,7 +1322,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   </div>`:'';
   paint(my, `
   ${aiPanel}${aiChips}${aiIntent}
-  <div class="section-head"><h2>Categories</h2><button class="see-all" type="button" onclick="setCategory('')">See All</button></div>
+  <div class="section-head"><h2>Categories</h2></div>
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
   <div class="section-head vendors-head" id="vendorsGrid"><div class="vendors-title-row"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''}${hasFilters?' · filters on':''}</span></div>
@@ -1328,7 +1335,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="distance"${sort==='distance'?' selected':''}>Nearest (GPS)</option>
     </select></div></div>
   ${crossCity}
-  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="small ghost" type="button" onclick="setCity(\'\')">Search all Pakistan</button>':''}</p></div>`}</div>
+  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p class="muted">Use Clear search, Clear filters or All Pakistan in the filter bar above to widen the results.</p></div>`}</div>
 `);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
@@ -1392,13 +1399,10 @@ window.cartAdd=async(id, delta)=>{
 };
 window.cartRemove=(id)=>{ delete cart[id]; saveCart(); const el=document.getElementById('qty-'+id); if(el) el.textContent='0'; renderCartBar(); };
 window.cartClear=()=>{ for(const k of Object.keys(cart)) delete cart[k]; if(window.__vendor){ cartVendorId=window.__vendor.id; cartVendorName=window.__vendor.name||''; } saveCart(); document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0'); renderCartBar(); };
-window.directWhatsAppOrder=(menuId)=>{
+window.directWhatsAppOrder=async(menuId)=>{
   const v=window.__vendor; if(!v) return;
   if(v.is_sample){ alert('Sample listing — WhatsApp ordering is off. This is not a real restaurant.'); return; }
-  if(menuId && Object.keys(cart).length && cartVendorId && Number(cartVendorId)!==Number(v.id)){
-    cartAdd(menuId,1); return; // warns about the other restaurant's cart first
-  }
-  if(menuId) cartAdd(menuId,1);
+  if(menuId) await cartAdd(menuId,1); // warns before clearing another restaurant's cart
   if(!Object.keys(cart).length){ alert('Add a dish first, then tap Direct WhatsApp order.'); return; }
   renderCartBar();
   const bar=document.getElementById('cartBar');
@@ -1479,6 +1483,8 @@ window.gpsDeliveryPin=async(btn)=>{
 window.placeWhatsAppOrder=async()=>{
   const v=window.__vendor; const btn=document.getElementById('ordBtn'); const msg=document.getElementById('ordMsg');
   const items=Object.entries(cart).map(([id,qty])=>({menu_item_id:Number(id),qty}));
+  if(!v||!items.length){ if(msg) msg.innerHTML='<p>Add a dish first — your cart is empty, so there is nothing to order yet.</p>'; return; }
+  let recorded=false;
   if(btn){ btn.disabled=true; btn.textContent='Recording order…'; }
   try{
     if(me&&!csrfToken) await getCsrf();
@@ -1510,12 +1516,14 @@ window.placeWhatsAppOrder=async()=>{
       +(j.tracking_code?' · Tracking code <b>'+esc(j.tracking_code)+'</b> — keep both':' — use the tracking code from your first attempt')
       +', then check status at <a href="#/track">Track order</a>. Status now: <b>'+esc(statusLabel(j))+'</b></p>'
       +(j.whatsapp_url?'<p><a class="btn" href="'+esc(j.whatsapp_url)+'" target="_blank" rel="noopener">Open WhatsApp to send it</a></p>':'');
+    recorded=true;
     try{ sessionStorage.removeItem('zaiqa-order-req'); }catch(e){}
     for(const k of Object.keys(cart)) delete cart[k]; saveCart();
     document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0');
     if(j.whatsapp_url) window.open(j.whatsapp_url,'_blank','noopener');
   }catch(e){ if(msg) msg.innerHTML='<p>Couldn\'t send your order. Check your connection and try again, or call the restaurant.</p>'; }
-  finally{ if(btn){ btn.disabled=false; btn.textContent='Order on WhatsApp'; } }
+  finally{ if(btn){ if(recorded){ btn.disabled=true; btn.textContent='Order recorded ✓'; }
+    else { btn.disabled=false; btn.textContent=offOnline?'Order on WhatsApp':'📴 Save order draft — send when online'; } } }
 };
 // In-page form modal (replaces window.prompt, which some browsers and
 // webviews suppress silently — a report typed into a prompt that never
@@ -1671,7 +1679,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
     <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
     <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
-    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button><button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Show route from my location</button></p><p class="muted gps-route-note" aria-live="polite">Route uses your GPS only on tap; Google Maps then receives your start point.</p></div>
+    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” below — GPS only on tap.</p></div>
     <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps below.</div>
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
@@ -1698,7 +1706,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     </div>
     <p id="vendorDistance" class="muted" aria-live="polite">${gpsFix&&v.latitude!=null?('◎ '+fmtKm(haversineKm(gpsFix.lat,gpsFix.lng,Number(v.latitude),Number(v.longitude)))+' from your GPS location.'):''}</p>
     <p>${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}
-    <button class="small ghost" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button>
+    <button class="small ghost" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button> <span class="muted gps-route-note" aria-live="polite">GPS only on tap; Google Maps then receives your start point.</span>
     <button class="small ghost" onclick="shareVendor(${v.id})">Share</button>
     <button class="small ghost" onclick="reportListing(${v.id},'wrong_info',null)">Report</button></p>
   </div>
@@ -1773,9 +1781,9 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   if(!plans){ paint(my, `<h1>Plans &amp; pricing</h1><p class="muted">No plans are published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/register?role=manager">Register — I own a restaurant</a></p>`); return; }
   const methods = plansJ&&Array.isArray(plansJ.methods) ? plansJ.methods : [];
   const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT IN THE DIRECTORY',Featured:'TOP SPOT IN THE DIRECTORY'};
-  const cta=!me?{href:'#/register',label:'Register restaurant'}
+  const cta=!me?{href:'#/register?role=manager',label:'Register restaurant'}
     :me.role==='manager'?{href:'#/manager?tab=payments',label:'Plan & payments'}
-    :me.role==='customer'?{href:'#/register',label:'Register restaurant'}
+    :me.role==='customer'?{href:'#/register?role=manager',label:'Register restaurant'}
     :{href:roleHomeHash(me),label:roleHomeLabel(me)};
   paint(my, `<h1>Plans &amp; pricing</h1>${offlinePanel()}
   <p class="muted">Live prices for restaurants${offOnline?'':' — offline, showing the saved copy from this device'}. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
@@ -1820,7 +1828,7 @@ function renderAccount(){
   <p class="role-quick">${quick}</p></div>
   ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Register + food certificate · 2 Approval pending (at most 2 working days) · 3 Add restaurant · 4 Choose plan & pay · 5 Admin approval → public<br>۱ رجسٹریشن + فوڈ سرٹیفکیٹ · ۲ ریسٹورنٹ شامل کریں · ۳ ایڈمن سرٹیفکیٹ تصدیق کرے · ۴ پلان اور ادائیگی · ۵ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
   ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
-  <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
+  <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p id="markReadRow" hidden><button class="small" type="button" onclick="markNotifsRead()">Mark all read</button></p></div>
   <div class="panel" id="accountSettings" style="margin-top:16px"><h3>Settings</h3>
   <form onsubmit="doProfile(event)">
   <label>Your name</label><input name="name" value="${esc(me.name)}" required autocomplete="name">
@@ -1866,6 +1874,7 @@ async function loadOnboarding(){ const box=document.getElementById('mgrOnboardin
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!box) return;
   try{ const j=await api('GET','/api/notifications');
+    const mr=document.getElementById('markReadRow'); if(mr) mr.hidden=!(j.unread>0);
     box.innerHTML=j.notifications.length?j.notifications.map(n=>`<p>${n.is_read?'':'<b>● </b>'}<b>${esc(n.title)}</b> ${esc(n.body||'')} <span class="muted">${esc(String(n.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No notifications yet.</p>';
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 window.markNotifsRead=async()=>{ try{ await api('POST','/api/notifications/read',{}); loadNotifs(); updateBellDot(); }catch(e){ alert(e.message); } };
@@ -1966,7 +1975,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   </div>
   <div id="ordMsg" aria-live="polite"></div>
   <p><button class="btn" id="ordBtn" type="button" onclick="placeWhatsAppOrder()">${offOnline?'Order on WhatsApp':'📴 Save order draft — send when online'}</button></p>`}
-  <p><a class="small ghost" href="#/vendor/${v.id}">Continue shopping</a>
+  <p><a class="small ghost" href="#/">Browse more restaurants</a>
   <a class="small ghost" href="#/track">Track order</a>
   <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
   loadAiCart(v);
@@ -2095,7 +2104,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
         : 'A login code was emailed to your email — check your inbox (and spam).';
       document.getElementById('otpBox').innerHTML=`<div class="ok">${note}</div>
       <form onsubmit="doLoginVerify(event,decodeURIComponent('${encArg(j.email||loginCreds.email)}'))"><label>Login code (6 digits)</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button><span id="lcMsg" class="muted" role="alert"></span></form>
-      <p class="muted"><a href="#" onclick="doLoginResend();return false">Code did not arrive? Send a new one</a></p>`;
+      <p class="muted"><button type="button" class="link-btn" onclick="doLoginResend()">Code did not arrive? Send a new one</button></p>`;
       return;
     }
     csrfToken=j.csrf_token||csrfToken; me=j.user; document.getElementById('lMsg').textContent=' ✓ Logged in as '+roleLabelOf(j.user); location.hash=roleHomeHash(j.user); // one simple Login for all — each role lands on its own home
@@ -2104,14 +2113,14 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
     if(/setup code/i.test(err.message)){
       document.getElementById('otpBox').innerHTML=`<div class="panel"><h3>Activate your account</h3>
       <p class="muted">Your account was invited by Zaiqa or your manager. Set your password with the setup code on the <a href="#/register">Register page setup form</a>.</p>
-      <p><a href="#" onclick="doResendCode(decodeURIComponent('${encArg(email)}'));return false">Setup code expired or missing? Send a new setup code</a></p></div>`;
+      <p><button type="button" class="link-btn" onclick="doResendCode(decodeURIComponent('${encArg(email)}'))">Setup code expired or missing? Send a new setup code</button></p></div>`;
     } else if(/not verified/i.test(err.message)){
       document.getElementById('otpBox').innerHTML=`<div class="panel"><h3>Verify your email</h3>
       <p class="muted">Enter the 6-digit code we emailed you. No code, or it expired? Request a new one.</p>
       <form onsubmit="doLoginVerifyEmail(event)"><label>Email</label><input name="identifier" required value="${esc(email)}">
       <label>6-digit code</label><input name="code" required>
       <button class="btn" style="margin-top:10px">Verify &amp; log in</button><span id="lvMsg" class="muted"></span></form>
-      <p class="muted"><a href="#" onclick="doResendCode(decodeURIComponent('${encArg(email)}'));return false">Send a new verification code</a></p></div>`;
+      <p class="muted"><button type="button" class="link-btn" onclick="doResendCode(decodeURIComponent('${encArg(email)}'))">Send a new verification code</button></p></div>`;
     }
   } };
 window.doResendCode=async(email)=>{
@@ -2192,19 +2201,19 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <label for="regCertFile">Certificate file (PNG/JPEG/WebP/PDF, under 5 MB)</label><input id="regCertFile" name="certificate_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf">
   </div>
   <button class="btn" style="margin-top:10px" id="regSubmit">${wantManager?'Register — I own a restaurant':'Register — Order food'}</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
-  <p class="muted">Already registered but not verified yet? <a href="#" onclick="document.getElementById('verifyPanel').hidden=false;document.getElementById('verifyPanel').scrollIntoView({behavior:'smooth',block:'center'});return false">Verify your account / resend code</a></p>
+  <p class="muted">Already registered but not verified yet? <button type="button" class="link-btn" onclick="document.getElementById('verifyPanel').hidden=false;document.getElementById('verifyPanel').scrollIntoView({behavior:'smooth',block:'center'})">Verify your account / resend code</button></p>
   <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
   <label>Email used at registration</label><input name="identifier" required>
   <label>6-digit code</label><input name="code" required>
   <button class="btn" style="margin-top:10px">Verify</button><span id="vMsg" class="muted"></span></form>
-  <p class="muted">Didn't get the code? <a href="#" onclick="doRequestCode();return false">Send a new one</a></p></div>
+  <p class="muted">Didn't get the code? <button type="button" class="link-btn" onclick="doRequestCode()">Send a new one</button></p></div>
   <div class="panel"><h3>Invited by Zaiqa or your manager?</h3><p class="muted">Managers, staff and customers invited by admin/manager: activate your emailed setup code here and set your own password — no password was set for you. Then log in normally; your dashboard is inside your Profile.</p>
   <form onsubmit="doManagerSetup(event)">
   <label>Email</label><input name="email" type="email" required>
   <label>Setup code (6 digits, from the email)</label><input name="code" required>
   <label>Your new password (8+ characters)</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Activate my account</button><span id="msMsg" class="muted"></span></form>
-  <p class="muted">Setup code expired or never arrived? <a href="#" onclick="doResendSetupCode(this);return false">Send a new setup code</a></p></div>
+  <p class="muted">Setup code expired or never arrived? <button type="button" class="link-btn" onclick="doResendSetupCode(this)">Send a new setup code</button></p></div>
   <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. After login you land on your own home — only your role's tools, in order.</p>`;
   if(wantManager) regChoice('manager');
 }
@@ -2430,7 +2439,7 @@ function paintManager(){
   const pendingPay=(v.payments||[]).filter(p=>p.status==='pending').length;
   const pendingReq=(v.update_requests||[]).filter(r=>r.status==='pending').length;
   const secs={
-  overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. Pay for a plan below and wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_started_at?`<span class="badge">Plan from ${esc(v.subscription_started_at.slice(0,10))}</span>`:''} ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''} ${v.subscription_pending_days?`<span class="badge">Plan paid: ${v.subscription_pending_days} day(s) banked — clock starts on Zaiqa approval</span>`:''}</p>
+  overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. <button class="small primary" type="button" onclick="dashMgrGo(\'payments\')">Plan &amp; payments</button> Pay there, then wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_started_at?`<span class="badge">Plan from ${esc(v.subscription_started_at.slice(0,10))}</span>`:''} ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''} ${v.subscription_pending_days?`<span class="badge">Plan paid: ${v.subscription_pending_days} day(s) banked — clock starts on Zaiqa approval</span>`:''}</p>
   <div class="cards"><div class="card"><div class="num">${v.menu.length}</div><div class="lbl">Menu items</div></div><div class="card"><div class="num">${v.reviews.length}</div><div class="lbl">Reviews</div></div><div class="card"><div class="num">${v.payments.filter(p=>p.status==='approved').reduce((a,p)=>a+p.amount_pkr,0).toLocaleString()}</div><div class="lbl">PKR approved payments</div></div><div class="card"><div class="num">${pendingPay}</div><div class="lbl">Payments pending</div></div></div>
   <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${statusLine(v)} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">See plans</a></p></div>
   ${pendingPay||pendingReq?`<div class="panel"><h3>Needs your attention</h3>${pendingPay?`<p>${pendingPay} payment(s) waiting for Zaiqa approval.</p>`:''}${pendingReq?`<p>${pendingReq} update request(s) waiting for Zaiqa approval.</p>`:''}</div>`:''}`,

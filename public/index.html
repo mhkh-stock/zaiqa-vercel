@@ -138,6 +138,13 @@
   <a href="#/terms">Terms</a>
   <a href="/delete-account.html">Account deletion</a>
   <span class="muted">© Zaiqa Pakistan by Muhammad Hashir</span>
+  <form class="footer-newsletter" onsubmit="subscribe(event)">
+    <label for="nlEmail">Zaiqa newsletter</label>
+    <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+    <button class="small primary" type="submit">Subscribe</button>
+    <button class="small ghost" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
+    <span id="nlMsg" class="muted" aria-live="polite"></span>
+  </form>
 </footer>
 
 <div class="float-order" id="floatOrder" hidden></div>
