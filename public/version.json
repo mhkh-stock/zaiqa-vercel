@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.43",
+  "version": "1.4.44",
   "buildDate": "2026-12-30",
-  "notes": "Database hardened for busy times: faster restaurant lists, safer orders and payments, no data loss on retries."
+  "notes": "Restaurant owners submit an authentic food certificate with registration; admin verifies it before any plan can be bought."
 }

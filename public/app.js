@@ -1770,9 +1770,10 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   <div class="deals-row">${Object.entries(plans).map(([n,pl])=>dealCard(n,pl.price,pl.days,dealTaglines[n]||n,pl.description,cta)).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
-    <li><b>1 · Register — “I own a restaurant”</b><span>Same easy Register as customers: name, email, password + emailed code. Then add your restaurant from your Profile.</span></li>
-    <li><b>2 · Choose a plan &amp; pay</b><span>${esc(methods.join(' · '))} — submit the payment reference/proof from your dashboard.</span></li>
-    <li><b>3 · We approve</b><span>Admin verifies payment and approves your restaurant; your plan starts and your listing goes public.</span></li>
+    <li><b>1 · Register + food certificate</b><span>“I own a restaurant”: name, email, password, plus your authentic food certificate (type, number, issuing authority, expiry and file) + emailed code. Then add your restaurant.</span></li>
+    <li><b>2 · Admin verifies certificate</b><span>Plan purchase stays locked until admin checks and approves your food certificate.</span></li>
+    <li><b>3 · Choose a plan &amp; pay</b><span>${esc(methods.join(' · '))} — submit the payment reference/proof from your dashboard.</span></li>
+    <li><b>4 · We approve</b><span>Admin verifies payment and approves your restaurant; your plan starts and your listing goes public.</span></li>
   </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/manager?tab=payments">Plan &amp; payments</a> <a class="btn" href="#/manager" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Manager dashboard</a>':'<a class="btn" href="#/register?role=manager">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Login</a>'}</p></div>`);
 }
 function renderAccount(){
@@ -1805,7 +1806,7 @@ function renderAccount(){
   <div class="panel role-identity"><h3>${esc(me.name)} ${roleBadgeHtml()}</h3>
   <p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}${me.phone?' · '+esc(me.phone):''}</p>
   <p class="role-quick">${quick}</p></div>
-  ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public<br>۱ ریسٹورنٹ شامل کریں · ۲ پلان منتخب کریں · ۳ ایڈمن کو ادائیگی کریں · ۴ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
+  ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Register + food certificate · 2 Add restaurant · 3 Admin verifies certificate · 4 Choose plan & pay · 5 Admin approval → public<br>۱ رجسٹریشن + فوڈ سرٹیفکیٹ · ۲ ریسٹورنٹ شامل کریں · ۳ ایڈمن سرٹیفکیٹ تصدیق کرے · ۴ پلان اور ادائیگی · ۵ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
   ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
   <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
   <div class="panel" id="accountSettings" style="margin-top:16px"><h3>Settings</h3>
@@ -2162,13 +2163,22 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)" onclick="regChoice('manager')">I own a restaurant</button></p>
-  <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
+  <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Register + food certificate · 2 Add restaurant · 3 Admin verifies certificate · 4 Choose plan & pay · 5 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
   <p class="muted">Restaurant owner? First see <a href="#/offers">Plans &amp; pricing</a> (live prices, no account needed).</p>
   <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="${wantManager?'manager':'customer'}">
   ${paused?'<p class="err">New registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code — same easy steps for customers and restaurant owners.</p>'}
   <label for="regName">Name</label><input id="regName" name="name" required autocomplete="name">
   <label for="regEmail">Email</label><input id="regEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
   <label for="regPassword">Password (8+ characters)</label><input id="regPassword" name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="128">
+  <div id="regCertFields" ${wantManager?'':'hidden'}>
+  <h3>Authentic food certificate — required for restaurant owners</h3>
+  <p class="muted">Admin verifies this before you can buy any plan. The file stays private (you + Zaiqa admin).</p>
+  <label for="regCertType">Certificate type</label><select id="regCertType" name="certificate_type"><option>Food Licence</option><option>Food Authority Certificate</option><option>Food Safety Certificate</option><option>Halal Certificate</option></select>
+  <label for="regCertNumber">Certificate number</label><input id="regCertNumber" name="certificate_number" autocomplete="off" placeholder="e.g. PFA-2026-12345">
+  <label for="regCertAuthority">Issuing authority</label><input id="regCertAuthority" name="issuing_authority" autocomplete="off" placeholder="e.g. Punjab Food Authority">
+  <label for="regCertExpiry">Certificate expiry date</label><input id="regCertExpiry" name="certificate_expires_at" type="date">
+  <label for="regCertFile">Certificate file (PNG/JPEG/WebP/PDF, under 5 MB)</label><input id="regCertFile" name="certificate_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf">
+  </div>
   <button class="btn" style="margin-top:10px" id="regSubmit">${wantManager?'Register — I own a restaurant':'Register — Order food'}</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
   <p class="muted">Already registered but not verified yet? <a href="#" onclick="document.getElementById('verifyPanel').hidden=false;document.getElementById('verifyPanel').scrollIntoView({behavior:'smooth',block:'center'});return false">Verify your account / resend code</a></p>
   <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
@@ -2190,18 +2200,29 @@ window.regChoice=(role)=>{
   document.getElementById('regRole').value=role;
   document.getElementById('regSubmit').textContent=role==='manager'?'Register — I own a restaurant':'Register — Order food';
   document.getElementById('regChoiceHelp').textContent=role==='manager'
-    ?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public. (۱ ریسٹورنٹ شامل کریں · ۲ پلان · ۳ ادائیگی · ۴ منظوری)'
+    ?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Register + food certificate · 2 Add restaurant · 3 Admin verifies certificate · 4 Choose plan & pay · 5 Admin approval → public. (۱ سرٹیفکیٹ · ۲ ریسٹورنٹ · ۳ ایڈمن تصدیق · ۴ پلان/ادائیگی · ۵ منظوری)'
     :'Customer account — order food, save places, track orders.';
+  const certBox=document.getElementById('regCertFields');
+  if(certBox){ certBox.hidden=role!=='manager';
+    certBox.querySelectorAll('input,select').forEach(el=>{ el.required=role==='manager'; }); }
   const c=document.getElementById('regChoiceCustomer'),m=document.getElementById('regChoiceManager');
   if(c&&m){ const on='background:var(--btn-primary-bg);color:#fff;border:2px solid var(--btn-primary-bg)',off='background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)';
     c.style.cssText=role==='customer'?on:off; m.style.cssText=role==='manager'?on:off; }
 };
 window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; const role=f.role.value==='manager'?'manager':'customer';
   const body={name:f.name.value,password:f.password.value,email:f.email.value};
-  try{ const j=await api('POST',role==='manager'?'/api/auth/register-manager':'/api/auth/register-customer',body);
+  try{
+    if(role==='manager'){
+      const file=f.certificate_file.files[0];
+      if(!file) throw new Error('Upload your authentic food certificate file first.');
+      Object.assign(body,{certificate_type:f.certificate_type.value,certificate_number:f.certificate_number.value,
+        issuing_authority:f.issuing_authority.value,certificate_expires_at:f.certificate_expires_at.value,
+        certificate_file_base64:await fileToBase64(file)});
+    }
+    const j=await api('POST',role==='manager'?'/api/auth/register-manager':'/api/auth/register-customer',body);
     const note = j.dev_code
       ? 'Account created. Your code: <b>'+esc(j.dev_code)+'</b> — enter it in the verify form below.'
-      : 'Account created. We emailed your verification code — enter it in the verify form below.';
+      : role==='manager'?'Account created and food certificate submitted for admin verification. We emailed your verification code — enter it below. Plan purchase unlocks after admin approves the certificate.':'Account created. We emailed your verification code — enter it in the verify form below.';
     document.getElementById('rcCode').innerHTML=`<div class="ok">${note}</div>`;
     const vp=document.getElementById('verifyPanel'); if(vp){ vp.hidden=false; const idf=vp.querySelector('input[name="identifier"]'); if(idf&&body.email) idf.value=body.email; vp.scrollIntoView({behavior:'smooth',block:'center'}); }
   }
@@ -2288,7 +2309,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     mv.certificates=certJ.certificates||[];
     // Vercel API has no manager-side list for update requests / listing
     // reports yet; shown empty rather than faked.
-    const [urJ,rpJ]=await Promise.all([api('GET','/api/manager/update-requests').catch(()=>({update_requests:[]})),api('GET','/api/manager/reports').catch(()=>({reports:[]}))]); mv.update_requests=(urJ.update_requests||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.reports=(rpJ.reports||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.gallery=mv.gallery_all||mv.gallery; mv.certificates=mv.certificates.filter(x=>Number(x.vendor_id)===Number(mv.id));
+    const [urJ,rpJ]=await Promise.all([api('GET','/api/manager/update-requests').catch(()=>({update_requests:[]})),api('GET','/api/manager/reports').catch(()=>({reports:[]}))]); mv.update_requests=(urJ.update_requests||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.reports=(rpJ.reports||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.gallery=mv.gallery_all||mv.gallery; mv.certificates=mv.certificates.filter(x=>x.vendor_id==null||Number(x.vendor_id)===Number(mv.id));
     const staffJ=await api('GET','/api/manager/staff?vendor_id='+mv.id).catch(()=>({staff:[]})); mv.staff=staffJ.staff||[];
     mv.ai=await api('GET','/api/manager/ai?vendor_id='+mv.id).catch(()=>null);
   }
@@ -2366,21 +2387,30 @@ function paintManager(){
   <label><input type="checkbox" name="available" style="width:auto" checked> Available now</label>
   <button class="btn" style="margin-top:10px">Add item</button><span id="menuMsg" class="muted"></span></form>
   <h4>Menu</h4><p class="muted">Edit fixes a dish name, price, category or description in place — no need to delete and re-add it.</p>${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span><b>${esc(m.name)}</b> — PKR ${m.price_pkr}${m.category?(' · '+esc(m.category)):''}${m.description?('<br><span class="muted">'+esc(m.description)+'</span>'):''}</span><span class="dash-row-actions">${statusBadge(m.available?'active':'hidden')}${actionRow(`<button class="small" type="button" onclick="mgrEdit(${m.id})">Edit</button><button class="small ghost" aria-pressed="${m.available}" onclick="mgrToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button>`,`<button class="manage-item danger-item" onclick="mgrDelete(${m.id})">Delete dish</button>`)}</span></div>`).join(''):'<p class="muted">No dishes yet — add your first dish above.</p>'}</div>`,
-  payments:`<div class="panel"><h3>Subscription payment</h3><form onsubmit="payPlan(event,${v.id})">
+  payments:`<div class="panel"><h3>Subscription payment</h3>${v.food_certificate&&!v.food_certificate.can_buy_plan?`<div class="err">🔒 Plan purchase locked — ${esc(v.food_certificate.message)} <button class="small primary" type="button" onclick="dashMgrGo('certificates')">Food certificate</button></div>`:v.food_certificate?`<p class="ok">✓ ${esc(v.food_certificate.message)}</p>`:''}<form onsubmit="payPlan(event,${v.id})">
     <div class="row"><div><label>Plan</label><select name="plan" ${hasPlans?'':'disabled'}>${hasPlans?Object.keys(plansJ.plans).map(n=>`<option>${esc(n)}</option>`).join(''):'<option>No plans published</option>'}</select></div>
     <div><label>Method</label><select name="method" ${plansJ&&plansJ.methods&&plansJ.methods.length?'':'disabled'}>${(plansJ&&plansJ.methods||[]).map(m=>`<option>${esc(m)}</option>`).join('')||'<option>No methods published</option>'}</select></div>
     <div><label>Reference / transaction ID</label><input name="reference_text" required></div></div>
     <label>Note for Zaiqa (optional — e.g. sent from my JazzCash)</label><input name="note">
     <label>Payment proof file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="proof_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf">
     <p class="muted">${esc(planLine)}. We check every proof before approving it.</p>
-    <button class="btn" ${hasPlans&&plansJ.methods&&plansJ.methods.length?'':'disabled'}>Submit payment</button><span id="payMsg" class="muted"></span></form>
+    <button class="btn" ${hasPlans&&plansJ.methods&&plansJ.methods.length&&(!v.food_certificate||v.food_certificate.can_buy_plan)?'':'disabled'}>Submit payment</button><span id="payMsg" class="muted"></span></form>
     <h4>Payments</h4>${v.payments.map(p=>`<p>${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} — PKR ${p.amount_pkr} — ${esc(p.method)} — ref ${esc(p.reference_text||'')} — <b>${esc(p.status)}</b>${p.admin_note?' — '+esc(p.admin_note):''}</p>`).join('')||'<p class="muted">No payments yet. Choose a plan above, pay Zaiqa by JazzCash/Easypaisa/bank, then submit the reference — your plan starts after we verify it.</p>'}</div>`,
   requests:`<div class="panel"><h3>Sensitive-field update request</h3><p class="muted">Name, Google Maps URL, delivery phone, image URLs can only change after Zaiqa approval.</p>
   <form onsubmit="updateReq(event,${v.id})"><label>New business name (optional)</label><input name="name"><label>New delivery / WhatsApp phone (optional)</label><input name="delivery_phone" placeholder="03xxxxxxxxx"><label>New Google Maps URL (optional)</label><input name="google_maps_url"><label>Main photo URL (optional)</label><input name="primary_image_url" placeholder="https://…"><label>Banner photo URL (optional)</label><input name="banner_url" placeholder="https://…"><button class="btn" style="margin-top:10px">Request update</button><span id="urMsg" class="muted"></span></form>
   <h4>Update requests</h4>${v.update_requests.length?v.update_requests.map(r=>`<p>#${r.id} — ${esc(r.status)} — ${esc(r.fields_json)}${r.admin_note?' — '+esc(r.admin_note):''}</p>`).join(''):'<p class="muted">No update requests yet.</p>'}</div>`,
-  certificates:`<div class="panel"><h3>Certificates</h3><form onsubmit="addCert(event,${v.id})"><label>Certificate type</label><input name="cert_type" required placeholder="e.g. Food Licence"><label>Certificate file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="cert_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf"><button class="btn" style="margin-top:10px">Submit certificate</button><span id="certMsg" class="muted"></span></form>
-  <p class="muted">Certificate files stay private (you + Zaiqa admin). An approved certificate shows as a badge on your public page — the file itself is never public.</p>
-  ${v.certificates.map(c=>`<p>${esc(c.cert_type)} — <b>${esc(c.status)}</b>${c.admin_note?' — '+esc(c.admin_note):''}${c.file_url?` <a href="${esc(c.file_url)}" target="_blank" rel="noopener">View file</a>`:''}</p>`).join('')||'<p class="muted">No certificates yet.</p>'}</div>`,
+  certificates:`<div class="panel"><h3>Food certificate — required before buying a plan</h3>
+  ${v.food_certificate?`<p class="${v.food_certificate.can_buy_plan?'ok':'err'}">${v.food_certificate.can_buy_plan?'✓':'🔒'} ${esc(v.food_certificate.message)} <b>Status: ${esc(v.food_certificate.status)}</b></p>`:''}
+  <p class="muted">Sequence: 1 Upload authentic certificate → 2 Admin verifies → 3 Plan purchase unlocks. File stays private (you + Zaiqa admin); an approved certificate shows only as a badge on your public page.</p>
+  <form onsubmit="addCert(event,${v.id})">
+  <label>Certificate type</label><select name="cert_type" required><option>Food Licence</option><option>Food Authority Certificate</option><option>Food Safety Certificate</option><option>Halal Certificate</option></select>
+  <label>Certificate number</label><input name="certificate_number" required placeholder="e.g. PFA-2026-12345">
+  <label>Issuing authority</label><input name="issuing_authority" required placeholder="e.g. Punjab Food Authority">
+  <label>Certificate expiry date</label><input name="certificate_expires_at" type="date" required>
+  <label>Certificate file (PNG/JPEG/WebP/PDF, under 5 MB) — required</label><input name="cert_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf" required>
+  <button class="btn" style="margin-top:10px">Submit for admin verification</button><span id="certMsg" class="muted"></span></form>
+  <h4>Your certificates</h4>
+  ${v.certificates.map(c=>`<p><b>${esc(c.cert_type)}</b>${c.certificate_number?' '+esc(c.certificate_number):''}${c.issuing_authority?' · '+esc(c.issuing_authority):''}${c.expires_at?' · expires '+esc(String(c.expires_at).slice(0,10)):''} — <b>${esc(c.expired?'expired':c.status)}</b>${c.admin_note?' — '+esc(c.admin_note):''}${c.file_url?` <a href="${esc(c.file_url)}" target="_blank" rel="noopener">View file</a>`:' — <span class="muted">no file</span>'}</p>`).join('')||'<p class="muted">No food certificate yet — upload it above. You cannot buy a plan until admin approves it.</p>'}</div>`,
   gallery:`<div class="panel"><h3>Gallery photo (needs Zaiqa approval before it shows publicly)</h3><form onsubmit="addGallery(event)">
   <label>Upload a photo (PNG/JPEG/WebP, under 5 MB)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
   <label>…or paste an image URL</label><input name="url" placeholder="https://…"><label>Caption</label><input name="caption"><button class="btn" style="margin-top:10px">Submit gallery photo</button><span id="galMsg" class="muted"></span></form>
@@ -2423,7 +2453,7 @@ function paintManager(){
   <div class="panel"><h3>Add staff (orders + dish availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page. Code expired? They can request a new setup code there.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can update order status and dish availability for your restaurant only — no prices, payments or settings.</p></div>`,
   };
-  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['payments','Plan & payments',pendingPay||null],['ai','AI insights'],['details','Restaurant details'],['hours','Opening hours'],['gallery','Gallery'],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
+  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['certificates','Food certificate',v.food_certificate&&v.food_certificate.status==='pending'?1:null],['payments','Plan & payments',pendingPay||null],['ai','AI insights'],['details','Restaurant details'],['hours','Opening hours'],['gallery','Gallery'],['requests','Update requests',pendingReq||null],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
   paint(my, dashShell('Manager dashboard', v.name+' — '+(v.is_public?'public':v.status), items, dashMgr in secs ? dashMgr : 'overview', 'dashMgrGo', secs[dashMgr in secs ? dashMgr : 'overview']));
   animateCounters();
   window.mgrOrderNext=async(id,st)=>{ try{ await api('PATCH','/api/manager/order-intents/'+id,{status:st}); renderManager(); }catch(e){ alert(e.message); } };
@@ -2489,9 +2519,11 @@ function paintManager(){
     catch(err){ alert(err.message); } };
   window.mgrDelete=async(id)=>{ const vals=await openFormModal('Delete this dish from the menu?', [], 'Delete'); if(!vals) return; await api('DELETE','/api/manager/vendors/'+v.id+'/menu',{menu_item_id:id}); renderManager(); };
   window.addCert=async(e,id)=>{ e.preventDefault(); const f=e.target;
-    try{ const body={cert_type:f.cert_type.value,vendor_id:id};
+    try{ const body={cert_type:f.cert_type.value,certificate_number:f.certificate_number.value,
+        issuing_authority:f.issuing_authority.value,certificate_expires_at:f.certificate_expires_at.value,vendor_id:id};
       const file=f.cert_file.files[0];
-      if(file){ const up=await api('POST','/api/uploads',{kind:'certificate',content_base64:await fileToBase64(file)}); body.file_key=up.key; }
+      if(!file) throw new Error('Upload the authentic food certificate file first.');
+      const up=await api('POST','/api/uploads',{kind:'certificate',content_base64:await fileToBase64(file)}); body.file_key=up.key;
       await api('POST','/api/manager/certificates',body); renderManager(); }catch(err){ document.getElementById('certMsg').textContent=' ✗ '+err.message; } };
   window.saveHours=async(e,id)=>{ e.preventDefault(); const f=e.target;
     const hours=[];
@@ -2595,8 +2627,8 @@ function paintAdmin(){
   <div><label>City centre longitude (optional)</label><input name="longitude" inputmode="decimal" placeholder="e.g. 73.0931"></div>
   <div><label><input type="checkbox" name="published" style="width:auto" checked> Publish now</label></div></div>
   <button class="btn" style="margin-top:10px">Add location</button><span id="locMsg" class="muted"></span></form></div>`,
-  payments:`<div class="panel"><h3>Payments — verify before a plan starts</h3><p class="muted">Manual payments only (no card gateway): check the reference/proof against your JazzCash/Easypaisa/bank, then Approve — the plan starts that day if the restaurant is approved; before approval the days are banked and the clock starts on approval. Reject needs a reason the manager can see.</p>${pays.payments.map(p=>`<p>#${p.id} Manager #${p.manager_id} · Vendor #${p.vendor_id||'—'} — ${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} PKR ${Number(p.amount_pkr).toLocaleString()} — ${esc(p.method)} — ref <b>${esc(p.reference_text||'')}</b>${p.note?' — '+esc(p.note):''} — <b>${esc(p.status)}</b> ${p.proof_path?`<a href="/api/uploads?key=${encodeURIComponent(p.proof_path)}" target="_blank" rel="noopener">View proof</a>`:''} ${p.status==='pending'?`<button class="small primary" onclick="adminPay(${p.id},'approve')">${(()=>{const vv=vendors.vendors.find(x=>Number(x.id)===Number(p.vendor_id));return vv&&vv.status==='approved'?'Verify &amp; start plan':'Verify payment (days banked until approval)';})()}</button> <button class="small ghost" onclick="adminPay(${p.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No payments yet. When a manager pays for a plan and submits the reference/proof, it will appear here for your verification — nothing goes public on payment alone.</p>'}</div>`,
-  approvals:`<div class="panel"><h3>Certificates</h3><p class="muted">Files are private (admin + uploading manager). Approving shows a certificate badge on the public page; the file stays private.</p>${certs.certificates.map(c=>`<p>#${c.id} <b>${esc(c.vendor_name||('Vendor #'+c.vendor_id))}</b> — ${esc(c.manager_name||('Manager #'+c.manager_id))}${c.manager_email?' ('+esc(c.manager_email)+')':''} — ${esc(c.cert_type)} — <b>${esc(c.status)}</b>${c.admin_note?' — '+esc(c.admin_note):''} ${c.file_url?`<a href="${esc(c.file_url)}" target="_blank" rel="noopener">View certificate file</a>`:'<span class="muted">no file</span>'} ${c.status==='pending'?`<button class="small primary" onclick="adminCert(${c.id},'approve')">Approve</button> <button class="small ghost" onclick="adminCert(${c.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No certificates yet. Manager-submitted certificates will appear here to approve or reject.</p>'}</div>
+  payments:`<div class="panel"><h3>Payments — verify before a plan starts</h3><p class="muted">Manual payments only (no card gateway): check the reference/proof against your JazzCash/Easypaisa/bank, then Approve — the plan starts that day if the restaurant is approved; before approval the days are banked and the clock starts on approval. Reject needs a reason the manager can see. A plan payment cannot be approved until the manager's food certificate is verified.</p>${pays.payments.map(p=>`<p>#${p.id} Manager #${p.manager_id} · Vendor #${p.vendor_id||'—'} — ${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} PKR ${Number(p.amount_pkr).toLocaleString()} — ${esc(p.method)} — ref <b>${esc(p.reference_text||'')}</b>${p.note?' — '+esc(p.note):''} — <b>${esc(p.status)}</b> ${p.proof_path?`<a href="/api/uploads?key=${encodeURIComponent(p.proof_path)}" target="_blank" rel="noopener">View proof</a>`:''} ${p.status==='pending'?`<button class="small primary" onclick="adminPay(${p.id},'approve')">${(()=>{const vv=vendors.vendors.find(x=>Number(x.id)===Number(p.vendor_id));return vv&&vv.status==='approved'?'Verify &amp; start plan':'Verify payment (days banked until approval)';})()}</button> <button class="small ghost" onclick="adminPay(${p.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No payments yet. When a manager pays for a plan and submits the reference/proof, it will appear here for your verification — nothing goes public on payment alone.</p>'}</div>`,
+  approvals:`<div class="panel"><h3>Food certificates — verify before plan</h3><p class="muted">Check the file is authentic and matches the number, authority and expiry. Plan purchase/payment approval stays locked until you approve. Files are private (admin + uploading manager); approving shows only a badge publicly.</p>${certs.certificates.map(c=>`<p>#${c.id} <b>${esc(c.vendor_name||('Vendor #'+c.vendor_id))}</b> — ${esc(c.manager_name||('Manager #'+c.manager_id))}${c.manager_email?' ('+esc(c.manager_email)+')':''} — ${esc(c.cert_type)}${c.certificate_number?' '+esc(c.certificate_number):''}${c.issuing_authority?' · '+esc(c.issuing_authority):''}${c.expires_at?' · expires '+esc(String(c.expires_at).slice(0,10)):''} — <b>${esc(c.expired?'expired':c.status)}</b>${c.admin_note?' — '+esc(c.admin_note):''} ${c.file_url?`<a href="${esc(c.file_url)}" target="_blank" rel="noopener">View certificate file</a>`:'<span class="muted">no file</span>'} ${c.status==='pending'?`<button class="small primary" onclick="adminCert(${c.id},'approve')">Verify &amp; approve</button> <button class="small ghost" onclick="adminCert(${c.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No certificates yet. Manager-submitted certificates will appear here to approve or reject.</p>'}</div>
   <div class="panel"><h3>Gallery images (pending approval)</h3>${gallery.gallery.filter(g=>g.status==='pending').map(g=>`<div class="gallery-fig">${imgTag(g.url,'','Pending gallery photo for vendor '+g.vendor_id)}<p>#${g.id} Vendor #${g.vendor_id} ${esc(g.caption||'')} <button class="small primary" onclick="adminGallery(${g.id},'approve')">Approve</button> <button class="small ghost" onclick="adminGallery(${g.id},'reject')">Reject</button></p></div>`).join('')||'<p class="muted">No pending gallery images. Manager gallery photos wait here before showing publicly.</p>'}</div>
   <div class="panel"><h3>Update requests</h3>${reqs.requests.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.status)} — ${esc(r.fields_json)} ${r.status==='pending'?`<button class="small primary" onclick="adminUpd(${r.id},'approve')">Approve</button> <button class="small ghost" onclick="adminUpd(${r.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No update requests. Name/phone/link changes by managers wait here for approval.</p>'}</div>`,
   reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)} ${r.status==='pending'?`<button class="small primary" onclick="adminReport(${r.id},'resolve')">Resolve</button> <button class="small ghost" onclick="adminReport(${r.id},'dismiss')">Dismiss</button>`:''}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,

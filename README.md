@@ -634,6 +634,22 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.44 (2026-12-30) Food certificate before plan
+- Manager registration data now requires an authentic food certificate:
+  type (Food Licence / Food Authority / Food Safety / Halal), certificate
+  number, issuing authority, future expiry date and the private file.
+  It starts `pending`; the registration certificate attaches to the
+  first restaurant the manager adds.
+- Clear sequence everywhere: Register + certificate -> Add restaurant ->
+  Admin verifies certificate -> Choose plan & pay -> Admin approval ->
+  public. Manager dashboard Food certificate tab sits before Plan &
+  payments, which shows locked until approval.
+- Server-enforced: plan payment submission, admin payment approval and
+  admin assign-plan are all blocked until an approved, unexpired food
+  certificate with file exists for that restaurant. Admin cannot approve
+  a certificate missing type/number/authority/expiry/file. Existing
+  managers upload in the dashboard; rejected/expired must re-upload.
+
 ## v1.4.43 (2026-12-30) Database hardening for high load
 - Indexes (`db/migrations/20261230235930_db_hardening.sql`, regenerated
   into `lib/schema-sql.mjs`): vendors status/city/category, menu
