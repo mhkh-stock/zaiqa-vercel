@@ -986,3 +986,16 @@ re-render after Save, mobile tap flash). Buttons now have ONE
 feedback only: a soft box-shadow on hover and a tighter shadow on
 press; flat nav/menu rows keep colour feedback, focus-visible ring
 and prefers-reduced-motion respected, light/dark shadows tuned.
+
+## v1.4.57 (2026-12-31) Phone notifications: bell + bottom sheet
+Bell proper position in the header before Account (signed-in only;
+pending owner only top-right on the pending page; guests no bell).
+Unread badge is the true count (99+ past 99). PC dropdown, phone
+clean bottom sheet above the bottom nav (320/360/390, list scrolls
+inside, close button). Tap marks exactly that one read (optimistic,
+offline-queued, double-tap safe) and opens the exact
+order/review/dish/payment highlighted; Mark all read zeroes the
+badge. Fixed: dead optimistic decrement, stale offline snapshot
+reviving the badge, manager payment row missing its highlight
+anchor, unread capped at the latest-100 page, owner admin rows
+now strictly audience=admin + user_id NULL (pg IS NULL support).
