@@ -631,3 +631,16 @@ The biryani photo now truly covers the whole hero (figure is a direct
 child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
+
+## v1.4.31 (2026-12-30) Zaiqa AI model v1
+Personal For You picks (own orders/saved/reviews/searches/time/city,
+each card explains why), one-tap reorder at today's prices, smart
+Urdu/Roman Urdu/English search (price, diet, halal, open, near),
+cart add-ons from real co-orders, honest ETA range with confidence,
+Manager AI insights (demand, forecast, sentiment, menu health,
+description helper) and Admin AI risk signals (fraud/fake-review
+evidence, human review only). Scoring model trains only on real
+Zaiqa data with transparent cold start — see docs/AI-MODEL.md.
+Per-user isolation, guest = generic + no recording, Profile opt-out
+and Delete AI data, exact GPS never leaves the device. AI routes use
+a rewrite, so the Vercel function count stays at 11.

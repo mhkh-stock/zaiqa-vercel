@@ -870,3 +870,34 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
  .hero-text h1{font-size:36px}
  .hero-text p{font-size:15.5px}
 }
+
+/* Zaiqa AI v1 — calm, professional, phone-first */
+.ai-panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 8px 24px rgba(20,60,35,.06)}
+.ai-head{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.ai-head h2{margin:0;font-size:1.25rem}
+.ai-badge{font-size:.78rem;color:var(--green-dark);background:rgba(46,125,50,.1);border:1px solid rgba(46,125,50,.25);padding:4px 10px;border-radius:999px;white-space:nowrap}
+.ai-reorder{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;background:rgba(46,125,50,.06);border:1px dashed rgba(46,125,50,.35);border-radius:14px;padding:12px;margin:12px 0}
+.ai-scroll{padding-bottom:6px}
+.ai-scroll .card{min-width:250px;max-width:300px}
+.ai-note{font-size:.86rem;color:var(--muted);margin:10px 0 0}
+.ai-why{color:var(--green-dark);font-size:.86rem;margin:6px 0}
+.ai-chips{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.ai-intent{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ai-chip{display:inline-block;background:rgba(46,125,50,.1);color:var(--green-dark);border-radius:999px;padding:2px 9px;font-size:.82rem;margin:2px 0}
+.ai-cart{margin:10px 0}
+.ai-eta{margin:8px 0}
+.ai-add-title{margin:10px 0 6px}
+.ai-add-row{display:flex;gap:8px;flex-wrap:wrap}
+.ai-add{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 12px;cursor:pointer;color:var(--ink);max-width:100%}
+.ai-add b{display:block}
+.ai-add span{font-size:.82rem;color:var(--muted)}
+.ai-add:hover,.ai-add:focus-visible{border-color:var(--green)}
+.ai-draft{background:rgba(46,125,50,.06);border-radius:12px;padding:12px}
+.ai-risk{border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0}
+@media (max-width:720px){
+  .ai-panel{padding:12px;border-radius:16px}
+  .ai-scroll .card{min-width:82vw;max-width:82vw}
+  .ai-reorder .btn{width:100%}
+  .ai-add{flex:1 1 100%}
+}
+@media (prefers-reduced-motion:reduce){.ai-panel,.ai-add{transition:none}}

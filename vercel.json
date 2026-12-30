@@ -9,6 +9,10 @@
    "destination": "/api/health"
   },
   {
+   "source": "/api/ai/:b",
+   "destination": "/api/auth/:b?__zq=/api/ai/:b"
+  },
+  {
    "source": "/api/newsletter/:b",
    "destination": "/api/auth/:b?__zq=/api/newsletter/:b"
   },

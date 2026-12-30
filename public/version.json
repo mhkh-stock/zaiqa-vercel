@@ -2,5 +2,5 @@
   "app": "Zaiqa",
   "version": "1.4.31",
   "buildDate": "2026-12-30",
-  "notes": "Registration fixed: restaurant owners self-register easily, customer form consistent, admin creates accounts with emailed setup code — no password needed."
+  "notes": "Zaiqa AI: personal For You picks, smart Urdu/English search, reorder, cart add-ons, honest ETA, manager insights and admin risk signals \u2014 trained only on real Zaiqa data, with opt-out and delete controls."
 }

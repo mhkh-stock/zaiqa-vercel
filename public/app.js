@@ -1680,6 +1680,10 @@ function renderAccount(){
   <span class="muted" id="gpsProfileStatus" aria-live="polite">${gpsFix?('GPS on this tab'+(gpsFix.city?(' · nearest city '+esc(gpsFix.city)+' ('+fmtKm(gpsFix.cityKm)+' away)'):'')+'. Not saved on the server.'):'GPS off. Tap to find your nearest Zaiqa city.'}</span></p>
   <label class="check-row"><input type="checkbox" name="notifications_enabled" ${prefs.notifications?'checked':''}> Notifications on</label>
   <p class="muted">Order and account updates inside Zaiqa. Turning this off stops new in-app notifications.</p>
+  <label class="check-row"><input type="checkbox" name="ai_enabled" ${prefs.ai?'checked':''}> Zaiqa AI personal picks on</label>
+  <p class="muted">For You picks, smart search ranking and reorder use only your own orders, saved places, reviews and searches. Exact GPS is never sent to or stored by Zaiqa. Turn this off for generic popular picks — nothing AI is recorded while off.</p>
+  <p><button class="small ghost" type="button" onclick="deleteAiData()">Delete my AI data</button>
+  <span class="muted" id="aiDataMsg" aria-live="polite"></span></p>
   <button class="btn" style="margin-top:10px">Save settings</button><span id="profMsg" class="muted" aria-live="polite"></span></form></div>
   <div class="panel" style="margin-top:16px"><h3>Change password</h3><p class="muted">Changing your password signs you out on other devices; this device stays signed in.</p>
   <form onsubmit="doChangePassword(event)"><label>Current password</label><input name="old_password" type="password" required autocomplete="current-password">
@@ -1716,10 +1720,19 @@ window.gpsProfile=async(btn)=>{
   }catch(e){ if(status) status.textContent=e.message; }
   finally{ btn.disabled=false; }
 };
+window.deleteAiData=async()=>{
+  const vals=await openFormModal('Delete your Zaiqa AI search/view history and turn AI off? Your orders stay in My orders, but they will not be used for personal picks while AI is off.',[],'Delete AI data');
+  if(!vals) return;
+  try{ const j=await api('DELETE','/api/ai/data'); prefs.ai=false; if(me)me.ai_enabled=false;
+    const msg=document.getElementById('aiDataMsg'); if(msg)msg.textContent=' ✓ '+j.note;
+    const box=document.querySelector('input[name="ai_enabled"]'); if(box)box.checked=false;
+  }catch(e){ const msg=document.getElementById('aiDataMsg'); if(msg)msg.textContent=' ✗ '+e.message; }
+};
 window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
   const body={name:f.name.value,phone:f.phone.value,theme_preference:f.theme_preference.value,
     language_preference:f.language_preference.value,
-    location_enabled:!!f.location_enabled.checked,notifications_enabled:!!f.notifications_enabled.checked};
+    location_enabled:!!f.location_enabled.checked,notifications_enabled:!!f.notifications_enabled.checked,
+    ai_enabled:!!f.ai_enabled.checked};
   try{ const j=await api('PATCH','/api/auth/profile',body); me=j.user; syncPrefsFromUser();
     document.getElementById('profMsg').textContent=' ✓ Settings saved.';
     if(!prefs.location) render(); }
@@ -2116,6 +2129,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     // reports yet; shown empty rather than faked.
     const [urJ,rpJ]=await Promise.all([api('GET','/api/manager/update-requests').catch(()=>({update_requests:[]})),api('GET','/api/manager/reports').catch(()=>({reports:[]}))]); mv.update_requests=(urJ.update_requests||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.reports=(rpJ.reports||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.gallery=mv.gallery_all||mv.gallery; mv.certificates=mv.certificates.filter(x=>Number(x.vendor_id)===Number(mv.id));
     const staffJ=await api('GET','/api/manager/staff?vendor_id='+mv.id).catch(()=>({staff:[]})); mv.staff=staffJ.staff||[];
+    mv.ai=await api('GET','/api/manager/ai?vendor_id='+mv.id).catch(()=>null);
   }
   if(!j.vendor){ await fetchLocations(true);
     paint(my, `<h1>Restaurant dashboard</h1><p class="muted">No vendor assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your restaurant</h3><form onsubmit="submitVendor(event)">
@@ -2213,13 +2227,42 @@ function paintManager(){
   reviews:`<div class="panel"><h3>Reviews for ${esc(v.name)}</h3>${v.reviews.length?v.reviews.map(r=>`<p><b>${esc(r.customer_name||'Customer')}</b> — ★ ${esc(r.overall)}/5 — ${esc(r.comment||'')} <span class="muted">${esc(String(r.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No reviews yet.</p>'}</div>`,
   reports:`<div class="panel"><h3>Reports about your listing</h3>${v.reports.length?v.reports.map(r=>`<p>#${r.id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)}</p>`).join(''):'<p class="muted">No reports about your listing.</p>'}</div>`,
   orders:`<div class="panel"><h3>Orders</h3><p class="muted">Move each order forward as you confirm, prepare and deliver it. Customers see the status in My orders / Track order, and can review only after delivery.</p>${(v.orders||[]).length?v.orders.map(o=>{const nx={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'}[o.status];return `<p><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — <b>${esc(statusLabel(o))}</b> ${nx?`<button class="small primary" onclick="mgrOrderNext(${o.id},'${nx}')">Mark ${nx.replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="mgrOrderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`;}).join(''):'<p class="muted">No orders yet. When a customer orders on WhatsApp, the order appears here for status updates.</p>'}</div>`,
+  ai:`<div class="panel"><h3>✦ AI insights — ${esc(v.name)}</h3>
+  ${v.ai&&v.ai.insights?(()=>{const a=v.ai.insights,d=a.demand,sent=a.review_sentiment;
+    const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+    const busiestDay=d.by_weekday.indexOf(Math.max(...d.by_weekday));
+    return `
+  <p class="muted">${esc(a.data_basis.note)} Customer names, phones and addresses are never used.</p>
+  <div class="cards"><div class="card"><div class="num">${d.orders_total}</div><div class="lbl">Orders (all time)</div></div>
+  <div class="card"><div class="num">PKR ${Number(d.delivered_revenue_pkr).toLocaleString()}</div><div class="lbl">Delivered revenue</div></div>
+  <div class="card"><div class="num">${esc(d.trend)}</div><div class="lbl">Trend (7 days: ${d.last_7_days} vs ${d.prior_7_days})</div></div>
+  <div class="card"><div class="num">${d.forecast_next_7_days_orders}</div><div class="lbl">Forecast orders (next 7 days)</div></div></div>
+  <p><b>Peak hour:</b> ${d.peak_hour_pkt==null?'not enough orders yet':esc(d.peak_hour_pkt)+':00 PKT'} ·
+  <b>Busiest day:</b> ${d.orders_total?days[busiestDay]:'not enough orders yet'} ·
+  <b>Repeat customers:</b> ${d.repeat_customers} of ${d.known_customers} identified</p>
+  <h4>Top dishes</h4>${a.top_dishes.length?a.top_dishes.map(x=>`<p><b>${esc(x.name)}</b> — ${x.qty} sold</p>`).join(''):'<p class="muted">No dish sales yet.</p>'}
+  <h4>Review feeling</h4><p>${sent.positive} positive · ${sent.negative} negative · ${sent.mixed} mixed</p>
+  ${sent.themes.length?`<p>${sent.themes.map(t=>`<span class="ai-chip">${esc(t.theme)} ${t.mentions}×</span>`).join(' ')}</p>`:''}
+  <h4>Menu health</h4>${a.menu_health.issues.length?a.menu_health.issues.map(i=>`<p>• ${esc(i)}</p>`).join(''):'<p class="muted">Menu looks complete.</p>'}
+  ${a.menu_health.unavailable_but_popular.length?`<p><b>Popular but unavailable:</b> ${a.menu_health.unavailable_but_popular.map(esc).join(', ')}</p>`:''}
+  <p class="muted">${esc(a.menu_health.tip)} ETA today: ${a.eta.eta_min}–${a.eta.eta_max} min (${esc(a.eta.basis)}).</p>`;})()
+  :'<p class="muted">AI insights could not load right now. Your orders and menu are safe — try again shortly.</p>'}
+  </div>
+  <div class="panel"><h3>✦ AI menu description helper</h3>
+  <p class="muted">Writes a clean description from facts you give. It never invents halal, ingredients or spice claims — check the draft before saving it in Menu.</p>
+  <form onsubmit="aiDescribe(event,${v.id})"><div class="row"><div><label>Dish name</label><input name="name" required placeholder="e.g. Chicken Karahi (half)"></div>
+  <div><label>Category</label><input name="category" placeholder="e.g. Karahi"></div>
+  <div><label>Price (PKR)</label><input name="price_pkr" type="number" min="0"></div></div>
+  <label>True ingredients / style (optional)</label><input name="ingredients" placeholder="e.g. chicken, tomato, green chilli, ginger">
+  <button class="btn" style="margin-top:10px">Draft description</button><span id="aiDescMsg" class="muted" aria-live="polite"></span></form>
+  <div id="aiDescOut"></div></div>`,
   staff:`<div class="panel"><h3>Your staff</h3>
   ${(v.staff||[]).length?v.staff.map(u=>`<p><b>${esc(u.name)}</b> (${esc(u.email)}) — ${u.setup_pending?'setup code pending — not activated yet':u.status==='suspended'?'suspended':'active'} <button class="small danger-ghost" type="button" onclick="revokeStaff(${u.id},decodeURIComponent('${encArg(u.name)}'))">Revoke access</button></p>`).join(''):'<p class="muted">No staff yet. Add a staff member below — they only see orders and dish availability for this restaurant.</p>'}
   <p class="muted">Revoking removes their access to this restaurant at once and signs them out. If they have no other restaurant, their account is suspended.</p></div>
   <div class="panel"><h3>Add staff (orders + dish availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page. Code expired? They can request a new setup code there.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can update order status and dish availability for your restaurant only — no prices, payments or settings.</p></div>`,
   };
-  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['gallery','Gallery'],['details','My details'],['hours','Opening hours'],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
+  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['gallery','Gallery'],['details','My details'],['hours','Opening hours'],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['ai','AI insights'],['staff','Staff']];
   paint(my, dashShell('Restaurant dashboard', v.name, items, dashMgr in secs ? dashMgr : 'overview', 'dashMgrGo', secs[dashMgr in secs ? dashMgr : 'overview']));
   animateCounters();
   window.mgrOrderNext=async(id,st)=>{ try{ await api('PATCH','/api/manager/order-intents/'+id,{status:st}); renderManager(); }catch(e){ alert(e.message); } };
@@ -2251,6 +2294,13 @@ function paintManager(){
     catch(err){ alert(err.message); } };
   window.updateReq=async(e,id)=>{ e.preventDefault(); const f=e.target; const body={}; for(const k of ['name','delivery_phone','google_maps_url','primary_image_url','banner_url']) if(f[k].value.trim()) body[k]=f[k].value.trim(); if(!Object.keys(body).length){ document.getElementById('urMsg').textContent=' ✗ Fill at least one field to request a change.'; return; }
     try{ const r=await api('PATCH','/api/manager/vendors/'+id,body); document.getElementById('urMsg').textContent=' ✓ '+(r.note||'Update requested.'); renderManager(); }catch(err){ document.getElementById('urMsg').textContent=' ✗ '+err.message; } };
+  window.aiDescribe=async(e,vendorId)=>{ e.preventDefault(); const f=e.target;
+    try{ const j=await api('POST','/api/manager/ai-description',{vendor_id:vendorId,
+        name:f.name.value,category:f.category.value,price_pkr:f.price_pkr.value||null,
+        ingredients:f.ingredients.value});
+      document.getElementById('aiDescOut').innerHTML='<p class="ai-draft"><b>Draft:</b> '+esc(j.description)+'</p><p class="muted">'+esc(j.note)+'</p>';
+      document.getElementById('aiDescMsg').textContent=' ✓ Draft ready — copy it into Menu if it is true.';
+    }catch(err){ document.getElementById('aiDescMsg').textContent=' ✗ '+err.message; } };
   window.addMenu=async(e)=>{ e.preventDefault(); const f=e.target;
     try{ const body={name:f.name.value,price_pkr:+f.price_pkr.value,category:f.category.value,description:f.description.value,available:f.available.checked};
       const file=f.photo_file.files[0];
@@ -2291,11 +2341,11 @@ function paintManager(){
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML='<div class="err">This area is for the Zaiqa team only.</div>'; return; }
-  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, locationsJ, auditJ, ordersJ] = await Promise.all([
+  const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, locationsJ, auditJ, ordersJ, aiJ] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),
     api('GET','/api/admin/update-requests'), api('GET','/api/admin/reviews'),
     api('GET','/api/admin/certificates'), api('GET','/api/admin/gallery'), api('GET','/api/admin/users'), api('GET','/api/admin/contacts'),
-    api('GET','/api/admin/plans'), api('GET','/api/admin/locations').catch(()=>({locations:[]})), api('GET','/api/admin/audit-log').catch(()=>({log:[]})), api('GET','/api/admin/order-intents').catch(()=>({order_intents:[]})),
+    api('GET','/api/admin/plans'), api('GET','/api/admin/locations').catch(()=>({locations:[]})), api('GET','/api/admin/audit-log').catch(()=>({log:[]})), api('GET','/api/admin/order-intents').catch(()=>({order_intents:[]})), api('GET','/api/admin/ai').catch(()=>null),
   ]).catch(e=>{ paint(my, `<div class="err">${esc(e.message)}</div>`); return []; });
   if(!vendors) return;
   // Vercel API has no admin totals/activity/audit-log endpoints yet:
@@ -2323,7 +2373,7 @@ async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
       .map(v=>({name:v.name,city:v.city,avg_overall:v.ratings.overall,n:v.ratings.count})),
     category_totals:Object.entries(catTotals).map(([category,n])=>({category,n})),
     stale_menus:[]};
-  adminData={rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, locationsJ, ordersJ};
+  adminData={rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, locationsJ, ordersJ, aiJ};
   paintAdmin();
 }
 
@@ -2333,7 +2383,7 @@ function statusBadge(st){const map={approved:['Approved','ok'],active:['Active',
 function actionRow(primary,manage){return `<div class="action-row">${primary||''}${manage?`<details class="manage-menu"><summary class="small ghost" aria-haspopup="menu">Manage</summary><div class="manage-list" role="menu">${manage}</div></details>`:''}</div>`;}
 function paintAdmin(){
   const my=adminMy, d=adminData; if(!d) return;
-  const {rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, locationsJ, ordersJ}=d;
+  const {rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, locationsJ, ordersJ, aiJ}=d;
   const t=rep.totals;
   const pendingVendors=vendors.vendors.filter(v=>v.status==='pending'||v.status==='pending_update').length;
   const pendingPays=pays.payments.filter(p=>p.status==='pending').length;
@@ -2392,9 +2442,16 @@ function paintAdmin(){
   orders:`<div class="panel"><h3>Order intents (${(ordersJ.order_intents||[]).length})</h3>${(ordersJ.order_intents||[]).map(o=>`<p><b>ZQ-${o.id}</b> Vendor #${o.vendor_id} — ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — ${esc(statusLabel(o))}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join('')||'<p class="muted">No orders yet. Customer WhatsApp orders are recorded here; the restaurant updates status (confirmed → preparing → on the way → delivered) from its dashboard.</p>'}</div>`,
   reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3><p class="muted">Reviews come only from delivered orders. Food photos stay hidden until you approve them here.</p>${reviews.reviews.map(r=>`<p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))}${Number(r.verified_order)?' · Verified order':''} — ★ ${r.overall==null?'no rating':esc(r.overall)+'/5'} — ${esc(r.status)}${Number(r.flag_count||r.flag_score||0)?' · '+Number(r.flag_count||r.flag_score)+' report(s)':''} — ${esc(String(r.comment||'').slice(0,160))} ${r.photo_url&&r.photo_status==='pending'?`<br>${imgTag(r.photo_url,'review-photo','Customer food photo awaiting approval')} <button class="small primary" onclick="adminReviewPhoto(${r.id},'photo-approve')">Approve photo</button> <button class="small ghost" onclick="adminReviewPhoto(${r.id},'photo-reject')">Reject photo</button>`:r.photo_status==='approved'?'· Photo approved':r.photo_status==='rejected'?'· Photo rejected':''} ${r.status!=='active'?`<button class="small" onclick="adminReview(${r.id},'restore')">Restore (clears reports)</button>`:''} ${r.status!=='deleted'?`<button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button>`:''}</p>`).join('')||'<p class="muted">No reviews yet. After a customer order is marked delivered, their review (and any food photo for your approval) will appear here.</p>'}</div>`,
   messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.map(c=>`<p><b>${esc(c.name)}</b> (${esc(c.email)}) — ${esc(c.subject)}<br>${esc(c.message)}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
+  ai:`<div class="panel"><h3>✦ AI risk signals</h3>
+  ${aiJ?`<p class="muted">${esc(aiJ.note)} Model: ${esc(aiJ.model.name)} ${esc(aiJ.model.version)} — trained on ${aiJ.training_signals.delivered_orders} delivered order(s), ${aiJ.training_signals.active_reviews} active review(s), ${aiJ.training_signals.opted_in_ai_events} opted-in AI event(s). No fake training claim: scores update as real data grows.</p>
+  ${aiJ.risks.length?aiJ.risks.map(r=>`<div class="ai-risk"><p><b>${esc(r.title)}</b> <span class="status-badge ${r.level==='high'?'sb-bad':r.level==='medium'?'sb-warn':'sb-muted'}">${esc(r.level)} · score ${r.score}</span></p>
+    <p>${esc(r.evidence)}</p><p class="muted">${esc(r.action)}</p></div>`).join('')
+    :'<p class="muted">No fraud or fake-review signals right now. Signals appear here as evidence when patterns look unusual — nothing is auto-punished.</p>'}`
+  :'<p class="muted">AI risk signals could not load right now.</p>'}
+  </div>`,
   audit:`<div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div><div class="panel"><h3>Backup export</h3><p class="muted">Download a JSON backup (no passwords/codes/sessions).</p><p><button class="btn" onclick="adminExport()">Download export</button></p></div>`,
   };
-  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['approvals','Approvals',pendingApprovals||null],['plans','Plans'],['locations','Locations'],['payments','Payments',pendingPays||null],['orders','Orders'],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['managers','Accounts'],['audit','Audit log']];
+  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['approvals','Approvals',pendingApprovals||null],['plans','Plans'],['locations','Locations'],['payments','Payments',pendingPays||null],['orders','Orders'],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['managers','Accounts'],['ai','AI risk'],['audit','Audit log']];
   paint(my, dashShell('Admin Dashboard', 'Zaiqa team overview.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));
   animateCounters();
   window.adminVendor=async(id,act)=>{ await api('POST',`/api/admin/vendors/${id}/${act}`,{}); renderAdmin(); };

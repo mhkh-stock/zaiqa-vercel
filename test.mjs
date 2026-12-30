@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createHandler, openNowInfo, isPhonePK, coordPair } from './lib/core.mjs';
 import { createPgStore } from './lib/store-pg.mjs';
 import { createMemoryStore } from './lib/memory-store.mjs';
+import { parseIntent, sentimentOf, menuDescription, estimateEta } from './lib/ai.mjs';
 
 const DIR=path.dirname(fileURLToPath(import.meta.url));
 const ORDERING=true;
@@ -55,7 +56,7 @@ function seedStore(){
     users:[],sessions:[],reviews:[],payments:[],notifications:[],order_intents:[],
     throttle_events:[],uploads:[],saved_vendors:[],contact_messages:[],
     newsletter_subscribers:[],listing_reports:[],vendor_update_requests:[],
-    gallery_items:[],staff_assignments:[],audit_log:[],certificates:[],review_flags:[],app_settings:[],
+    gallery_items:[],staff_assignments:[],audit_log:[],certificates:[],review_flags:[],app_settings:[],ai_events:[],locations:[],
   });
 }
 let ipN=0;
@@ -1460,6 +1461,108 @@ async function grandTests(){
     v.name==='Grand Place'&&v.delivery_phone==='03009998877',v);
 }
 
+
+async function aiTests(){
+  // Unit: intent parsing Urdu/Roman/English
+  let intent=parseIntent('sasta halal chicken karahi 1500 se kam qareeb open',{categories:['Karahi','Desi'],cities:['Lahore']});
+  check('v1431 intent roman urdu price/halal/cheap/near/open',intent.max_price_pkr===1500&&intent.halal_only&&intent.cheap&&intent.near&&intent.open_now&&intent.category==='Karahi',intent);
+  intent=parseIntent('سبزی 500 سے کم',{categories:[],cities:[]});
+  check('v1431 intent urdu script veg+price',intent.diet==='vegetarian'&&intent.max_price_pkr===500,intent);
+  check('v1431 sentiment positive/negative',sentimentOf('mazedar tasty fresh').label==='positive'&&sentimentOf('cold late bad').label==='negative');
+  const desc=menuDescription({name:'Chicken Karahi',category:'Karahi',price_pkr:1200,ingredients:'chicken, tomato'});
+  check('v1431 menu description no invented halal',desc.description.includes('Chicken Karahi')&&!/halal/i.test(desc.description),desc);
+  const eta=estimateEta({vendor:{delivery_time:'45 min',delivery_enabled:1},items:[{qty:2}],orders:[],distanceKm:3,now:NOW});
+  check('v1431 eta honest range',eta.eta_min<eta.eta_max&&eta.confidence&&eta.note.includes('WhatsApp'),eta);
+
+  const store=seedStore();
+  const env={ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'};
+  const handler=createHandler({store,env,now:()=>NOW,sendEmail:async()=>{},
+    blobStore:async()=>({set:async()=>{},get:async()=>null,delete:async()=>{}})});
+  const anon=client(handler);
+  let r=await anon.req('GET','/api/ai/home?city=Lahore&hour=20');
+  check('v1431 guest ai home generic cold start',r.status===200&&r.data.personal===false&&r.data.cold_start===true&&r.data.recommendations.length>0&&r.data.reorder===null,r.data);
+  check('v1431 ai why explained + model honest',r.data.recommendations.every(v=>v.ai&&Array.isArray(v.ai.why))&&/not used for ranking/.test(r.data.model.llm)&&/opted-in/.test(r.data.model.trained_on),r.data.model);
+  r=await anon.req('POST','/api/ai/search',{query:'halal chicken karahi under 1500',city:'Lahore'});
+  check('v1431 smart search exact halal price',r.status===200&&r.data.exact_match===true&&r.data.vendors.some(v=>v.slug==='real-karahi')&&r.data.intent.max_price_pkr===1500,r.data);
+  check('v1431 guest search records nothing',(await store.list('ai_events')).length===0);
+  r=await anon.req('POST','/api/ai/event',{event_type:'view',vendor_id:2});
+  check('v1431 guest event not recorded',r.status===200&&r.data.recorded===false&&(await store.list('ai_events')).length===0,r.data);
+  for(const p of ['/api/manager/ai?vendor_id=2','/api/admin/ai','/api/ai/settings']){
+    const gr=await anon.req('GET',p);
+    check('v1431 guest blocked '+p,gr.status===401,gr.status);
+  }
+  r=await anon.req('POST','/api/ai/cart',{vendor_id:2,items:[{menu_item_id:2,qty:1}],distance_km:2.5});
+  check('v1431 cart eta, no sample addons leak',r.status===200&&r.data.eta&&r.data.eta.eta_max>r.data.eta.eta_min,r.data);
+  r=await anon.req('POST','/api/ai/cart',{vendor_id:1,items:[{menu_item_id:1,qty:1}]});
+  check('v1431 sample cart ai off ordering',r.status===200&&r.data.eta===null&&r.data.add_ons.length===0,r.data);
+
+  const mkCustomer=async(email)=>{
+    const c=client(handler);
+    let x=await c.req('POST','/api/auth/register-customer',{name:'AI Cust',email,password:'password123'});
+    x=await c.req('POST','/api/auth/verify',{email,code:x.data.dev_code});
+    return {c,id:x.data.user.id,user:x.data.user};
+  };
+  const a=await mkCustomer('ai-a@example.com');
+  const b=await mkCustomer('ai-b@example.com');
+  check('v1431 ai default on in profile',a.user.ai_enabled===true,a.user);
+  await store.insert('order_intents',{vendor_id:2,customer_id:a.id,customer_name:'A',customer_phone:'03001234567',
+    delivery_address:'x',items_json:JSON.stringify([{menu_item_id:2,name:'Chicken Karahi',price_pkr:1200,qty:1}]),
+    subtotal_pkr:1200,delivery_fee_pkr:150,grand_total_pkr:1350,payment_method:'Cash on Delivery',status:'delivered'});
+  await store.insert('saved_vendors',{user_id:a.id,vendor_id:2});
+  r=await a.c.req('GET','/api/ai/home?city=Lahore&hour=20');
+  check('v1431 personal picks + reorder own data',r.status===200&&r.data.personal===true&&r.data.reorder&&r.data.reorder.vendor_id===2&&r.data.recommendations[0].id===2,r.data);
+  r=await b.c.req('GET','/api/ai/home?city=Lahore&hour=20');
+  check('v1431 isolation other customer no reorder/personal',r.status===200&&r.data.personal===false&&r.data.reorder===null,r.data);
+  r=await a.c.req('POST','/api/ai/search',{query:'karahi',city:'Lahore'});
+  check('v1431 opted-in search recorded own only',r.status===200&&(await store.list('ai_events',{user_id:a.id})).length===1&&(await store.list('ai_events',{user_id:b.id})).length===0);
+  r=await a.c.req('GET','/api/manager/ai?vendor_id=2');
+  check('v1431 customer blocked manager ai',r.status===401,r.status);
+  r=await a.c.req('GET','/api/admin/ai');
+  check('v1431 customer blocked admin ai',r.status===401,r.status);
+  // opt-out
+  r=await a.c.req('POST','/api/ai/settings',{ai_enabled:false});
+  check('v1431 opt-out saved',r.status===200&&r.data.ai_enabled===false,r.data);
+  r=await a.c.req('GET','/api/ai/home?city=Lahore&hour=20');
+  check('v1431 opt-out generic no reorder',r.data.personal===false&&r.data.reorder===null,r.data);
+  const evBefore=(await store.list('ai_events',{user_id:a.id})).length;
+  r=await a.c.req('POST','/api/ai/search',{query:'karahi',city:'Lahore'});
+  check('v1431 opt-out search not recorded',(await store.list('ai_events',{user_id:a.id})).length===evBefore);
+  // delete AI data
+  r=await a.c.req('DELETE','/api/ai/data');
+  check('v1431 delete ai data + off',r.status===200&&r.data.ai_enabled===false&&(await store.list('ai_events',{user_id:a.id})).length===0,r.data);
+  // manager insights: register manager, assign vendor 2 manager_id update
+  const mgr=client(handler);
+  r=await mgr.req('POST','/api/auth/register-manager',{name:'AI Mgr',email:'ai-mgr@example.com',password:'managerpass123'});
+  r=await mgr.req('POST','/api/auth/verify',{email:'ai-mgr@example.com',code:r.data.dev_code});
+  const mgrId=r.data.user.id;
+  await store.update('vendors',2,{manager_id:mgrId});
+  r=await mgr.req('GET','/api/manager/ai?vendor_id=2');
+  check('v1431 manager insights own restaurant',r.status===200&&r.data.insights.demand.orders_total>=1&&r.data.insights.top_dishes.some(d=>d.name==='chicken karahi'),r.data);
+  check('v1431 manager ai no customer pii',!JSON.stringify(r.data).includes('03001234567'));
+  r=await mgr.req('GET','/api/manager/ai?vendor_id=4');
+  check('v1431 manager ai other vendor blocked',r.status===404,r.status);
+  r=await mgr.req('POST','/api/manager/ai-description',{vendor_id:2,name:'Chicken Karahi',category:'Karahi',price_pkr:1200,ingredients:'chicken, tomato'});
+  check('v1431 manager description draft',r.status===200&&r.data.description.includes('Chicken Karahi'),r.data);
+  // admin risk
+  const owner=client(handler);
+  r=await owner.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
+  r=await owner.req('POST','/api/auth/login-verify',{email:'owner@example.com',code:r.data.dev_code});
+  await store.insert('reviews',{vendor_id:2,customer_id:a.id,order_id:1,overall:5,comment:'best best best',status:'active',verified_order:1});
+  await store.insert('reviews',{vendor_id:2,customer_id:b.id,order_id:2,overall:5,comment:'best best best',status:'active',verified_order:1});
+  r=await owner.req('GET','/api/admin/ai');
+  check('v1431 admin risk duplicate review signal',r.status===200&&r.data.risks.some(x=>x.kind==='duplicate_reviews')&&/never auto/.test(r.data.note),r.data);
+  // static UI
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const css=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  const vc=JSON.parse(fs.readFileSync(path.join(DIR,'vercel.json'),'utf8'));
+  check('v1431 ui for-you/smart/reorder/profile/manager/admin',appJs.includes('For you')&&appJs.includes('aiExampleSearch')&&appJs.includes('aiReorder')&&appJs.includes('Delete my AI data')&&appJs.includes("['ai','AI insights']")&&appJs.includes("['ai','AI risk']")&&css.includes('.ai-panel'));
+  check('v1431 ai rewrite within function cap',JSON.stringify(vc.rewrites).includes('/api/ai/:b'));
+  const apiFiles=[]; const walk=(d)=>{ for(const e of fs.readdirSync(d,{withFileTypes:true})){ const f=path.join(d,e.name); if(e.isDirectory())walk(f); else if(e.name.endsWith('.mjs'))apiFiles.push(f); } };
+  walk(path.join(DIR,'api'));
+  check('v1431 api function files <=11',apiFiles.length<=11,apiFiles.length);
+}
+
+await aiTests();
 await handlerTests();
 await grandTests();
 await v1419Tests();
@@ -1565,10 +1668,10 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const tabKeys=(fn)=>{ const a=appJs.indexOf('const items=[',appJs.indexOf(fn)); const line=appJs.slice(a,appJs.indexOf('];',a));
     return [...line.matchAll(/\['([a-z]+)','[A-Z]/g)].map(m=>m[1]).join(','); };
   check('v1.4.10 manager tab order',
-    tabKeys('function paintManager()')==='overview,orders,menu,gallery,details,hours,payments,requests,certificates,reviews,reports,staff',
+    tabKeys('function paintManager()')==='overview,orders,menu,gallery,details,hours,payments,requests,certificates,reviews,reports,ai,staff',
     tabKeys('function paintManager()'));
   check('v1.4.10 admin tab order',
-    tabKeys('function paintAdmin()')==='overview,vendors,approvals,plans,locations,payments,orders,reports,reviews,messages,managers,audit',
+    tabKeys('function paintAdmin()')==='overview,vendors,approvals,plans,locations,payments,orders,reports,reviews,messages,managers,ai,audit',
     tabKeys('function paintAdmin()'));
   check('v1.4.10 staff tabs orders before menu',
     seq(appJs,["['orders','Orders'","['menu','Menu availability'"]));
