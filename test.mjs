@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.47'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.48'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.47',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.48',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -235,9 +235,13 @@ async function handlerTests(){
   check('old password dead after reset',r.status===401,r.data);
   r=await cust2.req('POST','/api/auth/login',{email:'cust@example.com',password:'newpassword456'});
   check('new password works after reset',r.status===200&&r.data.needs_login_code===true,r.data);
-  // restore cust session for later tests
+  const custLoginCode=r.data.dev_code;
+  // restore cust session for later tests: an immediate second login
+  // is inside the resend cooldown, so the first emailed code stays
+  // valid instead of being replaced (v1.4.48).
   r=await cust.req('POST','/api/auth/login',{email:'cust@example.com',password:'newpassword456'});
-  r=await cust.req('POST','/api/auth/login-verify',{email:'cust@example.com',code:r.data.dev_code});
+  check('v1448 login resend cooldown keeps first code',r.status===200&&r.data.needs_login_code===true&&r.data.resend_cooldown===true&&!r.data.dev_code,r.data);
+  r=await cust.req('POST','/api/auth/login-verify',{email:'cust@example.com',code:custLoginCode});
   check('cust re-login after reset',r.status===200,r.data);
   r=await cust.req('POST','/api/reviews',{vendor_id:1,food:5,hygiene:5,value_rating:5,overall:5,comment:'x'});
   check('sample review blocked',r.status===409,r.data);
@@ -337,7 +341,7 @@ async function handlerTests(){
   r=await own1.req('GET','/api/manager/onboarding');
   check('v1445 onboarding pending, at most 2 working days',r.status===200&&r.data.next_step==='food_certificate'&&r.data.food_certificate.approval_time==='at most 2 working days'&&!!r.data.food_certificate.approval_due_date&&r.data.is_public===false&&r.data.steps.length===6,r.data);
   r=await cust.req('GET','/api/manager/onboarding');
-  check('v1.4.8 customer cannot see manager onboarding',r.status===401,r.data);
+  check('v1.4.8 customer cannot see manager onboarding (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
   for(const [m,path,body] of [['GET','/api/vendors',undefined],['GET','/api/plans',undefined],['GET','/api/manager/vendors',undefined],['POST','/api/manager/vendors',{name:'Owner Place',category:'Desi',city:'Peshawar',delivery_phone:'03015556667'}],['POST','/api/manager/payments',{vendor_id:1,plan:'Basic',method:'JazzCash',reference_text:'OWN-REF-1'}],['GET','/api/account/orders',undefined]])
     { const rr=await own1.req(m,path,body); check('v1445 pending manager blocked '+m+' '+path,rr.status===403&&rr.data.code==='certificate_pending',rr.data); }
   r=await own1.req('GET','/api/notifications');
@@ -359,12 +363,12 @@ async function handlerTests(){
   r=await own1.req('POST','/api/manager/vendors',{name:'Nowhere Place',category:'Desi',city:'Nowhere City',delivery_phone:'03015556668'});
   check('v1426 manager city must be published location',r.status===400,r.data);
   r=await own1.req('POST',`/api/admin/vendors/${ownVid}/approve`,{});
-  check('v1.4.8 manager cannot approve own restaurant',r.status===401,r.data);
+  check('v1.4.8 manager cannot approve own restaurant (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
   r=await own1.req('POST','/api/manager/payments',{vendor_id:ownVid,plan:'Basic',method:'JazzCash',reference_text:'OWN-REF-1'});
   check('v1.4.8 manager chooses plan + pays admin (pending)',r.status===201&&r.data.status==='pending',r.data);
   const ownPay=r.data.id;
   r=await own1.req('POST',`/api/admin/payments/${ownPay}/approve`,{});
-  check('v1.4.8 manager cannot approve own payment',r.status===401,r.data);
+  check('v1.4.8 manager cannot approve own payment (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
   r=await own1.req('GET','/api/manager/onboarding');
   check('v1.4.8 onboarding payment waiting, still not public',r.data.steps.find(x=>x.key==='pay_admin').status==='waiting'&&r.data.is_public===false,r.data);
   r=await owner.req('POST',`/api/admin/vendors/${ownVid}/approve`,{});
@@ -387,7 +391,7 @@ async function handlerTests(){
   r=await staff1.req('POST','/api/auth/login-verify',{email:'ownstaff@example.com',code:r.data.dev_code});
   check('v1.4.40 staff login -> Staff dashboard home',r.status===200&&r.data.user.role==='staff'&&r.data.user.home==='#/manager'&&r.data.user.dashboard==='#/manager',r.data);
   r=await staff1.req('GET','/api/manager/onboarding');
-  check('v1.4.8 staff cannot see manager onboarding',r.status===401,r.data);
+  check('v1.4.8 staff cannot see manager onboarding (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
 
   // Manager creation + setup + vendor + payment idempotency
   r=await owner.req('POST','/api/admin/managers',{name:'Mgr',email:'mgr@example.com'});
@@ -661,7 +665,7 @@ async function handlerTests(){
     r=await anon4.req('GET','/health');
     check('setup state not leaked in public health',r.data.ok===true&&!('admin_setup_available' in r.data)&&!('admin_configured' in r.data),r.data);
     r=await anon4.req('POST','/api/admin/accounts/delete-test',{confirm:'DELETE TEST ACCOUNTS'});
-    check('delete-test admin-only',r.status===401,r.data);
+    check('delete-test admin-only (guest 401)',r.status===401&&r.data.code==='sign_in_required',r.data);
     r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'wrong',password:'chosen-admin-pass-1'});
     check('setup wrong token 401',r.status===401,r.data);
     r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'short12'});
@@ -697,7 +701,7 @@ async function handlerTests(){
     r=await boss.req('POST','/api/admin/vendors/1/assign-staff',{staff_id:52});
     check('assign staff rejects non-staff',r.status===400,r.data);
     r=await anon4.req('POST','/api/admin/vendors/1/assign-staff',{staff_id:staffId});
-    check('assign staff admin-only',r.status===401,r.data);
+    check('assign staff admin-only (guest 401)',r.status===401&&r.data.code==='sign_in_required',r.data);
     r=await boss.req('POST','/api/admin/vendors/1/assign-staff',{staff_id:null});
     check('admin unassigns staff from vendor',r.status===200&&!st._data.staff_assignments.some(a=>Number(a.vendor_id)===1),r.data);
     const custId=st._data.users.find(u=>u.role==='customer').id;
@@ -772,7 +776,7 @@ async function handlerTests(){
     r=await cs.req('POST','/api/manager/vendors/'+cvId+'/menu',{name:'Hack',price_pkr:1});
     check('v144 staff cannot add menu',r.status===403,r.data);
     r=await cs.req('POST','/api/manager/payments',{vendor_id:cvId,plan:'ChainPlan',method:'JazzCash',reference_text:'STAFF-PAY'});
-    check('v144 staff cannot pay plan',r.status===401,r.data);
+    check('v144 staff cannot pay plan (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
     // customer order (cust signed in) - vendor open? hours default 11-23, NOW 20:00 PKT open
     r=await cust.req('POST','/api/order-intents',{vendor_id:cvId,customer_name:'Cust',customer_phone:'03211234567',delivery_address:'House 9 Street 1 Gujranwala',payment_method:'Cash on Delivery',items:[{menu_item_id:cmItem,qty:1}]});
     check('v144 customer order recorded + tracking code',r.status===201&&!!r.data.tracking_code&&r.data.reference==='ZQ-'+r.data.id,r.data);
@@ -806,7 +810,7 @@ async function handlerTests(){
     r=await anon.req('GET','/api/vendors/'+cvId);
     check('v144 photo hidden before moderation, review verified',r.data.vendor.reviews.some(x=>x.id===crev&&x.verified_order&&!x.photo_url),r.data.vendor.reviews);
     r=await cust.req('POST','/api/admin/reviews/'+crev+'/photo-approve',{});
-    check('v144 customer cannot use admin',r.status===401,r.data);
+    check('v144 customer cannot use admin (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
     r=await owner.req('POST','/api/admin/reviews/'+crev+'/photo-approve',{});
     check('v144 admin approves food photo',r.status===200,r.data);
     r=await anon.req('GET','/api/vendors/'+cvId);
@@ -822,7 +826,7 @@ async function handlerTests(){
     await store.update('vendors',cvId,{subscription_expires_at:'2027-06-01T00:00:00.000Z'});
     // ===== v1.4.5 admin Assign plan (Vendors) =====
     r=await cust.req('POST','/api/admin/vendors/'+cvId+'/assign-plan',{plan_id:chainPlanId,reason:'payment verified in bank'});
-    check('v145 customer cannot assign plan',r.status===401,r.data);
+    check('v145 customer cannot assign plan (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
     r=await owner.req('POST','/api/admin/vendors/'+cvId+'/assign-plan',{plan_id:chainPlanId});
     check('v145 assign plan needs audited reason',r.status===400,r.data);
     r=await owner.req('POST','/api/admin/vendors/1/assign-plan',{plan_id:chainPlanId,reason:'payment verified in bank'});
@@ -981,9 +985,9 @@ async function v1419Tests(){
   r=await cust0.req('POST','/api/auth/register-customer',{name:'Nosy',email:'nosy@example.com',password:'nosypass123'});
   r=await cust0.req('POST','/api/auth/verify',{email:'nosy@example.com',code:r.data.dev_code});
   r=await cust0.req('GET','/api/manager/staff?vendor_id='+cv);
-  check('v1419 customer cannot list staff',r.status===401,r.data);
+  check('v1419 customer cannot list staff (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
   r=await cust0.req('DELETE','/api/manager/staff',{vendor_id:cv,staff_id:staffId});
-  check('v1419 customer cannot revoke staff',r.status===401,r.data);
+  check('v1419 customer cannot revoke staff (403 wrong_role)',r.status===403&&r.data.code==='wrong_role',r.data);
   r=await mgr.req('DELETE','/api/manager/staff',{vendor_id:cv,staff_id:staffId});
   check('v1419 manager revokes staff, account suspended',r.status===200&&r.data.revoked===true&&r.data.account_suspended===true,r.data);
   r=await st.req('GET','/api/auth/me');
@@ -1399,11 +1403,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.47',version.version==='1.4.47'&&pkg.version==='1.4.47');
+  check('version in sync 1.4.48',version.version==='1.4.48'&&pkg.version==='1.4.48');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.47"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.48"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1640,9 +1644,9 @@ async function aiTests(){
   r=await a.c.req('POST','/api/ai/search',{query:'karahi',city:'Lahore'});
   check('v1431 opted-in search recorded own only',r.status===200&&(await store.list('ai_events',{user_id:a.id})).length===1&&(await store.list('ai_events',{user_id:b.id})).length===0);
   r=await a.c.req('GET','/api/manager/ai?vendor_id=2');
-  check('v1431 customer blocked manager ai',r.status===401,r.status);
+  check('v1431 customer blocked manager ai (403 wrong_role)',r.status===403,r.status);
   r=await a.c.req('GET','/api/admin/ai');
-  check('v1431 customer blocked admin ai',r.status===401,r.status);
+  check('v1431 customer blocked admin ai (403 wrong_role)',r.status===403,r.status);
   // opt-out
   r=await a.c.req('POST','/api/ai/settings',{ai_enabled:false});
   check('v1431 opt-out saved',r.status===200&&r.data.ai_enabled===false,r.data);
@@ -1812,7 +1816,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     seq(appJs,['Browse restaurants','Saved places','Track order'])
     &&appJs.includes('#/manager?tab=payments')&&appJs.includes('#/admin?tab=approvals'));
   check('v1.4.40 server home per role in core',
-    fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8').includes("home:u.role==='owner'?'#/admin'"));
+    fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8').includes("const roleHome=(role)=>role==='owner'?'#/admin'"));
   check('v1.4.10 admin users before clean-test, audit log before backup',
     seq(appJs,['<h3>Users</h3>','<h3>Clean old test accounts</h3>'])
     && seq(appJs,['<h3>Audit log','<h3>Backup export</h3>']));
@@ -2244,6 +2248,359 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&appJs.includes('window.openNotification')&&appJs.includes('highlightFocusTarget')
     &&appJs.includes("'/api/notifications/'+id+'/read'")&&appJs.includes('setInterval')
     &&css.includes('.notif-panel{position:absolute')&&css.includes('.focus-flash{'));
+}
+
+{
+  // v1.4.48 one-login role routing: guest/customer/manager(pending+
+  // approved)/staff/admin matrix, OTP wrong/replay/resend/expire,
+  // session expiry/logout/switch, expired certificate, cache rules.
+  const crypto=(await import('node:crypto')).default;
+  const sha256=(x)=>crypto.createHash('sha256').update(String(x)).digest('hex');
+  let clock=NOW;
+  const store=seedStore(); const blobs=new Map();
+  const handler=createHandler({store,env:{ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'},
+    now:()=>clock,sendEmail:async()=>{},
+    blobStore:async()=>({set:async(k,v)=>blobs.set(k,v),get:async(k)=>blobs.get(k)||null,delete:async(k)=>blobs.delete(k)})});
+  const raw=(h)=>{ let cookie=''; return {get cookie(){return cookie;},set cookie(v){cookie=v;},
+    async req(method,p,body,headers={}){ const hd={...headers}; if(cookie)hd.cookie=cookie;
+      if(body!==undefined)hd['Content-Type']='application/json';
+      const res=await h(new Request('https://example.test'+p,{method,headers:hd,
+        body:body!==undefined?JSON.stringify(body):undefined}));
+      const sc=res.headers.get('set-cookie');
+      if(sc){ const m=/session=([a-f0-9]+)/.exec(sc); cookie=m?'session='+m[1]:''; }
+      let data; const t=await res.text(); try{data=JSON.parse(t);}catch{data=t;}
+      return {status:res.status,data,res,setCookie:sc}; } }; };
+  const loginOtp=async(c,email,pw)=>{ const a=await c.req('POST','/api/auth/login',{email,password:pw});
+    if(!a.data||!a.data.needs_login_code) return a;
+    return c.req('POST','/api/auth/login-verify',{email,code:a.data.dev_code}); };
+  const guest=client(handler), owner=client(handler), cust=client(handler);
+  let r=await loginOtp(owner,'owner@example.com',OWNER_PW);
+  check('v1448 owner login routes #/admin',r.status===200&&r.data.user.role==='owner'&&r.data.user.home==='#/admin',r.data);
+  r=await cust.req('POST','/api/auth/register-customer',{name:'Route Cust',email:'route-cust@example.com',password:'routepass123'});
+  check('v1448 register customer next=verify home account',r.status===201&&r.data.next==='verify-code'&&r.data.home==='#/account',r.data);
+  r=await cust.req('POST','/api/auth/verify',{email:'route-cust@example.com',code:r.data.dev_code});
+  check('v1448 customer verify routes #/account',r.status===200&&r.data.user.home==='#/account'&&r.data.user.dashboard===null,r.data);
+  // Guest matrix: 401 sign_in_required + login home, public stays open.
+  for(const [m,p,b] of [['GET','/api/admin/vendors'],['GET','/api/manager/vendors'],['GET','/api/manager/onboarding'],
+      ['GET','/api/manager/certificates'],['GET','/api/account/orders'],['GET','/api/saved'],['GET','/api/notifications'],
+      ['GET','/api/ai/settings'],['POST','/api/uploads',{kind:'proof',content_base64:CERT_PNG}],
+      ['POST','/api/reviews',{vendor_id:2}],['PATCH','/api/auth/profile',{name:'Nope'}]]){
+    const gr=await guest.req(m,p,b);
+    check('v1448 guest 401 sign_in_required '+m+' '+p,gr.status===401&&gr.data.code==='sign_in_required'&&gr.data.home==='#/login',gr.data);
+  }
+  r=await guest.req('GET','/api/auth/me');
+  check('v1448 guest me null 200 no-store',r.status===200&&r.data.user===null&&r.res.headers.get('cache-control')==='no-store',r.data);
+  r=await guest.req('GET','/api/vendors');
+  check('v1448 guest public vendors open',r.status===200&&r.data.vendors.length>0);
+  // Customer wrong-role matrix: 403 wrong_role, session NOT killed.
+  for(const [m,p,b] of [['GET','/api/admin/vendors'],['GET','/api/admin/users'],['GET','/api/manager/vendors'],
+      ['GET','/api/manager/onboarding'],['GET','/api/manager/certificates'],['GET','/api/manager/payments'],
+      ['POST','/api/manager/payments',{vendor_id:2,plan:'Basic',method:'JazzCash',reference_text:'X-1'}],
+      ['POST','/api/uploads',{kind:'proof',content_base64:CERT_PNG}],
+      ['POST','/api/uploads',{kind:'gallery',content_base64:CERT_PNG}]]){
+    const wr=await cust.req(m,p,b);
+    check('v1448 customer wrong-role 403 '+m+' '+p,wr.status===403&&wr.data.code==='wrong_role'&&wr.data.role==='customer'&&wr.data.home==='#/account',wr.data);
+  }
+  r=await cust.req('GET','/api/auth/me');
+  check('v1448 wrong-role does not sign customer out',r.data.user&&r.data.user.role==='customer',r.data);
+  for(const p of ['/api/account/orders','/api/saved','/api/notifications']){
+    const ok=await cust.req('GET',p);
+    check('v1448 customer own area open '+p,ok.status===200&&ok.res.headers.get('cache-control')==='no-store',ok.data);
+  }
+  // Owner wrong-role (customer/manager-only areas), admin open.
+  for(const [m,p,b] of [['GET','/api/account/orders'],['GET','/api/saved'],['GET','/api/manager/onboarding'],
+      ['POST','/api/order-intents',{vendor_id:2,customer_name:'O',customer_phone:'03001234567',delivery_address:'House 1 Lahore',items:[{menu_item_id:2,qty:1}]}],
+      ['POST','/api/reviews',{vendor_id:2,order_id:1,food:5,hygiene:5,value_rating:5,overall:5,comment:'owner review attempt'}]]){
+    const wr=await owner.req(m,p,b);
+    check('v1448 owner wrong-role 403 '+m+' '+p,wr.status===403&&wr.data.code==='wrong_role'&&wr.data.home==='#/admin',wr.data);
+  }
+  r=await owner.req('GET','/api/admin/vendors');
+  check('v1448 owner admin open no-store',r.status===200&&r.res.headers.get('cache-control')==='no-store');
+  // Pending-certificate manager: pending page only.
+  const pend=client(handler);
+  r=await pend.req('POST','/api/auth/register-manager',{name:'Pend Mgr',email:'pend-mgr@example.com',password:'pendpass123',...CERT});
+  check('v1448 register manager home pending',r.status===201&&r.data.home==='#/manager-pending'&&r.data.certificate.status==='pending',r.data);
+  r=await pend.req('POST','/api/auth/verify',{email:'pend-mgr@example.com',code:r.data.dev_code});
+  check('v1448 pending manager verify routes pending',r.status===200&&r.data.user.home==='#/manager-pending'&&r.data.user.certificate_approved===false,r.data);
+  const pendId=r.data.user.id;
+  const pendNotif=await store.insert('notifications',{audience:'manager',user_id:pendId,type:'certificate',title:'Waiting',body:'',link:'#/manager-pending',is_read:0});
+  for(const [m,p,b] of [['GET','/api/vendors'],['GET','/api/plans'],['GET','/api/manager/vendors'],
+      ['GET','/api/admin/vendors'],['GET','/api/account/orders'],['GET','/api/saved'],
+      ['PATCH','/api/auth/profile',{name:'Pend Two'}],
+      ['POST','/api/uploads',{kind:'gallery',content_base64:CERT_PNG}],
+      ['POST','/api/auth/login',{email:'route-cust@example.com',password:'routepass123'}]]){
+    const br=await pend.req(m,p,b);
+    check('v1448 pending locked '+m+' '+p,br.status===403&&br.data.code==='certificate_pending'&&br.data.home==='#/manager-pending',br.data);
+  }
+  for(const p of ['/api/auth/me','/api/notifications','/api/manager/onboarding','/api/manager/certificates']){
+    const ok=await pend.req('GET',p);
+    check('v1448 pending allowed '+p,ok.status===200,ok.data);
+  }
+  r=await pend.req('POST','/api/notifications/'+pendNotif.id+'/read',{});
+  check('v1448 pending single notification read allowed',r.status===200&&r.data.link==='#/manager-pending',r.data);
+  r=await pend.req('POST','/api/uploads',{kind:'certificate',content_base64:CERT_PNG});
+  check('v1448 pending certificate upload allowed',r.status===201&&r.data.visibility==='private',r.data);
+  // Approve -> manager dashboard routing + wrong-role matrix.
+  const pendCert=(await store.list('certificates',{manager_id:pendId}))[0];
+  await owner.req('POST','/api/admin/certificates/'+pendCert.id+'/approve',{});
+  r=await pend.req('GET','/api/auth/me');
+  check('v1448 approved manager routes #/manager',r.data.user.certificate_approved===true&&r.data.user.home==='#/manager',r.data);
+  for(const [m,p] of [['GET','/api/admin/vendors'],['GET','/api/account/orders'],['GET','/api/saved']]){
+    const wr=await pend.req(m,p);
+    check('v1448 manager wrong-role 403 '+p,wr.status===403&&wr.data.code==='wrong_role'&&wr.data.home==='#/manager',wr.data);
+  }
+  r=await pend.req('POST','/api/manager/vendors',{name:'Route Place',category:'Desi',city:'Peshawar',delivery_phone:'03015550001',delivery_enabled:true});
+  check('v1448 approved manager adds restaurant',r.status===201,r.data);
+  const routeVid=r.data.id;
+  // Staff: setup -> login routing + matrix.
+  r=await pend.req('POST','/api/manager/staff',{vendor_id:routeVid,name:'Route Staff',email:'route-staff@example.com'});
+  const staffSetupCode=r.data.dev_code;
+  const staff=client(handler);
+  r=await staff.req('POST','/api/auth/login-verify',{email:'route-staff@example.com',code:staffSetupCode});
+  check('v1448 setup code cannot login-verify',r.status===400,r.data);
+  r=await staff.req('POST','/api/auth/manager-setup',{email:'route-staff@example.com',code:staffSetupCode,password:'staffpass123'});
+  check('v1448 staff setup routes to login',r.status===200&&r.data.role==='staff'&&r.data.home==='#/login',r.data);
+  r=await staff.req('POST','/api/auth/manager-setup',{email:'route-staff@example.com',code:staffSetupCode,password:'staffpass456'});
+  check('v1448 setup code replay refused',r.status===400,r.data);
+  r=await loginOtp(staff,'route-staff@example.com','staffpass123');
+  check('v1448 staff login routes staff dashboard',r.status===200&&r.data.user.role==='staff'&&r.data.user.home==='#/manager',r.data);
+  for(const [m,p,b] of [['GET','/api/admin/vendors'],['GET','/api/manager/onboarding'],['GET','/api/manager/payments'],
+      ['GET','/api/manager/certificates'],['GET','/api/account/orders'],['GET','/api/saved'],
+      ['POST','/api/uploads',{kind:'proof',content_base64:CERT_PNG}],
+      ['POST','/api/uploads',{kind:'certificate',content_base64:CERT_PNG}]]){
+    const wr=await staff.req(m,p,b);
+    check('v1448 staff wrong-role 403 '+m+' '+p,wr.status===403&&wr.data.code==='wrong_role'&&wr.data.home==='#/manager',wr.data);
+  }
+  r=await staff.req('GET','/api/manager/vendors');
+  check('v1448 staff own vendors open',r.status===200&&r.data.vendors.some(v=>v.id===routeVid),r.data);
+  r=await staff.req('GET','/api/auth/me');
+  check('v1448 wrong-role does not sign staff out',r.data.user&&r.data.user.role==='staff',r.data);
+  // OTP wrong attempts: 4 wrong then correct (spaces ok); 5 wrong burns.
+  const otpA=client(handler);
+  r=await otpA.req('POST','/api/auth/register-customer',{name:'Otp A',email:'otp-a@example.com',password:'otppass123'});
+  const codeA=r.data.dev_code;
+  for(let i=0;i<4;i++) r=await otpA.req('POST','/api/auth/verify',{email:'otp-a@example.com',code:'000000'});
+  check('v1448 4 wrong codes still 400',r.status===400,r.data);
+  r=await otpA.req('POST','/api/auth/verify',{email:'otp-a@example.com',code:codeA.slice(0,3)+' '+codeA.slice(3)});
+  check('v1448 correct code after 4 wrong + spaces ok',r.status===200&&r.data.user.home==='#/account',r.data);
+  r=await otpA.req('POST','/api/auth/verify',{email:'otp-a@example.com',code:codeA});
+  check('v1448 verify replay refused',r.status===400,r.data);
+  const otpB=client(handler);
+  r=await otpB.req('POST','/api/auth/register-customer',{name:'Otp B',email:'otp-b@example.com',password:'otppass123'});
+  const codeB=r.data.dev_code;
+  for(let i=0;i<5;i++) r=await otpB.req('POST','/api/auth/verify',{email:'otp-b@example.com',code:'000000'});
+  r=await otpB.req('POST','/api/auth/verify',{email:'otp-b@example.com',code:codeB});
+  check('v1448 5th wrong burns code, correct then fails',r.status===400,r.data);
+  r=await otpB.req('POST','/api/auth/request-code',{email:'otp-b@example.com'});
+  check('v1448 resend inside cooldown generic no code',r.status===200&&!r.data.dev_code,r.data);
+  clock+=61_000;
+  r=await otpB.req('POST','/api/auth/request-code',{email:'otp-b@example.com'});
+  const codeB2=r.data.dev_code;
+  check('v1448 resend after cooldown new code',r.status===200&&!!codeB2,r.data);
+  if(codeB2!==codeB){ r=await otpB.req('POST','/api/auth/verify',{email:'otp-b@example.com',code:codeB});
+    check('v1448 old code invalid after resend',r.status===400,r.data); }
+  r=await otpB.req('POST','/api/auth/verify',{email:'otp-b@example.com',code:codeB2});
+  check('v1448 resent code verifies',r.status===200,r.data);
+  // Malformed codes never burn attempts.
+  const otpD=client(handler);
+  r=await otpD.req('POST','/api/auth/register-customer',{name:'Otp D',email:'otp-d@example.com',password:'otppass123'});
+  const codeD=r.data.dev_code;
+  for(let i=0;i<6;i++) r=await otpD.req('POST','/api/auth/verify',{email:'otp-d@example.com',code:'abc'});
+  r=await otpD.req('POST','/api/auth/verify',{email:'otp-d@example.com',code:codeD});
+  check('v1448 malformed codes do not burn attempts',r.status===200,r.data);
+  // Suspended unverified cannot verify; code survives reactivation.
+  const otpE=client(handler);
+  r=await otpE.req('POST','/api/auth/register-customer',{name:'Otp E',email:'otp-e@example.com',password:'otppass123'});
+  const codeE=r.data.dev_code, otpEId=r.data.id;
+  await owner.req('POST','/api/admin/users/'+otpEId+'/suspend',{});
+  r=await otpE.req('POST','/api/auth/verify',{email:'otp-e@example.com',code:codeE});
+  check('v1448 suspended unverified verify refused no session',r.status===400&&!r.setCookie,r.data);
+  await owner.req('POST','/api/admin/users/'+otpEId+'/activate',{});
+  r=await otpE.req('POST','/api/auth/verify',{email:'otp-e@example.com',code:codeE});
+  check('v1448 reactivated verify with same code ok',r.status===200,r.data);
+  // Login OTP expiry + resend invalidation + replay.
+  const lc=client(handler);
+  r=await lc.req('POST','/api/auth/login',{email:'otp-a@example.com',password:'otppass123'});
+  const loginCode1=r.data.dev_code;
+  check('v1448 login code expiry/resend fields',r.data.needs_login_code===true&&r.data.code_expires_in_seconds===600&&r.data.resend_after_seconds===60,r.data);
+  clock+=11*60_000;
+  r=await lc.req('POST','/api/auth/login-verify',{email:'otp-a@example.com',code:loginCode1});
+  check('v1448 expired login code refused',r.status===400,r.data);
+  r=await lc.req('POST','/api/auth/login',{email:'otp-a@example.com',password:'otppass123'});
+  const loginCode2=r.data.dev_code;
+  r=await lc.req('POST','/api/auth/login',{email:'otp-a@example.com',password:'otppass123'});
+  check('v1448 immediate login resend cooldown, no new code',r.status===200&&r.data.resend_cooldown===true&&!r.data.dev_code&&r.data.retry_after_seconds>=1,r.data);
+  clock+=61_000;
+  r=await lc.req('POST','/api/auth/login',{email:'otp-a@example.com',password:'otppass123'});
+  const loginCode3=r.data.dev_code;
+  check('v1448 login resend after cooldown issues code',!!loginCode3,r.data);
+  if(loginCode3!==loginCode2){ r=await lc.req('POST','/api/auth/login-verify',{email:'otp-a@example.com',code:loginCode2});
+    check('v1448 old login code invalid after resend',r.status===400,r.data); }
+  r=await lc.req('POST','/api/auth/login-verify',{email:'otp-a@example.com',code:loginCode3});
+  check('v1448 resent login code works + cookie attrs',r.status===200&&/HttpOnly/.test(r.res.headers.get('set-cookie')||'')&&/SameSite=Lax/.test(r.res.headers.get('set-cookie')||'')&&/Max-Age=604800/.test(r.res.headers.get('set-cookie')||''),r.data);
+  r=await lc.req('POST','/api/auth/login-verify',{email:'otp-a@example.com',code:loginCode3});
+  check('v1448 login code replay refused',r.status===400,r.data);
+  // Concurrent code use: exactly one wins (verify + login-verify).
+  const cc1=raw(handler),cc2=raw(handler);
+  r=await cc1.req('POST','/api/auth/register-customer',{name:'Conc',email:'conc@example.com',password:'concpass123'});
+  const concCode=r.data.dev_code;
+  const both=await Promise.all([cc1.req('POST','/api/auth/verify',{email:'conc@example.com',code:concCode}),
+    cc2.req('POST','/api/auth/verify',{email:'conc@example.com',code:concCode})]);
+  check('v1448 concurrent verify exactly one session',both.filter(x=>x.status===200).length===1&&both.filter(x=>x.status===400).length===1,both.map(x=>x.status));
+  const lc1=raw(handler),lc2=raw(handler);
+  r=await lc1.req('POST','/api/auth/login',{email:'conc@example.com',password:'concpass123'});
+  const concLogin=r.data.dev_code;
+  const both2=await Promise.all([lc1.req('POST','/api/auth/login-verify',{email:'conc@example.com',code:concLogin}),
+    lc2.req('POST','/api/auth/login-verify',{email:'conc@example.com',code:concLogin})]);
+  check('v1448 concurrent login-verify exactly one session',both2.filter(x=>x.status===200).length===1&&both2.filter(x=>x.status===400).length===1,both2.map(x=>x.status));
+  // Logout without CSRF, guest logout, old token dead.
+  const lo=raw(handler);
+  r=await loginOtp(lo,'otp-a@example.com','otppass123');
+  const loCookie=lo.cookie;
+  check('v1448 raw login session cookie',r.status===200&&/^session=[a-f0-9]+$/.test(loCookie),r.data);
+  r=await lo.req('POST','/api/auth/logout',{});
+  check('v1448 logout without CSRF works + clears cookie',r.status===200&&/Max-Age=0/.test(r.setCookie||''),r.data);
+  lo.cookie=loCookie;
+  r=await lo.req('GET','/api/auth/me');
+  check('v1448 logged-out token dead server-side',r.data.user===null,r.data);
+  r=await raw(handler).req('POST','/api/auth/logout',{});
+  check('v1448 guest logout idempotent',r.status===200&&/Max-Age=0/.test(r.setCookie||''),r.data);
+  // Account switch revokes presented session.
+  const sw=raw(handler);
+  r=await loginOtp(sw,'route-cust@example.com','routepass123');
+  const custCookie=sw.cookie;
+  r=await loginOtp(sw,'owner@example.com',OWNER_PW);
+  check('v1448 switch to owner routes admin',r.status===200&&r.data.user.home==='#/admin',r.data);
+  const ownerCookie=sw.cookie; sw.cookie=custCookie;
+  r=await sw.req('GET','/api/auth/me');
+  check('v1448 previous account session revoked on switch',r.data.user===null,r.data);
+  sw.cookie=ownerCookie;
+  r=await sw.req('GET','/api/auth/me');
+  check('v1448 new account session live',r.data.user&&r.data.user.role==='owner',r.data);
+  const bearerTok=ownerCookie.replace('session=','');
+  const br=raw(handler);
+  r=await br.req('GET','/api/auth/me',undefined,{authorization:'Bearer '+bearerTok});
+  check('v1448 bearer session accepted',r.data.user&&r.data.user.role==='owner',r.data);
+  r=await br.req('GET','/api/auth/me',undefined,{authorization:'Bearer '+'f'.repeat(64)});
+  check('v1448 garbage bearer rejected',r.data.user===null,r.data);
+  // Suspended session deleted, reactivation does not resurrect it.
+  const sus=client(handler);
+  r=await loginOtp(sus,'route-cust@example.com','routepass123');
+  const custId=r.data.user.id;
+  await owner.req('POST','/api/admin/users/'+custId+'/suspend',{});
+  r=await sus.req('GET','/api/auth/me');
+  check('v1448 suspended session dead',r.data.user===null,r.data);
+  await owner.req('POST','/api/admin/users/'+custId+'/activate',{});
+  r=await sus.req('GET','/api/auth/me');
+  check('v1448 reactivation does not resurrect session',r.data.user===null,r.data);
+  r=await loginOtp(sus,'route-cust@example.com','routepass123');
+  check('v1448 reactivated login works fresh',r.status===200&&r.data.user.home==='#/account',r.data);
+  // Unknown-role / unverified seeded sessions are deleted on sight.
+  const badUser=await store.insert('users',{name:'Bad',email:'bad-role@example.com',role:'superadmin',password_hash:'x',salt:'y',verified:1,status:'active'});
+  const badTok='a'.repeat(64);
+  await store.insert('sessions',{user_id:badUser.id,token_hash:sha256(badTok),csrf_token:'x',expires_at:new Date(clock+86400_000).toISOString()});
+  const badC=raw(handler); badC.cookie='session='+badTok;
+  r=await badC.req('GET','/api/auth/me');
+  check('v1448 unknown-role session rejected + deleted',r.data.user===null&&!store._data.sessions.some(x=>x.token_hash===sha256(badTok)),r.data);
+  // Expired certificate locks approved manager again; renewal unlocks.
+  const expCert=(await store.list('certificates',{manager_id:pendId})).find(c=>c.status==='approved');
+  await store.update('certificates',expCert.id,{expires_at:new Date(clock-86400_000).toISOString().slice(0,10)});
+  r=await pend.req('GET','/api/auth/me');
+  check('v1448 expired certificate routes pending',r.data.user.certificate_status==='expired'&&r.data.user.certificate_approved===false&&r.data.user.home==='#/manager-pending',r.data);
+  r=await pend.req('GET','/api/manager/vendors');
+  check('v1448 expired certificate dashboard locked',r.status===403&&r.data.code==='certificate_pending',r.data);
+  r=await pend.req('POST','/api/manager/certificates',{cert_type:'Food Licence',certificate_number:'PFA-RENEW-1',issuing_authority:'Punjab Food Authority',certificate_expires_at:'2029-12-31',certificate_file_base64:CERT_PNG});
+  check('v1448 renewal upload allowed while expired',r.status===201&&r.data.status==='pending',r.data);
+  const renewId=r.data.id;
+  r=await pend.req('GET','/api/auth/me');
+  check('v1448 renewal pending still locked',r.data.user.certificate_approved===false&&r.data.user.home==='#/manager-pending',r.data);
+  await owner.req('POST','/api/admin/certificates/'+renewId+'/approve',{});
+  r=await pend.req('GET','/api/auth/me');
+  check('v1448 renewal approved unlocks dashboard',r.data.user.certificate_approved===true&&r.data.user.home==='#/manager',r.data);
+  const today=new Date(clock).toISOString().slice(0,10);
+  r=await guest.req('POST','/api/auth/register-manager',{name:'Today Cert',email:'today-cert@example.com',password:'todaypass123',
+    certificate_type:'Food Licence',certificate_number:'PFA-TODAY',issuing_authority:'Punjab Food Authority',
+    certificate_expires_at:today,certificate_file_base64:CERT_PNG});
+  check('v1448 certificate expiring today refused at register',r.status===400&&/future date/.test(r.data.error),r.data);
+  // Forgot-password cooldown keeps first link valid.
+  const fp=client(handler);
+  r=await fp.req('POST','/api/auth/register-customer',{name:'Fp',email:'fp@example.com',password:'fppass1234'});
+  r=await fp.req('POST','/api/auth/verify',{email:'fp@example.com',code:r.data.dev_code});
+  r=await guest.req('POST','/api/auth/forgot-password',{email:'fp@example.com'});
+  const fpTok=r.data.dev_token;
+  r=await guest.req('POST','/api/auth/forgot-password',{email:'fp@example.com'});
+  check('v1448 forgot resend cooldown generic',r.status===200&&!r.data.dev_token,r.data);
+  r=await guest.req('POST','/api/auth/reset-password',{email:'fp@example.com',token:fpTok,new_password:'fpnewpass123'});
+  check('v1448 first reset link still valid after cooldown resend',r.status===200,r.data);
+  r=await fp.req('GET','/api/auth/me');
+  check('v1448 reset revokes sessions',r.data.user===null,r.data);
+  // Upload cache rules.
+  r=await pend.req('POST','/api/uploads',{kind:'proof',content_base64:CERT_PNG});
+  const proofKey=r.data.key;
+  r=await pend.req('GET','/api/uploads?key='+encodeURIComponent(proofKey));
+  check('v1448 private proof no-store + vary',r.status===200&&r.res.headers.get('cache-control')==='private, no-store'&&/Cookie/.test(r.res.headers.get('vary')||''),r.res.headers.get('cache-control'));
+  r=await guest.req('GET','/api/uploads?key='+encodeURIComponent(proofKey));
+  check('v1448 guest private proof 403',r.status===403,r.data);
+  await store.insert('uploads',{key:'gallery/seed-public',owner_id:pendId,kind:'gallery',mime:'image/png',visibility:'public',size_bytes:9});
+  blobs.set('gallery/seed-public',Buffer.from([1,2,3]));
+  r=await guest.req('GET','/api/uploads?key=gallery%2Fseed-public');
+  check('v1448 approved gallery private short cache only',r.status===200&&r.res.headers.get('cache-control')==='private, max-age=300, must-revalidate',r.res.headers.get('cache-control'));
+  await store.insert('uploads',{key:'menu/seed-public',owner_id:pendId,kind:'menu',mime:'image/png',visibility:'public',size_bytes:9});
+  blobs.set('menu/seed-public',Buffer.from([1,2,3]));
+  r=await guest.req('GET','/api/uploads?key=menu%2Fseed-public');
+  check('v1448 public menu art public cache',r.status===200&&r.res.headers.get('cache-control')==='public, max-age=86400',r.res.headers.get('cache-control'));
+  // Frontend routing statics.
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  check('v1448 client 401 only on sign_in_required',appJs.includes("j.code==='sign_in_required'")&&appJs.includes('Wrong-password/code 401s'));
+  check('v1448 client certificate_pending routes pending',appJs.includes("j.code==='certificate_pending'")&&appJs.includes("location.hash='#/manager-pending'"));
+  check('v1448 client pending fail-closed + validated home',appJs.includes('user.certificate_approved!==true')&&appJs.includes('user.home===own'));
+  check('v1448 client clears privileged caches on switch/logout',appJs.includes('function clearPrivilegedUi()')&&appJs.includes('adminData=null; mgrData=null'));
+  check('v1448 client wrong-role panels manager/admin/pending',appJs.includes("wrongRolePanel('Manager dashboard')")&&appJs.includes("wrongRolePanel('Admin dashboard')")&&appJs.includes("wrongRolePanel('Approval pending')"));
+  check('v1448 client resend cooldown honest',appJs.includes('resend_cooldown')&&appJs.includes('The previous code no longer works'));
+}
+{
+  // v1.4.48 password-only path (no email configured): routing +
+  // 7-day session expiry deletes the session row.
+  let clock2=NOW; const store2=seedStore();
+  const h2=createHandler({store:store2,env:{ADMIN_EMAIL:'boss2@example.com',ADMIN_PASSWORD:'boss-password-123',NODE_ENV:'production'},
+    now:()=>clock2,blobStore:async()=>({set:async()=>{},get:async()=>null,delete:async()=>{}})});
+  const boss=client(h2);
+  let r=await boss.req('POST','/api/auth/login',{email:'boss2@example.com',password:'boss-password-123'});
+  check('v1448 password-only owner routes admin + Secure cookie',r.status===200&&r.data.user.home==='#/admin'&&/Secure/.test(r.res.headers.get('set-cookie')||''),r.data);
+  r=await boss.req('POST','/api/admin/accounts',{name:'Pw Cust',email:'pw-cust@example.com',role:'customer',password:'pwpass1234'});
+  check('v1448 admin-created customer home account',r.status===201&&r.data.user.home==='#/account',r.data);
+  const pc=client(h2);
+  r=await pc.req('POST','/api/auth/login',{email:'pw-cust@example.com',password:'pwpass1234'});
+  check('v1448 password-only customer routes account',r.status===200&&r.data.user.home==='#/account',r.data);
+  const pcId=r.data.user.id;
+  clock2+=7*86400_000+1000;
+  r=await pc.req('GET','/api/auth/me');
+  check('v1448 expired session me null + row deleted',r.data.user===null&&!store2._data.sessions.some(x=>x.user_id===pcId),r.data);
+  r=await pc.req('GET','/api/account/orders');
+  check('v1448 expired session private 401 sign_in_required',r.status===401&&r.data.code==='sign_in_required',r.data);
+  const lo2=raw2(h2);
+  function raw2(h){ let cookie=''; return {async req(method,p,body){ const hd={}; if(cookie)hd.cookie=cookie;
+    if(body!==undefined)hd['Content-Type']='application/json';
+    const res=await h(new Request('https://example.test'+p,{method,headers:hd,body:body!==undefined?JSON.stringify(body):undefined}));
+    const sc=res.headers.get('set-cookie'); if(sc){const m=/session=([a-f0-9]+)/.exec(sc);cookie=m?'session='+m[1]:'';}
+    let data; const t=await res.text(); try{data=JSON.parse(t);}catch{data=t;}
+    return {status:res.status,data,res,setCookie:sc}; }}; }
+  r=await lo2.req('POST','/api/auth/login',{email:'pw-cust@example.com',password:'pwpass1234'});
+  r=await lo2.req('POST','/api/auth/logout',{});
+  check('v1448 production logout clear cookie Secure',r.status===200&&/Secure/.test(r.setCookie||'')&&/Max-Age=0/.test(r.setCookie||''),r.setCookie);
+}
+{
+  // v1.4.48 admin-setup path routing + one-time disable.
+  const store3=seedStore();
+  const h3=createHandler({store:store3,env:{ADMIN_EMAIL:'setup-boss@example.com',ADMIN_SETUP_TOKEN:'setup-token-0123456789-abcdefghij',NODE_ENV:'development'},
+    now:()=>NOW,blobStore:async()=>({set:async()=>{},get:async()=>null,delete:async()=>{}})});
+  const c3=client(h3);
+  let r=await c3.req('POST','/api/auth/admin-setup',{email:'setup-boss@example.com',token:'setup-token-0123456789-abcdefghij',password:'setup-pass-123'});
+  check('v1448 admin-setup routes admin home',r.status===200&&r.data.user.role==='owner'&&r.data.user.home==='#/admin',r.data);
+  r=await client(h3).req('POST','/api/auth/admin-setup',{email:'setup-boss@example.com',token:'setup-token-0123456789-abcdefghij',password:'setup-pass-456'});
+  check('v1448 admin-setup second time disabled 410',r.status===410,r.data);
+  r=await client(h3).req('POST','/api/auth/login',{email:'setup-boss@example.com',password:'setup-pass-123'});
+  check('v1448 setup password login routes admin',r.status===200&&r.data.user.home==='#/admin',r.data);
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

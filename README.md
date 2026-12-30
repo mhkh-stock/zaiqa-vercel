@@ -634,6 +634,29 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.48 (2026-12-31) One-login role routing hardened
+- One Login for customer / manager / staff / admin; the server sends
+  each account's own home (`#/account`, `#/manager`,
+  `#/manager-pending`, `#/admin`) on register-verify, password login,
+  login-code verify, setup activation and admin setup, and the
+  client only honours a home that matches the signed-in role.
+- Server-enforced role gates now distinguish guest (401
+  `sign_in_required`) from signed-in wrong role (403 `wrong_role` +
+  own home): opening another role's area no longer wipes the local
+  session or bounces login <-> dashboard. Certificate-pending
+  managers stay locked to the pending page (single-notification
+  read now works there); an expired certificate re-locks the
+  dashboard and renewal re-upload unlocks after admin approval.
+- Codes are single-use even under concurrent submits (atomic claim),
+  wrong attempts burn after 5, malformed codes do not count, login
+  and reset resends have a 60-second cooldown that keeps the first
+  code/link valid, and a resend after the cooldown invalidates the
+  old code. Sessions rotate on sign-in/account switch, logout always
+  works (even with a stale form token) and revokes server-side, and
+  expired/suspended/unknown-role sessions are deleted so they can
+  never resurrect. Private API/upload responses stay `no-store`;
+  approved gallery/review photos use a short browser-private cache.
+
 ## v1.4.47 (2026-12-30) Notifications flow — bell, unread, exact item
 - One bell in the header before the account button (signed-in only;
   a certificate-pending owner keeps only the pending-page bell).

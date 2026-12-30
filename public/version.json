@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.47",
-  "buildDate": "2026-12-30",
-  "notes": "Notifications bell with unread count: order, comment/review reply and saved-restaurant offer alerts open the exact item for customer, manager, staff and admin."
+  "version": "1.4.48",
+  "buildDate": "2026-12-31",
+  "notes": "One-login role routing hardened: customer, manager, staff and admin each land on their own home; wrong-role areas stay closed without signing you out; pending managers stay on the approval page; codes and sessions expire and revoke cleanly."
 }

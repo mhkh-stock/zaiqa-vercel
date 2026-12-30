@@ -61,11 +61,15 @@ const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Searc
 // live server-verified session (refreshMe), never a saved copy.
 const ROLE_LABELS={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'};
 function roleLabelOf(user){ const r=typeof user==='string'?user:(user&&user.role); return ROLE_LABELS[r]||r||'Guest'; }
-function managerPending(user){ return !!(user&&typeof user==='object'&&user.role==='manager'&&user.certificate_approved===false); }
+function managerPending(user){ return !!(user&&typeof user==='object'&&user.role==='manager'&&user.certificate_approved!==true); }
 function roleHomeHash(user){ if(managerPending(user)) return '#/manager-pending';
-  if(user&&typeof user==='object'&&user.home) return user.home;
   const r=typeof user==='string'?user:(user&&user.role);
-  return r==='owner'?'#/admin':(r==='manager'||r==='staff')?'#/manager':'#/account'; }
+  const own=r==='owner'?'#/admin':(r==='manager'||r==='staff')?'#/manager':'#/account';
+  // Server home is honoured only when it is this role's own home —
+  // a stale/tampered home can never route a customer into a
+  // dashboard (or an admin into a customer page) and loop.
+  if(user&&typeof user==='object'&&user.home===own) return user.home;
+  return own; }
 function roleHomeLabel(user){ const r=typeof user==='string'?user:(user&&user.role);
   return r==='owner'?'Admin dashboard':managerPending(user)?'Approval pending':r==='manager'?'Manager dashboard':r==='staff'?'Staff dashboard':'My account'; }
 function roleBadgeHtml(user){ const u=user||me; if(!u) return '';
@@ -569,7 +573,7 @@ async function fetchPlans(){
 async function api(method, path, body){
   const opts = { method, credentials:'include', headers:{'Content-Type':'application/json'} };
   if(['POST','PATCH','PUT','DELETE'].includes(method)){
-    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/register-manager','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup','/api/auth/forgot-password','/api/auth/reset-password','/api/auth/admin-setup'].includes(path);
+    const exempt = ['/api/auth/login','/api/auth/register-customer','/api/auth/register-manager','/api/auth/verify','/api/auth/request-code','/api/auth/login-verify','/api/auth/manager-setup','/api/auth/forgot-password','/api/auth/reset-password','/api/auth/admin-setup','/api/auth/logout'].includes(path);
     if(!exempt){ if(!csrfToken) await getCsrf(); opts.headers['X-CSRF-Token']=csrfToken; }
     if(body!==undefined) opts.body = JSON.stringify(body);
   }
@@ -585,12 +589,25 @@ async function api(method, path, body){
   if(!j || typeof j!=='object') j={error: r.status>=500
     ? 'Something went wrong on our side. Please try again in a minute.'
     : 'That request could not be completed. Please try again.'};
-  if(r.status===401 && /^\/api\/(manager|admin|account|saved|notifications)/.test(path)){
-    // Server says no valid session: never keep showing private data.
-    me=null; csrfToken=null; meServerVerified=false; offClearPrivate();
-    if(/^#\/(manager|admin|account)/.test(location.hash)) location.hash='#/login';
+  if(r.status===401 && j.code==='sign_in_required'){
+    // Server says no valid session (expired / revoked / suspended):
+    // never keep showing private data, and leave private routes for
+    // the one Login page. Wrong-password/code 401s carry no such
+    // code and never clear a live session.
+    me=null; csrfToken=null; meServerVerified=false; offClearPrivate(); clearPrivilegedUi();
+    if(/^#\/(manager|manager-pending|admin|account|saved|staff)/.test(location.hash)) location.hash='#/login';
   }
-  if(!r.ok) throw new Error(j.error || ('Request failed ('+r.status+')'));
+  if(r.status===403 && j.code==='certificate_pending'){
+    // Certificate expired / was rejected mid-session: the account
+    // is still signed in, but only the pending page is open now.
+    if(me&&me.role==='manager'){ me.certificate_approved=false;
+      me.certificate_status=(j.food_certificate&&j.food_certificate.status)||me.certificate_status;
+      me.home='#/manager-pending'; }
+    if(location.hash!=='#/manager-pending') location.hash='#/manager-pending';
+  }
+  // 403 wrong_role: signed in, wrong area — session stays valid;
+  // the wrong-role panel routes to the account's own home.
+  if(!r.ok){ const e=new Error(j.error || ('Request failed ('+r.status+')')); e.status=r.status; e.code=j.code||null; e.home=j.home||null; throw e; }
   return j;
 }
 async function refreshMe(){
@@ -598,7 +615,7 @@ async function refreshMe(){
     me=j.user; csrfToken=j.csrf_token||null;
     meServerVerified = !j.offline && offOnline;
     if(!meServerVerified && me && me.role!=='customer'){ me=null; csrfToken=null; } // privileged never from snapshot
-    if(meServerVerified && !me) offClearPrivate(); // session expired/logged out server-side: wipe private copy
+    if(meServerVerified && !me){ offClearPrivate(); clearPrivilegedUi(); } // session expired/logged out server-side: wipe private copy
   }catch(e){ me=null; meServerVerified=false; }
   syncPrefsFromUser();
   const av = document.getElementById('avatarBox');
@@ -733,7 +750,9 @@ document.getElementById('bnavSearch')?.addEventListener('click',()=>{
   window.scrollTo({top:0,behavior:'smooth'});
   setTimeout(()=>document.getElementById('topSearch')?.focus({preventScroll:true}),350);
 });
-async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} offClearPrivate(); me=null; csrfToken=null; meServerVerified=false; savedIds=new Set(); try{ sessionStorage.removeItem('zaiqa-mgr-vendor'); sessionStorage.removeItem('zaiqa-order-req'); }catch(e){} location.hash='#/'; render(); }
+function clearPrivilegedUi(){ notifCache=[]; notifUnread=0; adminData=null; mgrData=null; mgrPlans=null;
+  loginCreds=null; try{ sessionStorage.removeItem('zaiqa-mgr-vendor'); sessionStorage.removeItem('zaiqa-order-req'); }catch(e){} }
+async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} offClearPrivate(); clearPrivilegedUi(); me=null; csrfToken=null; meServerVerified=false; savedIds=new Set(); location.hash='#/'; render(); }
 function animateCounters(){
   document.querySelectorAll('[data-count]').forEach(el=>{
     const target=Number(el.dataset.count)||0; let cur=0;
@@ -2103,7 +2122,7 @@ function renderStaff(){
 function renderStatic(title, html){ const legal=/Privacy|Terms/.test(title); app.innerHTML=legal?`<div class="legal-page"><h1>${title}</h1><div class="panel legal-panel">${html}</div></div>`:`<h1>${title}</h1><div class="panel">${html}</div>`; }
 window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
   try{ const j=await api('POST','/api/auth/delete-account',{password:f.password.value,confirm:f.confirm.value});
-    me=null; csrfToken=null; savedIds=new Set();
+    me=null; csrfToken=null; meServerVerified=false; savedIds=new Set(); clearPrivilegedUi(); offClearPrivate();
     try{ localStorage.removeItem('zaiqa-cart'); localStorage.removeItem('zaiqa-city'); }catch(err){}
     for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=null;
     alert(j.note||'Your account has been deleted. Thank you for using Zaiqa.');
@@ -2164,7 +2183,7 @@ window.sendContact=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f
   catch(err){ document.getElementById('cMsg').textContent=' ✗ '+err.message; }
   finally{ if(btn) btn.disabled=false; } };
 function renderAdminSetup(){
-  app.innerHTML=`<h1>Admin setup</h1><div class="panel" style="max-width:520px">
+  app.innerHTML=`<h1>Admin setup</h1>${signedInNotice()}<div class="panel" style="max-width:520px">
   <p class="muted">One-time setup. Enter the setup token and choose your admin password. After this, setup is permanently disabled and you sign in normally.</p>
   <form onsubmit="doAdminSetup(event)">
   <label>Admin email</label><input name="email" type="email" autocomplete="username" required>
@@ -2175,7 +2194,7 @@ function renderAdminSetup(){
   window.doAdminSetup=async(e)=>{ e.preventDefault(); const f=e.target,msg=document.getElementById('asMsg');
     if(f.password.value!==f.confirm.value){ msg.textContent=' ✗ Passwords do not match.'; return; }
     try{ const j=await api('POST','/api/auth/admin-setup',{email:f.email.value,token:f.token.value,password:f.password.value});
-      csrfToken=j.csrf_token||csrfToken; me=j.user||me; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash=roleHomeHash(j.user||'owner'); }
+      clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user||me; meServerVerified=true; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash=roleHomeHash(j.user||'owner'); }
     catch(err){ msg.textContent=' ✗ '+err.message; } };
 }
 function signedInNotice(){
@@ -2194,22 +2213,23 @@ async function renderLogin(){
   <div id="otpBox"></div>
   <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p></div>`;
 }
-window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
+window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target; if(f.dataset.busy)return; f.dataset.busy='1'; const btn=f.querySelector('button'); if(btn)btn.disabled=true;
   document.getElementById('otpBox').innerHTML=''; // never leave a stale code box from an earlier attempt
   document.getElementById('lMsg').textContent='';
   loginCreds={email:f.identifier.value,password:f.password.value};
   try{ const j=await api('POST','/api/auth/login',loginCreds);
     if(j.needs_login_code){
       const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>'
+        : j.resend_cooldown ? esc(j.note||'A login code was already sent — enter that code.')
         : 'A login code was emailed to your email — check your inbox (and spam).';
       document.getElementById('otpBox').innerHTML=`<div class="ok">${note}</div>
       <form onsubmit="doLoginVerify(event,decodeURIComponent('${encArg(j.email||loginCreds.email)}'))"><label>Login code (6 digits)</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button><span id="lcMsg" class="muted" role="alert"></span></form>
       <p class="muted"><button type="button" class="link-btn" onclick="doLoginResend()">Code did not arrive? Send a new one</button></p>`;
-      return;
+      delete f.dataset.busy; if(btn)btn.disabled=false; return;
     }
-    csrfToken=j.csrf_token||csrfToken; me=j.user; document.getElementById('lMsg').textContent=' ✓ Logged in as '+roleLabelOf(j.user); location.hash=roleHomeHash(j.user); // one simple Login for all — each role lands on its own home
-  }catch(err){ document.getElementById('lMsg').textContent=' ✗ '+err.message;
-    const email=loginCreds?loginCreds.email:'';
+    clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user; meServerVerified=true; document.getElementById('lMsg').textContent=' ✓ Logged in as '+roleLabelOf(j.user); location.hash=roleHomeHash(j.user); // one simple Login for all — each role lands on its own home
+  }catch(err){ delete f.dataset.busy; if(btn)btn.disabled=false; const failedEmail=loginCreds?loginCreds.email:''; loginCreds=null; document.getElementById('lMsg').textContent=' ✗ '+err.message;
+    const email=failedEmail;
     if(/setup code/i.test(err.message)){
       document.getElementById('otpBox').innerHTML=`<div class="panel"><h3>Activate your account</h3>
       <p class="muted">Your account was invited by Zaiqa or your manager. Set your password with the setup code on the <a href="#/register">Register page setup form</a>.</p>
@@ -2231,29 +2251,32 @@ window.doResendCode=async(email)=>{
     alert(j.dev_code ? 'Your code: '+j.dev_code : 'If an unverified account exists for that email, a new code was sent. Wait a minute between requests.');
   }catch(err){ alert(err.message); }
 };
-window.doLoginVerifyEmail=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value});
-    csrfToken=j.csrf_token||csrfToken; me=j.user; document.getElementById('lvMsg').textContent=' ✓ Verified — you are signed in.';
+window.doLoginVerifyEmail=async(e)=>{ e.preventDefault(); const f=e.target; if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button'); if(_b)_b.disabled=true;
+  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value.trim()});
+    clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user; meServerVerified=true; document.getElementById('lvMsg').textContent=' ✓ Verified — you are signed in.';
     location.hash=roleHomeHash(j.user); render();
-  }catch(err){ document.getElementById('lvMsg').textContent=' ✗ '+err.message; } };
+  }catch(err){ delete f.dataset.busy; if(_b)_b.disabled=false; document.getElementById('lvMsg').textContent=' ✗ '+err.message; } };
 window.doLoginResend=async()=>{
-  try{ const j=await api('POST','/api/auth/login',loginCreds||{});
-    const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>' : 'A new login code was emailed to you.';
+  if(!loginCreds){ alert('Enter your email and password again, then tap Log in to get a new code.'); return; }
+  try{ const j=await api('POST','/api/auth/login',loginCreds);
+    const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>'
+      : j.resend_cooldown ? esc(j.note||'A code was already sent — enter that code; a new one can be requested in a minute.')
+      : 'A new login code was emailed to you. The previous code no longer works.';
     const box=document.getElementById('otpBox');
     if(box){ const okEl=box.querySelector('.ok'); if(okEl) okEl.innerHTML=note; }
     alert(note.replace(/<[^>]+>/g,''));
   }catch(err){ alert(err.message); }
 };
-window.doLoginVerify=async(e,email)=>{ e.preventDefault();
+window.doLoginVerify=async(e,email)=>{ e.preventDefault(); if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button'); if(_b)_b.disabled=true;
   const msg=document.getElementById('lcMsg'); if(msg) msg.textContent='';
-  try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value.trim()}); csrfToken=j.csrf_token||csrfToken; loginCreds=null; me=j.user;
+  try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value.trim()}); clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user; meServerVerified=true;
     location.hash=roleHomeHash(j.user);
-  }catch(err){ const friendly=/invalid or expired code/i.test(err.message)
+  }catch(err){ delete e.target.dataset.busy; if(_b)_b.disabled=false; const friendly=/invalid or expired code/i.test(err.message)
       ? 'That code is invalid or expired — check the newest email, or send a new code below.'
       : err.message;
     if(msg) msg.textContent=' \u2717 '+friendly; else alert(friendly); } };
 async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false;
-  app.innerHTML=`<h1>Forgot password</h1><div class="panel"><form onsubmit="doForgot(event)">
+  app.innerHTML=`<h1>Forgot password</h1>${signedInNotice()}<div class="panel"><form onsubmit="doForgot(event)">
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
   <button class="btn" style="margin-top:10px">Email me a reset link</button><span id="fpMsg" class="muted"></span></form>
   ${paused?'<p class="err">Password reset by email is paused right now. Please contact Zaiqa for help.</p>':'<p class="muted">The link expires in 30 minutes.</p>'}
@@ -2267,7 +2290,7 @@ window.doForgot=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySele
   finally{ btn.disabled=false; } };
 function renderReset(){
   const q=new URLSearchParams((location.hash.split('?')[1]||''));
-  app.innerHTML=`<h1>Reset password</h1><div class="panel"><form onsubmit="doReset(event)">
+  app.innerHTML=`<h1>Reset password</h1>${signedInNotice()}<div class="panel"><form onsubmit="doReset(event)">
   <label>Email</label><input name="email" type="email" required value="${esc(q.get('email')||'')}">
   ${q.get('token')?`<input name="token" type="hidden" value="${esc(q.get('token'))}">`:'<label>Reset code (from the email link)</label><input name="token" required>'}
   <label>New password (8+ characters)</label><input name="new_password" type="password" required minlength="8">
@@ -2354,11 +2377,11 @@ window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; const role=f
     }
   } };
 window.doRegCustomer=window.doRegister;
-window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/auth/manager-setup',{email:f.email.value,code:f.code.value,password:f.password.value});
+window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target; if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button'); if(_b)_b.disabled=true;
+  try{ const j=await api('POST','/api/auth/manager-setup',{email:f.email.value,code:f.code.value.trim(),password:f.password.value});
     document.getElementById('msMsg').innerHTML=' ✓ '+esc(j.message||j.note||'Password set.')+' <a href="#/login">Login</a>'; f.reset();
   }
-  catch(err){ document.getElementById('msMsg').textContent=' ✗ '+err.message; } };
+  catch(err){ delete f.dataset.busy; if(_b)_b.disabled=false; document.getElementById('msMsg').textContent=' ✗ '+err.message; } };
 window.doResendSetupCode=async(link)=>{
   const form=link.closest('.panel')?link.closest('.panel').querySelector('form'):null;
   const email=form&&form.email?form.email.value.trim():'';
@@ -2373,9 +2396,9 @@ window.doRequestCode=async()=>{
     alert(j.dev_code ? 'Your code: '+j.dev_code : 'If an unverified account exists for that email, a new code was sent.');
   }catch(err){ alert(err.message); }
 };
-window.doVerify=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value}); csrfToken=j.csrf_token||csrfToken; me=j.user; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; location.hash=roleHomeHash(j.user); render(); }
-  catch(err){ document.getElementById('vMsg').textContent=' ✗ '+err.message; } };
+window.doVerify=async(e)=>{ e.preventDefault(); const f=e.target; if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button'); if(_b)_b.disabled=true;
+  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value.trim()}); clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user; meServerVerified=true; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; location.hash=roleHomeHash(j.user); render(); }
+  catch(err){ delete f.dataset.busy; if(_b)_b.disabled=false; document.getElementById('vMsg').textContent=' ✗ '+err.message; } };
 // ---- Dashboards v2 (2026-11-20): glass sidebar shell ---------------------
 // Every account dashboard (admin / manager / staff) now opens as a sidebar
 // of feature buttons; tapping one shows only that section, arranged
@@ -2400,7 +2423,8 @@ window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
 
 async function renderManagerPending(my){ my = my ?? ++renderSeq;
-  if(!me||me.role!=='manager'){ location.hash='#/login'; return; }
+  if(!me){ location.hash='#/login'; return; }
+  if(me.role!=='manager'){ paint(my, wrongRolePanel('Approval pending')); return; }
   if(me.certificate_approved){ location.hash='#/manager'; return; }
   document.body.classList.add('manager-pending-lock');
   let onb=null,certs=[],notifs=[],unread=0;
@@ -2471,6 +2495,7 @@ async function renderManagerPending(my){ my = my ?? ++renderSeq;
     }catch(err){ const m=document.getElementById('pendingCertMsg'); if(m)m.textContent=' ✗ '+err.message; } };
 }
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
+  if(me&&me.role!=='manager'&&me.role!=='staff'){ paint(my, wrongRolePanel('Manager dashboard')); return; }
   if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). You will land on your Manager dashboard with your next steps.</p><p>New restaurant owner? <a href="#/register?role=manager">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Register</a></p></div>'; return; }
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
@@ -2725,6 +2750,7 @@ function paintManager(){
     catch(err){ document.getElementById('hoursMsg').textContent=' ✗ '+err.message; } };
 }
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
+  if(me&&me.role!=='owner'){ app.innerHTML=wrongRolePanel('Admin dashboard'); return; }
   if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML=wrongRolePanel('Admin dashboard'); return; }
   const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, locationsJ, auditJ, ordersJ, aiJ] = await Promise.all([
