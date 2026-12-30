@@ -9,7 +9,8 @@
 // No code copied from the reel — this is an original implementation.
 let csrfToken = null, me = null, vendorsCache = [];
 const state = { q: '', cat: '', city: '', sort: '', openOnly: false };
-try{ state.city = localStorage.getItem('zaiqa-city')||''; }catch(e){}
+try{ state.city = localStorage.getItem('zaiqa-city')||''; const ss=JSON.parse(sessionStorage.getItem('zaiqa-search-state')||'null'); if(ss){ state.q=String(ss.q||'').slice(0,100); state.cat=String(ss.cat||'').slice(0,60); state.sort=['rating','reviews','name','distance'].includes(ss.sort)?ss.sort:''; state.openOnly=!!ss.openOnly; } }catch(e){}
+function persistSearchState(){ try{ sessionStorage.setItem('zaiqa-search-state',JSON.stringify({q:state.q,cat:state.cat,sort:state.sort,openOnly:state.openOnly})); }catch(e){} }
 let scrollToResults=false, allVendorsCache=null;
 let savedIds = new Set();
 const cart = {};
@@ -52,6 +53,7 @@ window.setTheme=(value)=>{ if(!['light','dark','system'].includes(value)) return
   if(me&&meServerVerified){ me.theme_preference=value;
     api('PATCH','/api/auth/profile',{theme_preference:value}).catch(()=>{ /* device choice stays saved; account sync retries next Settings save */ }); } };
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
+window.addEventListener('storage',e=>{ if(e.key==='zaiqa-theme'&&['light','dark','system'].includes(e.newValue)){prefs.theme=e.newValue;applyTheme();} if(e.key==='zaiqa-language'){prefs.language=e.newValue||'en';applyLanguage();} });
 const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈرز',search:'تلاش',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'ریسٹورنٹس کے لیے',download:'ایپ انسٹال کریں'};
 const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Search',login:'Login',register:'Register',profile:'Profile',offers:'For restaurants',download:'Download app'};
 // ---- Role home (v1.4.40): after login each account lands on its own
@@ -521,7 +523,7 @@ function vendorVisual(v, cls){
   if(v.is_sample){
     // Decent front-page picture, honestly labelled: a generic category
     // food photo, never claimed as this (sample) restaurant's own.
-    const art=CAT_HERO[v.category]||FALLBACK_IMG;
+    const pool=[CAT_HERO[v.category]||FALLBACK_IMG,...Object.values(CAT_HERO).filter(x=>x!==CAT_HERO[v.category])]; const art=pool[Math.abs(Number(v.id)||0)%pool.length];
     return `<span class="sample-art ${cls||''}">${imgTag(art, cls||'vimg', 'Illustrative '+(v.category||'food')+' photo — sample listing, not a real restaurant')}<span class="sample-ribbon">Sample photo</span></span>`;
   }
   const initial=esc((v.category||'Z').trim()[0]||'Z');
@@ -924,7 +926,7 @@ const app=document.getElementById('app');
 // render() bumps renderSeq on every navigation; each async page checks
 // its token right before writing #app and bails if a newer render began.
 let renderSeq = 0;
-function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false); app.innerHTML = html;
+function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false); app.innerHTML = html; requestAnimationFrame(()=>{const t=document.querySelector('.dash-side button.active'); if(t&&window.innerWidth<=900)t.scrollIntoView({block:'nearest',inline:'center'});});
   const tab=app.querySelector('.dash-side button.active');
   if(tab) requestAnimationFrame(()=>tab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}));
   highlightFocusTarget(); }
@@ -985,7 +987,7 @@ function enhancePasswordFields(root){
     const update=()=>{ const v=inp.value;
       if(/confirm/i.test(inp.name||'')){ const form=inp.form; const first=form&&[...form.querySelectorAll('input')].find(x=>x!==inp&&/password/i.test(x.name||''));
         hint.textContent=!v?'Type the same password again.':(first&&v===first.value?'✓ Passwords match.':'Passwords do not match yet.'); return; }
-      if(min) hint.textContent=v.length>=min?'✓ Length is OK ('+v.length+' characters).':'Use at least '+min+' characters ('+v.length+'/'+min+').';
+      if(min){ const score=(v.length>=8)+(v.length>=12)+/[A-Z]/.test(v)+/[0-9]/.test(v)+/[^A-Za-z0-9]/.test(v); const label=!v?'':score<=2?'Weak':score<=3?'Fair':'Strong'; hint.textContent=v.length>=min?('✓ Length OK · Strength: '+label+' — longer + numbers/symbols is stronger.'):('Use at least '+min+' characters ('+v.length+'/'+min+') · Strength: '+(label||'—')); }
       else hint.textContent='Tap Show to check what you typed.'; };
     inp.addEventListener('input',update); update(); wrap.after(hint);
   });
@@ -1052,7 +1054,7 @@ async function render(){
   if(robotsMeta) robotsMeta.setAttribute('content','index, follow, max-image-preview:large');
   // A search belongs to the home page: entering a vendor page drops it,
   // so a stale query can never override the vendor route.
-  if(route==='vendor'){ state.q=''; const s=document.getElementById('topSearch'); if(s) s.value=''; }
+  if(route==='vendor'){ /* keep search state so Back restores results exactly */ }
   // Dashboard section deep links (#/manager?tab=orders) so each role
   // home can offer its tools in proper sequence with easy access.
   const tabParam=new URLSearchParams(hashQuery).get('tab');
@@ -1148,14 +1150,13 @@ function searchQueryString(){
   if(state.sort) p.set('sort',state.sort);
   const q=p.toString(); return q?('?'+q):'';
 }
-function syncSearchUrl(){
+function syncSearchUrl(){ persistSearchState();
   if((location.hash.replace(/^#\//,'')||'').split('?')[0]!=='') return;
   try{ history.replaceState(null,'',location.pathname+location.search+'#/'+searchQueryString()); }catch(e){}
 }
 function applySearchParams(qs){
   const p=new URLSearchParams(qs||'');
-  if(!qs){ // plain #/ (Home tap / back): search clears, city stays
-    state.q=''; state.cat=''; state.openOnly=false; state.sort=''; }
+  if(!qs){ /* plain #/: keep this tab's search/filters (persisted); Clear buttons are the explicit reset */ }
   if(p.has('q')) state.q=(p.get('q')||'').slice(0,100);
   if(p.has('cat')) state.cat=(p.get('cat')||'').slice(0,60);
   if(p.has('city')&&prefs.location) state.city=(p.get('city')||'').slice(0,60);
@@ -1164,7 +1165,7 @@ function applySearchParams(qs){
   const inp=document.getElementById('topSearch');
   if(inp&&inp.value!==state.q) inp.value=state.q;
   const ct=document.getElementById('deliverCityText');
-  if(ct) ct.textContent=state.city||'All Pakistan';
+  if(ct){ct.textContent=state.city||'All Pakistan';ct.title=state.city||'All Pakistan';}
   syncSearchClear();
 }
 function syncSearchClear(){
@@ -1179,9 +1180,8 @@ function goHome(){ syncSearchUrl(); if((location.hash.replace(/^#\//,'')||'').sp
 // Clearing search/filters keeps the chosen city: city is a location
 // preference, not part of the search the user is clearing.
 window.clearSearch=()=>{ state.q=''; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); goHome(); };
-window.clearFilters=()=>{ state.q=''; state.cat=''; state.openOnly=false; state.sort='';
-  const s=document.getElementById('topSearch'); if(s) s.value=''; syncSearchClear();
-  goHome(); };
+window.clearFilters=()=>{ state.cat=''; state.openOnly=false; state.sort=''; persistSearchState(); goHome(); };
+window.clearOneFilter=(kind)=>{ if(kind==='cat')state.cat=''; if(kind==='open')state.openOnly=false; if(kind==='sort')state.sort=''; if(kind==='city'){state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} const ct=document.getElementById('deliverCityText'); if(ct)ct.textContent='All Pakistan';} persistSearchState(); goHome(); };
 window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; if(s)s.setAttribute('aria-busy','true'); scrollToResults=true;
   // Search results live on the home page: from any other page, go home
   // through the route instead of painting home content under a vendor URL
@@ -1363,10 +1363,10 @@ function vendorCard(v, priceText, dishLine){
     <p><span class="price">${esc(priceText||'Prices on menu page')}</span> <span class="muted">· ${del}</span></p></div></div>`;
 }
 
-function dealCard(plan, price, days, tagline, description, cta){
+function dealCard(plan, price, days, tagline, description, cta, valueNote){
   const action=cta||{href:'#/register?role=manager',label:'Register restaurant'};
   return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
-    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="muted">≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month</p>
+    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="deal-value">PKR ${Math.round(Number(price)/Math.max(1,Number(days)||30)).toLocaleString()} per day · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month${valueNote?' · <b>'+esc(valueNote)+'</b>':''}</p><p class="muted">Listing public while plan is active, after certificate + payment approval. No commission on WhatsApp orders. ≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year.</p>
     ${description?`<p>${esc(description)}</p>`:''}
     <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
@@ -1435,13 +1435,13 @@ function downloadPanel(onDownloadPage){return `<div class="panel" data-download-
 <p class="muted">Install Zaiqa Pakistan as an app on <b>PC / Windows / Mac</b>, <b>Android</b> or <b>iPhone</b>. It is a free web app (PWA) from this website — no app-store account needed, and updates arrive here automatically.</p>
 <p><button class="btn" type="button" data-install-btn data-download-cta onclick="installZaiqa()">⬇ Install Zaiqa app</button>${onDownloadPage?'':' <a class="btn" href="#/download" data-download-cta style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">How to install</a>'}</p>
 <p class="muted" style="font-size:13px">PC/Chrome/Edge: install icon in the address bar or menu → Install Zaiqa. Android Chrome: menu → Install app / Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>`;}
-function renderDownload(){paint(renderSeq,`<h1 data-download-panel>Download Zaiqa Pakistan</h1>${offlinePanel()}
+function renderDownload(){paint(renderSeq,`<div class="narrow-page"><h1 data-download-panel>Download Zaiqa Pakistan</h1>${offlinePanel()}
 <div class="panel" data-installed-panel><h1 style="margin-top:0">Zaiqa is already installed ✓</h1><p class="muted">The Zaiqa app is on this device, so there is nothing to download. Open it from your home screen, desktop or start menu — updates arrive automatically.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>
 ${downloadPanel(true)}
 <div class="panel" data-download-panel><h3>PC / Windows / Mac</h3><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
 <div class="panel" data-download-panel><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
 <div class="panel" data-download-panel><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
-<p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p>`);
+<p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p></div>`);
   refreshInstalledState('download-route');}
 let homeSeq=0;
 // v1.4.50: public footer/newsletter belong to Home only. Inner pages
@@ -1519,8 +1519,9 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     if(q){ const hit=d.dishes.find(di=>di.name.toLowerCase().includes(q))||d.dishes[0]; if(hit) dishLine=`<p class="dish-match">Serves: ${esc(hit.name)} — PKR ${hit.price}</p>`; }
     return vendorCard(v, d.priceText, dishLine);
   });
-  const fast = shown.filter(({v})=>v.delivery_enabled);
-  const fastCards = fast.slice(0,8).map(({v,d})=>vendorCard(v, d.priceText, ''));
+  const aiIds=new Set(((aiHome&&aiHome.recommendations)||[]).map(v=>Number(v.id)));
+  const fast = shown.filter(({v})=>v.delivery_enabled&&!aiIds.has(Number(v.id)));
+  const fastCards = fast.length>=4?fast.slice(0,8).map(({v,d})=>vendorCard(v, d.priceText, '')):[];
   // Hide categories with no listed places (in the selected city) so a
   // tap never lands on zero results; show the honest count on the
   // rest. The active category stays visible even at 0 so it can be
@@ -1562,9 +1563,9 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   ${aiPanel}${aiChips}${aiIntent}
   <div class="section-head"><h2>Categories</h2></div>
   <div class="cat-row">${catRow}</div>
-  ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
-  <div class="section-head vendors-head" id="vendorsGrid"><div class="vendors-title-row"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''}${hasFilters?' · filters on':''}</span></div>
-    <div class="filter-bar">${state.q?'<button class="small ghost filter-btn" type="button" title="Remove only the search text; city and filters stay" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost filter-btn" type="button" title="Remove category, open-now and sort; your city stays" onclick="clearFilters()">Clear filters</button>':''}${state.city?'<button class="small ghost filter-btn" type="button" title="Show every city" onclick="setCity(\'\')">All Pakistan</button>':''}<button class="small${state.openOnly?'':' ghost'} filter-btn" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
+  ${fastCards.length?`<div class="section-head"><h2>Delivery available</h2><span class="muted">${fast.length} with delivery</span></div><div class="hscroll">${fastCards.join('')}</div>`:''}
+  <div class="section-head vendors-head" id="vendorsGrid"><div class="vendors-title-row"><h2>Restaurants</h2><span class="muted" id="resultCount" role="status">Showing ${shown.length} of ${list.length} place${list.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):' across Pakistan'}${state.q&&aiSearchInfo&&!aiSearchInfo.exact_match&&shown.length?' · closest matches, not exact':''}${hasFilters?' · filters on':''}</span></div>
+    <div class="filter-bar">${state.q?'<button class="small ghost filter-btn" type="button" title="Remove only the search text; city and filters stay" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost filter-btn" type="button" title="Remove category, open-now and sort; your city stays" onclick="clearFilters()">Clear filters</button>':''}<button class="small${state.openOnly?'':' ghost'} filter-btn" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
     <select id="sortSel" class="filter-btn filter-select" aria-label="Sort restaurants" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
       <option value="rating"${sort==='rating'?' selected':''}>Top rated</option>
@@ -1572,8 +1573,9 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
       <option value="distance"${sort==='distance'?' selected':''}>Nearest (GPS)</option>
     </select></div></div>
+  ${(state.q||state.cat||state.openOnly||state.sort||state.city)?`<div class="active-chips" aria-label="Active search and filters">${state.q?`<button type="button" class="active-chip" onclick="clearSearch()">Search: ${esc(state.q)} ×</button>`:''}${state.cat?`<button type="button" class="active-chip" onclick="clearOneFilter('cat')">${esc(state.cat)} ×</button>`:''}${state.openOnly?`<button type="button" class="active-chip" onclick="clearOneFilter('open')">Open now ×</button>`:''}${state.sort?`<button type="button" class="active-chip" onclick="clearOneFilter('sort')">Sort: ${esc(state.sort)} ×</button>`:''}${state.city?`<button type="button" class="active-chip" onclick="clearOneFilter('city')">${esc(state.city)} ×</button>`:''}</div>`:''}
   ${crossCity}
-  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p class="muted">Use Clear search, Clear filters or All Pakistan in the filter bar above to widen the results.</p></div>`}</div>
+  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel empty-state"><h3>No restaurants match yet</h3><p class="muted">Nothing matches${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} with these filters. Try one step wider — or use the filter bar above to widen the results:</p><p>${state.q?'<button class="btn" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="btn" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="btn" type="button" onclick="clearOneFilter(\'city\')">Search all Pakistan</button>':'<a class="btn" href="#/offers">Own a restaurant? List it</a>'}</p></div>`}</div>
   ${homeFooter()}
 `);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
@@ -1595,7 +1597,7 @@ window.toggleSave=async(id, ev)=>{
   if(ev) ev.preventDefault();
   // Clear message, not a silent bounce: say why login is needed. The
   // toast survives the hash change, so it is readable on Login too.
-  if(!me){ showToast('Log in as a customer to save places — saved places stay in your account.'); location.hash='#/login'; return; }
+  if(!me){ try{sessionStorage.setItem('zaiqa-after-login',location.hash||'#/');}catch(e){} showToast('Log in as a customer to save places — free customer account — log in and you will come back here.'); location.hash='#/login'; return; }
   if(me.role!=='customer'){
     const role=me.role==='owner'?'admin':me.role;
     showToast('You are signed in as '+role+' — saving places is for customer accounts. Sign out and log in as a customer to save.');
@@ -1836,7 +1838,7 @@ async function renderSaved(my){ my = my ?? ++renderSeq;
   const list=(j.vendors||[]).map(normalizeVendor);
   const details=list.map(v=>({priceText:v.price_from_pkr==null?'Prices on menu page':('PKR '+v.price_from_pkr+(v.price_to_pkr&&v.price_to_pkr!==v.price_from_pkr?(' – '+v.price_to_pkr):''))}));
   paint(my, `<h1>Saved places</h1>${offlinePanel()}`+`<p class="muted">Your favourite restaurants — tap the heart again on any card to remove it.</p>
-  <div class="grid">${list.length?list.map((v,i)=>vendorCard(v, details[i].priceText, '')).join(''):'<p class="muted">Nothing saved yet. Tap ♡ on any restaurant to save it here.</p>'}</div>`);
+  <div class="grid">${list.length?list.map((v,i)=>vendorCard(v, details[i].priceText, '')).join(''):'<div class="panel empty-state"><h3>Nothing saved yet</h3><p class="muted">Tap ♡ on any restaurant and it will stay here for quick reordering and saved-place offers.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>'}</div>`);
 }
 window.unsubscribe=async(e)=>{ e.preventDefault();
   const vals=await openFormModal('Unsubscribe from Zaiqa emails', [{key:'email', label:'Email to unsubscribe — we email a confirmation link to that address first, so nobody can unsubscribe someone else', type:'text', required:true, placeholder:'you@example.com'}], 'Email me the link');
@@ -1915,19 +1917,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const hasRealAddress=!v.is_sample && !!(v.address&&v.address.trim());
   paint(my, `
   ${cartElsewhere?`<div class="panel" role="status"><b>Your cart is from ${esc(cartVendorName||'another restaurant')}.</b> <span class="muted">It is kept as-is. Adding a dish here will ask before clearing it.</span> <a class="btn" href="#/cart">View cart</a> <button class="small ghost" type="button" onclick="cartSwitchClear(${v.id})">Clear it and order here</button></div>`:''}
-  <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
-    <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
-    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
-    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” below — GPS only on tap.</p></div>
-    <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps below.</div>
-    <div class="map-center-pin" aria-hidden="true">📍</div>
-    <div class="map-overlay">
-      <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
-      <span class="map-pill" title="${esc(v.name)}">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
-      <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
-    </div>
-  </div>
-  ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
+  <p class="vendor-back-row"><a class="small ghost vendor-back" href="#/">← Back to restaurants</a></p>
   <div class="sheet-card">
     <div class="sheet-head">
       ${vendorVisual(v,'sheet-thumb')}
@@ -1948,7 +1938,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     ${menuButton('More',`<button class="manage-item" type="button" onclick="shareVendor(${v.id})">Share this restaurant</button><a class="manage-item" href="#/contact">Contact Zaiqa</a><button class="manage-item" type="button" onclick="reportListing(${v.id},'wrong_info',null)">Report listing</button>`)}</p>
   </div>
   <div class="panel"><h3>Opening hours</h3>
-  ${v.hours && v.hours.length?`<table class="hours-table">${v.hours.map(h=>`<tr${h.day===pktDay?' class="today"':''}><td>${DAY_NAMES[h.day]}</td><td>${h.closed?'Closed':esc(h.open)+' – '+esc(h.close)}</td></tr>`).join('')}</table>`:'<p class="muted">Opening hours not set yet.</p>'}
+  ${v.hours && v.hours.length?`<div class="hours-wrap"><table class="hours-table">${v.hours.map(h=>`<tr${h.day===pktDay?' class="today"':''}><td>${DAY_NAMES[h.day]}${h.day===pktDay?' <span class="badge">Today</span>':''}</td><td>${h.closed?'Closed':esc(h.open)+' – '+esc(h.close)}</td></tr>`).join('')}</table></div>`:'<p class="muted">Opening hours not set yet — call the restaurant to check before going.</p>'}
   <p>${statusLine(v)}</p></div>
   ${v.ratings.count?`<div class="cards">
     <div class="card"><div class="num">${v.ratings.overall??'—'}</div><div class="lbl">Overall · ${reviewCountText(v.ratings.count)}</div></div>
@@ -1960,6 +1950,20 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   <div class="panel"><div class="menu-head"><h3>Menu</h3>${v.is_sample?'<button class="btn whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':v.delivery_enabled&&v.open_now&&v.delivery_phone?'<button class="btn whatsapp-btn" type="button" onclick="directWhatsAppOrder()">💬 Direct WhatsApp order</button>':'<button class="btn whatsapp-btn" type="button" disabled>'+(!v.open_now?(vendorStatus(v).kind==='unknown'?'💬 WhatsApp order — hours not set':'💬 WhatsApp order — closed now'):!v.delivery_enabled?'💬 WhatsApp order — no delivery':'💬 WhatsApp number not listed')+'</button>'}</div>
   <p class="muted">${v.menu_not_saved?'This menu was not saved on this device yet — connect once to save it for offline.':v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Tap Direct WhatsApp order on a dish, fill your details, then send. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
   ${v.menu.length?v.menu.map(m=>`<div class="menu-item" data-focus="dish-${m.id}"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Preview only</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>${v.delivery_enabled&&v.open_now&&v.delivery_phone?`<button class="small whatsapp-btn" type="button" onclick="directWhatsAppOrder(${m.id})">💬 WhatsApp order</button>`:''}`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
+  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
+    <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
+    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
+    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” below — GPS only on tap.</p></div>
+    <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps below.</div>
+    <div class="map-center-pin" aria-hidden="true">📍</div>
+    <div class="map-overlay">
+      <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
+      <span class="map-pill" title="${esc(v.name)}">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
+      <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
+    </div>
+  </div>
+  ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
+</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
   <div class="panel"><h3>Reviews${v.ratings.count?(' ('+v.ratings.count+')'):''}</h3>${v.reviews.length&&v.ratings.count>v.reviews.length?`<p class="muted">Showing the latest ${v.reviews.length} of ${reviewCountText(v.ratings.count)}.</p>`:''}${v.reviews.length?v.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.manager_reply?`<p class="muted">↩ Restaurant reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):(v.is_sample?'<p class="muted">No reviews — reviews are off for sample listings.</p>':'<p class="muted">No reviews yet. Reviews come from customers after a delivered order from this restaurant.</p>')}
@@ -2028,7 +2032,8 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
     :{href:roleHomeHash(me),label:roleHomeLabel(me)};
   paint(my, `<h1>Plans &amp; pricing</h1>${offlinePanel()}
   <p class="muted">Live prices for restaurants${offOnline?'':' — offline, showing the saved copy from this device'}. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
-  <div class="deals-row">${Object.entries(plans).map(([n,pl])=>dealCard(n,pl.price,pl.days,dealTaglines[n]||n,pl.description,cta)).join('')}</div>
+  <div class="panel owner-landing"><h3>For restaurant owners — start in order</h3><ol class="owner-checklist"><li>Register with authentic food certificate</li><li>Admin approval (at most 2 working days)</li><li>Add restaurant + menu + hours</li><li>Choose plan below &amp; pay</li><li>Admin approves → public listing + WhatsApp orders</li></ol></div>
+  <div class="deals-row">${Object.entries(plans).map(([n,pl])=>{const perDay=pl.price/Math.max(1,pl.days);const best=Math.min(...Object.values(plans).map(x=>x.price/Math.max(1,x.days)));return dealCard(n,pl.price,pl.days,dealTaglines[n]||n,pl.description,cta,perDay===best?'Best value per day':'');}).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
     <li><b>1 · Register + food certificate</b><span>“I own a restaurant”: name, email, password, plus your authentic food certificate (type, number, issuing authority, expiry and file) + emailed code. Then add your restaurant.</span></li>
@@ -2076,7 +2081,7 @@ function renderAccount(){
   <label>Your name</label><input name="name" value="${esc(me.name)}" required autocomplete="name">
   <label>Contact number</label><input name="phone" value="${esc(me.phone||'')}" placeholder="0300-1234567 or +923001234567" autocomplete="tel" inputmode="tel">
   <p class="muted">Used for order/contact updates. Leave blank to remove it.</p>
-  <label>Theme</label><select name="theme_preference">
+  <label>Theme</label><select name="theme_preference" onchange="setTheme(this.value)">
     <option value="system"${sel('system',prefs.theme)}>System (match device)</option>
     <option value="light"${sel('light',prefs.theme)}>Light</option>
     <option value="dark"${sel('dark',prefs.theme)}>Dark</option></select>
@@ -2228,7 +2233,7 @@ function renderTrack(){
   const snapT=offSnapshot(); const privT=offPrivateData();
   const lastOrders=privT&&privT.orders&&Array.isArray(privT.orders.orders)?privT.orders.orders.slice(0,5):[];
   const trackSnap=!offOnline?`<div class="panel"><h3>Last saved order status</h3>${snapT.track?`<p><b>${esc(snapT.track.reference||'')}</b> — ${esc(snapT.track.vendor_name||'')} — <b>${esc(statusLabel(snapT.track))}</b></p>`:''}${lastOrders.length?lastOrders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No saved orders on this device yet.</p>'}<p class="muted">Last updated: ${esc(offStamp((privT&&privT.at)||snapT.track_at||snapT.at||0))}. ${esc(offStaleNote((privT&&privT.at)||snapT.at||0))} Live tracking needs internet.</p></div>`:'';
-  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Enter only the order reference and the private tracking code shown when you ordered — no phone number or personal details are asked or shown here, just the status. Signed-in customers see full private details in Profile → My orders.</p>
+  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Use the order reference (like ZQ-12) and private tracking code shown right after you ordered — they are also in Profile → My orders if you were signed in. no phone number or personal details are asked or shown here, only the status; full private details in Profile → My orders. Lost the code? Log in and open My orders, or contact the restaurant on WhatsApp.</p>
   <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" required autocomplete="off">
   <label>Tracking code</label><input name="tracking_code" required autocomplete="off">
   <button class="btn" style="margin-top:10px">Check status</button><span id="trackMsg" class="muted"></span></form><div id="trackOut"></div></div>`;
@@ -2305,10 +2310,10 @@ function renderAbout(){
 `;
 }
 function renderContact(){
-  app.innerHTML=`<h1>Contact Zaiqa</h1>${offlinePanel()}<div class="panel"><p>Support email: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> — or send the form below and we aim to reply within 7 days.</p><form onsubmit="sendContact(event)">
-  <label>Name</label><input name="name" required><label>Email</label><input name="email" type="email" required>
+  app.innerHTML=`<div class="narrow-page"><h1>Contact Zaiqa</h1>${offlinePanel()}<div class="panel"><p>Support email: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> — or send the form below and we aim to reply within 7 days.</p><form onsubmit="sendContact(event)">
+  <label>Name</label><input name="name" required autocomplete="name"><label>Email</label><input name="email" type="email" required autocomplete="email" inputmode="email">
   <label>Subject</label><input name="subject" required><label>Message (10+ characters)</label><textarea name="message" rows="4" required></textarea>
-  <button class="btn" style="margin-top:10px">Send message</button><span id="cMsg" class="muted"></span></form></div>`;
+  <button class="btn auth-submit" style="margin-top:10px">Send message</button><span id="cMsg" class="muted"></span></form></div></div>`;
 }
 window.sendContact=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
   try{ const el=n=>f.elements.namedItem(n); const j=await api('POST','/api/contact',{name:el('name').value,email:el('email').value,subject:el('subject').value,message:el('message').value});
@@ -2337,15 +2342,16 @@ function signedInNotice(){
   return `<div class="ok signed-in-notice" role="status">You are already signed in as <b>${esc(me.name)}</b> (${esc(role)}${me.email?' · '+esc(me.email):''}). <a href="${roleHomeHash(me)}">Go to ${esc(roleHomeLabel(me))}</a> — or log out below to use a different account. <button class="small" type="button" onclick="logout()">Log out</button></div>`;
 }
 let loginCreds=null;
+function maskEmail(e){ const [u,d]=String(e||'').split('@'); if(!d)return 'your email'; return (u.slice(0,2)||'*')+'•••@'+d; }
 async function renderLogin(){
   const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({}));
   const codeCopy=!offOnline?'📴 You are offline — login needs internet. If you signed in on this device before, your saved profile opens from Profile. Guests can browse saved restaurants, menus and plans meanwhile.':health.email_codes_available?'We\'ll email you a login code to finish signing in.':'Sign in with your email and password.';
-  app.innerHTML=`<h1>Log in</h1>${offlinePanel()}${signedInNotice()}<div class="panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
-  <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
-  <label>Password</label><input name="password" type="password" required>
+  app.innerHTML=`<div class="auth-page"><h1>Log in</h1>${offlinePanel()}${signedInNotice()}<div class="panel auth-panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
+  <label>Email</label><input id="loginEmail" name="identifier" type="email" required placeholder="you@example.com" autocomplete="username" inputmode="email">
+  <label>Password</label><input id="loginPassword" name="password" type="password" required autocomplete="current-password">
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
   <div id="otpBox"></div>
-  <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p><p class="muted"><a href="#/about">About &amp; help</a></p></div>`;
+  <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p><p class="muted"><a href="#/about">About &amp; help</a></p></div></div>`;
 }
 window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target; if(f.dataset.busy)return; f.dataset.busy='1'; const btn=f.querySelector('button'); if(btn)btn.disabled=true;
   document.getElementById('otpBox').innerHTML=''; // never leave a stale code box from an earlier attempt
@@ -2356,12 +2362,14 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target; if(f.dataset.bu
       const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>'
         : j.resend_cooldown ? esc(j.note||'A login code was already sent — enter that code.')
         : 'A login code was emailed to your email — check your inbox (and spam).';
-      document.getElementById('otpBox').innerHTML=`<div class="ok">${note}</div>
-      <form onsubmit="doLoginVerify(event,decodeURIComponent('${encArg(j.email||loginCreds.email)}'))"><label>Login code (6 digits)</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button><span id="lcMsg" class="muted" role="alert"></span></form>
-      <p class="muted"><button type="button" class="link-btn" onclick="doLoginResend()">Code did not arrive? Send a new one</button></p>`;
-      delete f.dataset.busy; if(btn)btn.disabled=false; return;
+      const masked=maskEmail(j.email||loginCreds.email);
+      document.getElementById('otpBox').innerHTML=`<div class="ok" role="status">${note}<br><span>Sent to <b>${esc(masked)}</b> · expires in about 10 minutes. Only the newest code works.</span></div>
+      <form onsubmit="doLoginVerify(event,decodeURIComponent('${encArg(j.email||loginCreds.email)}'))"><label for="loginCode">Login code (6 digits)</label><input id="loginCode" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button class="btn auth-submit" style="margin-top:10px">Verify &amp; log in</button><span id="lcMsg" class="muted" role="alert"></span></form>
+      <p class="muted"><button type="button" class="link-btn" id="loginResendBtn" onclick="doLoginResend()">Code did not arrive? Send a new one</button> <span id="loginResendWait" class="muted"></span></p>`;
+      delete f.dataset.busy; if(btn){btn.disabled=true;btn.textContent='Code sent — enter it below';}
+      const codeEl=document.getElementById('loginCode'); if(codeEl){codeEl.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>codeEl.focus(),250);} return;
     }
-    clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user; meServerVerified=true; document.getElementById('lMsg').textContent=' ✓ Logged in as '+roleLabelOf(j.user); location.hash=roleHomeHash(j.user); // one simple Login for all — each role lands on its own home
+    clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user; meServerVerified=true; document.getElementById('lMsg').textContent=' ✓ Logged in as '+roleLabelOf(j.user); location.hash=(()=>{try{const r=sessionStorage.getItem('zaiqa-after-login');sessionStorage.removeItem('zaiqa-after-login');if(r&&/^#\/(vendor\/|saved|cart|track|$)/.test(r))return r;}catch(e){}return roleHomeHash(j.user);})(); // location.hash=roleHomeHash(j.user); // one simple Login for all — return path honoured above for all — each role lands on its own home
   }catch(err){ delete f.dataset.busy; if(btn)btn.disabled=false; const failedEmail=loginCreds?loginCreds.email:''; loginCreds=null; document.getElementById('lMsg').textContent=' ✗ '+err.message;
     const email=failedEmail;
     if(/setup code/i.test(err.message)){
@@ -2372,7 +2380,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target; if(f.dataset.bu
       document.getElementById('otpBox').innerHTML=`<div class="panel"><h3>Verify your email</h3>
       <p class="muted">Enter the 6-digit code we emailed you. No code, or it expired? Request a new one.</p>
       <form onsubmit="doLoginVerifyEmail(event)"><label>Email</label><input name="identifier" required value="${esc(email)}">
-      <label>6-digit code</label><input name="code" required>
+      <label>6-digit code</label><input name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
       <button class="btn" style="margin-top:10px">Verify &amp; log in</button><span id="lvMsg" class="muted"></span></form>
       <p class="muted"><button type="button" class="link-btn" onclick="doResendCode(decodeURIComponent('${encArg(email)}'))">Send a new verification code</button></p></div>`;
     }
@@ -2390,7 +2398,7 @@ window.doLoginVerifyEmail=async(e)=>{ e.preventDefault(); const f=e.target; if(e
     clearPrivilegedUi(); csrfToken=j.csrf_token||csrfToken; me=j.user; meServerVerified=true; document.getElementById('lvMsg').textContent=' ✓ Verified — you are signed in.';
     location.hash=roleHomeHash(j.user); render();
   }catch(err){ delete f.dataset.busy; if(_b)_b.disabled=false; document.getElementById('lvMsg').textContent=' ✗ '+err.message; } };
-window.doLoginResend=async()=>{
+window.doLoginResend=async()=>{ const rb=document.getElementById('loginResendBtn'), rw=document.getElementById('loginResendWait'); if(rb&&rb.disabled)return; if(rb){rb.disabled=true; let left=60; if(rw)rw.textContent='Wait '+left+'s before resending.'; const iv=setInterval(()=>{left--; if(rw)rw.textContent=left>0?('Wait '+left+'s before resending.'):''; if(left<=0){clearInterval(iv); if(rb)rb.disabled=false;}},1000);}
   if(!loginCreds){ alert('Enter your email and password again, then tap Log in to get a new code.'); return; }
   try{ const j=await api('POST','/api/auth/login',loginCreds);
     const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>'
@@ -2427,17 +2435,17 @@ function renderReset(){
   app.innerHTML=`<h1>Reset password</h1>${signedInNotice()}<div class="panel"><form onsubmit="doReset(event)">
   <label>Email</label><input name="email" type="email" required value="${esc(q.get('email')||'')}">
   ${q.get('token')?`<input name="token" type="hidden" value="${esc(q.get('token'))}">`:'<label>Reset code (from the email link)</label><input name="token" required>'}
-  <label>New password (8+ characters)</label><input name="new_password" type="password" required minlength="8">
+  <label>New password (8+ characters)</label><input name="new_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password"><label>Confirm new password</label><input name="confirm_password" type="password" required minlength="8" maxlength="128" autocomplete="new-password">
   <button class="btn" style="margin-top:10px">Set new password</button><span id="rpMsg" class="muted"></span></form>
   <p class="muted">Link expired? <a href="#/forgot-password">Request a new one</a>.</p></div>`;
 }
-window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelector('button'); btn.disabled=true;
+window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelector('button'); if(f.confirm_password&&f.new_password.value!==f.confirm_password.value){document.getElementById('rpMsg').textContent=' ✗ Passwords do not match.';return;} btn.disabled=true;
   try{ const j=await api('POST','/api/auth/reset-password',{email:f.email.value,token:f.token.value,new_password:f.new_password.value});
     document.getElementById('rpMsg').innerHTML=' ✓ '+esc(j.note||'Password reset.')+' <a href="#/login">Log in</a>'; f.reset();
   }catch(err){ document.getElementById('rpMsg').textContent=' ✗ '+err.message; }
   finally{ btn.disabled=false; } };
 async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false; const wantManager=/[?&]role=manager/.test(location.hash);
-  app.innerHTML=`<h1>Register</h1>${offlinePanel()}${signedInNotice()}${offOnline?'':'<p class="err">📴 Register needs internet and an emailed code. Guests can browse saved restaurants, menus and plans offline meanwhile.</p>'}
+  app.innerHTML=`<div class="auth-page"><h1>Register</h1>${offlinePanel()}${signedInNotice()}${offOnline?'':'<p class="err">📴 Register needs internet and an emailed code. Guests can browse saved restaurants, menus and plans offline meanwhile.</p>'}
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)" onclick="regChoice('manager')">I own a restaurant</button></p>
@@ -2448,7 +2456,9 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <label for="regName">Name</label><input id="regName" name="name" required autocomplete="name">
   <label for="regEmail">Email</label><input id="regEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
   <label for="regPassword">Password (8+ characters)</label><input id="regPassword" name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="128">
+  <label for="regConfirm">Confirm password</label><input id="regConfirm" name="confirm_password" type="password" required autocomplete="new-password" minlength="8" maxlength="128">
   <div id="regCertFields" ${wantManager?'':'hidden'}>
+  <h3>Restaurant owner checklist</h3><ol class="owner-checklist"><li>Authentic food certificate file + number, authority and expiry (below)</li><li>Emailed 6-digit code</li><li>Admin approval — at most 2 working days, pending page only</li><li>Add restaurant, then choose plan &amp; pay</li><li>Admin approves payment → listing goes public</li></ol>
   <h3>Authentic food certificate — required for restaurant owners</h3>
   <p class="muted">Admin verifies this before you can buy any plan. The file stays private (you + Zaiqa admin).</p>
   <label for="regCertType">Certificate type</label><select id="regCertType" name="certificate_type"><option>Food Licence</option><option>Food Authority Certificate</option><option>Food Safety Certificate</option><option>Halal Certificate</option></select>
@@ -2461,18 +2471,20 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <button class="btn" style="margin-top:10px" id="regSubmit">${wantManager?'Register — I own a restaurant':'Register — Order food'}</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
   <p class="muted">Already registered but not verified yet? <button type="button" class="link-btn" onclick="document.getElementById('verifyPanel').hidden=false;document.getElementById('verifyPanel').scrollIntoView({behavior:'smooth',block:'center'})">Verify your account / resend code</button></p>
   <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
-  <label>Email used at registration</label><input name="identifier" required>
-  <label>6-digit code</label><input name="code" required>
+  <label>Email used at registration</label><input name="identifier" type="email" required autocomplete="username" inputmode="email">
+  <label>6-digit code</label><input name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
   <button class="btn" style="margin-top:10px">Verify</button><span id="vMsg" class="muted"></span></form>
   <p class="muted">Didn't get the code? <button type="button" class="link-btn" onclick="doRequestCode()">Send a new one</button></p></div>
-  <div class="panel"><h3>Invited by Zaiqa or your manager?</h3><p class="muted">Managers, staff and customers invited by admin/manager: activate your emailed setup code here and set your own password — no password was set for you. Then log in normally; your dashboard is inside your Profile.</p>
+  <p class="muted">Invited by Zaiqa or your manager? <button type="button" class="link-btn" onclick="document.getElementById('invitedPanel').hidden=false;document.getElementById('invitedPanel').scrollIntoView({behavior:'smooth',block:'center'})">Activate setup code</button></p>
+  <div class="panel" id="invitedPanel" hidden><h3>Invited by Zaiqa or your manager?</h3><p class="muted">Managers, staff and customers invited by admin/manager: activate your emailed setup code here and set your own password — no password was set for you. Then log in normally; your dashboard is inside your Profile.</p>
   <form onsubmit="doManagerSetup(event)">
-  <label>Email</label><input name="email" type="email" required>
-  <label>Setup code (6 digits, from the email)</label><input name="code" required>
-  <label>Your new password (8+ characters)</label><input name="password" type="password" required>
+  <label>Email</label><input name="email" type="email" required autocomplete="username" inputmode="email">
+  <label>Setup code (6 digits, from the email)</label><input name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6">
+  <label>Your new password (8+ characters)</label><input name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="128">
+  <label>Confirm password</label><input name="confirm_password" type="password" required autocomplete="new-password" minlength="8" maxlength="128">
   <button class="btn" style="margin-top:10px">Activate my account</button><span id="msMsg" class="muted"></span></form>
   <p class="muted">Setup code expired or never arrived? <button type="button" class="link-btn" onclick="doResendSetupCode(this)">Send a new setup code</button></p></div>
-  <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. After login you land on your own home — only your role's tools, in order.</p>`;
+  <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. After login you land on your own home — only your role's tools, in order.</p></div>`;
   if(wantManager) regChoice('manager');
 }
 window.regChoice=(role)=>{
@@ -2488,7 +2500,7 @@ window.regChoice=(role)=>{
   if(c&&m){ const on='background:var(--btn-primary-bg);color:#fff;border:2px solid var(--btn-primary-bg)',off='background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)';
     c.style.cssText=role==='customer'?on:off; m.style.cssText=role==='manager'?on:off; }
 };
-window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; const role=f.role.value==='manager'?'manager':'customer';
+window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; if(f.confirm_password&&f.password.value!==f.confirm_password.value){ document.getElementById('rcMsg').textContent=' ✗ Passwords do not match — type the same password twice.'; f.confirm_password.focus(); return; } const role=f.role.value==='manager'?'manager':'customer';
   const body={name:f.name.value,password:f.password.value,email:f.email.value};
   try{
     if(role==='manager'){
@@ -2512,7 +2524,7 @@ window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; const role=f
     }
   } };
 window.doRegCustomer=window.doRegister;
-window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target; if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button'); if(_b)_b.disabled=true;
+window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target; if(f.confirm_password&&f.password.value!==f.confirm_password.value){ document.getElementById('msMsg').textContent=' ✗ Passwords do not match.'; return; } if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button'); if(_b)_b.disabled=true;
   try{ const j=await api('POST','/api/auth/manager-setup',{email:f.email.value,code:f.code.value.trim(),password:f.password.value});
     document.getElementById('msMsg').innerHTML=' ✓ '+esc(j.message||j.note||'Password set.')+' <a href="#/login">Login</a>'; f.reset();
   }
@@ -2705,6 +2717,7 @@ function paintManager(){
   const secs={
   overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. <button class="small primary" type="button" onclick="dashMgrGo(\'payments\')">Plan &amp; payments</button> Pay there, then wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_started_at?`<span class="badge">Plan from ${esc(v.subscription_started_at.slice(0,10))}</span>`:''} ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''} ${v.subscription_pending_days?`<span class="badge">Plan paid: ${v.subscription_pending_days} day(s) banked — clock starts on Zaiqa approval</span>`:''}</p>
   <div class="cards"><div class="card"><div class="num">${v.menu.length}</div><div class="lbl">Menu items</div></div><div class="card"><div class="num">${v.reviews.length}</div><div class="lbl">Reviews</div></div><div class="card"><div class="num">${v.payments.filter(p=>p.status==='approved').reduce((a,p)=>a+p.amount_pkr,0).toLocaleString()}</div><div class="lbl">PKR approved payments</div></div><div class="card"><div class="num">${pendingPay}</div><div class="lbl">Payments pending</div></div></div>
+  <div class="panel next-step"><h3>Next step</h3><p>${!v.menu.length?'Add your first dish in Menu.':pendingPay?'Payment is waiting for Zaiqa approval — nothing else to pay.':!v.is_public?'Choose a plan in Plan & payments so the listing can go public after approval.':'You are public — keep menu, hours and order status updated.'}</p><p><button class="btn" type="button" onclick="dashMgrGo('${!v.menu.length?'menu':pendingPay?'payments':!v.is_public?'payments':'orders'}')">${!v.menu.length?'Add menu':pendingPay?'See payment':!v.is_public?'Plan & payments':'See orders'}</button></p></div>
   <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${statusLine(v)} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">See plans</a></p></div>
   ${pendingPay||pendingReq?`<div class="panel"><h3>Needs your attention</h3>${pendingPay?`<p>${pendingPay} payment(s) waiting for Zaiqa approval.</p>`:''}${pendingReq?`<p>${pendingReq} update request(s) waiting for Zaiqa approval.</p>`:''}</div>`:''}`,
   details:`<div class="panel"><h3>Edit details</h3><p class="muted">Description, area, address, city, category, open/closed and delivery settings change here instantly. Name, maps link, delivery phone, images need a Zaiqa-approved update request (see Update requests).</p>
@@ -2903,7 +2916,7 @@ async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   const auditLog={log:(auditJ&&auditJ.log)||[]};
   const byDay={};
   for(const r of (reviews.reviews||[])){ const d=String(r.created_at||'').slice(0,10); if(d) byDay[d]=(byDay[d]||0)+1; }
-  const activity={activity:Object.entries(byDay).sort().slice(-14).map(([d,n])=>({d,n}))};
+  const activity={activity:Array.from({length:14},(_,i)=>{const dt=new Date(Date.now()-(13-i)*86400000);const d=dt.toISOString().slice(0,10);return{d,n:byDay[d]||0};})};
   const catTotals={};
   for(const v of vendors.vendors) catTotals[v.category]=(catTotals[v.category]||0)+1;
   const rated=vendors.vendors.filter(v=>v.ratings.overall!=null);
@@ -2946,7 +2959,7 @@ function paintAdmin(){
     <div class="card"><div class="num" data-count="${t.reviews_active}">0</div><div class="lbl">Active reviews</div></div>
     <div class="card"><div class="num" data-count="${t.payments_approved_total_pkr}">0</div><div class="lbl">PKR approved payments</div></div>
   </div>
-  <div class="panel"><h3>Recent activity — reviews per day (last 14 days)</h3><p>${activity.activity.map(a=>`${esc(a.d)}: ${a.n}`).join(' · ')||'No reviews yet.'}</p></div>
+  <div class="panel"><h3>Recent activity — reviews per day (last 14 days)</h3>${activity.activity.some(a=>a.n)?`<div class="stat-days">${activity.activity.map(a=>`<span class="stat-day"><b>${a.n}</b><small>${esc(a.d.slice(5))}</small></span>`).join('')}</div>`:'<p class="muted">No reviews in the last 14 days. Next: check Approvals for certificates/payments, then Restaurants for pending listings.</p><p><button class="btn" type="button" onclick="dashGo(\'approvals\')">Open approvals</button></p>'}</div>
   <div class="panel"><h3>Top 5 by rating</h3><div class="table-wrap"><table><tr><th>Vendor</th><th>City</th><th>Avg</th><th>Reviews</th></tr>${rep.top_by_rating.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.city)}</td><td>${x.avg_overall}</td><td>${x.n}</td></tr>`).join('')||'<tr><td colspan="4">No rated vendors yet</td></tr>'}</table></div>
   <h3>Top 5 by review count</h3><div class="table-wrap"><table><tr><th>Vendor</th><th>City</th><th>Reviews</th><th>Avg</th></tr>${rep.top_by_review_count.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.city)}</td><td>${x.n}</td><td>${x.avg_overall}</td></tr>`).join('')||'<tr><td colspan="4">None yet</td></tr>'}</table></div>
   <h3>Category totals</h3><p>${rep.category_totals.map(c=>`${esc(c.category)}: ${c.n}`).join(' · ')}</p>

@@ -967,3 +967,6 @@ Zaiqa data with transparent cold start — see docs/AI-MODEL.md.
 Per-user isolation, guest = generic + no recording, Profile opt-out
 and Delete AI data, exact GPS never leaves the device. AI routes use
 a rewrite, so the Vercel function count stays at 11.
+
+## v1.4.53 (2026-12-31) Live-inspect 21 minor fixes
+PC bottom-nav duplicate removed, hero contrast, duplicate listings/photos reduced, search disclosure/chips/persistence, vendor menu before map, auth/register/owner/dashboard/theme/location polish.

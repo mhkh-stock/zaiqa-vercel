@@ -1411,11 +1411,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.52',version.version==='1.4.52'&&pkg.version==='1.4.52');
+  check('version in sync 1.4.53',version.version==='1.4.53'&&pkg.version==='1.4.53');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.52"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.53"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2781,6 +2781,50 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&coreJs2.includes('o.tracking_token_hash&&safeEqual')
       &&!coreJs2.includes("check the reference, phone number and tracking code")
       &&coreJs2.includes("store.list('order_intents',{customer_id:auth.user.id}"));
+  }
+
+  // v1.4.53 live-inspect 21 minor fixes.
+  { const appJs3=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css3=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const vendorFn=appJs3.slice(appJs3.indexOf('async function renderVendor'),appJs3.indexOf('window.loadVendorMap'));
+    check('v1453 PC bottom nav hidden 721+, phone padding kept',
+      css3.includes('@media(min-width:721px)')&&css3.includes('.bottomnav{display:none!important}')
+      &&css3.includes('@media(max-width:720px){body{padding-bottom:calc(92px'));
+    check('v1453 hero contrast overlay + text panel',
+      css3.includes('rgba(3,28,15,.86)')&&css3.includes('.hero-text{background:rgba(3,28,15,.34)'));
+    check('v1453 duplicate listings/photos reduced',
+      appJs3.includes('aiIds')&&appJs3.includes('fast.length>=4')&&appJs3.includes('pool[Math.abs(Number(v.id)'));
+    check('v1453 search count disclosure chips persist clear-one',
+      appJs3.includes('Showing ${shown.length} of ${list.length}')&&appJs3.includes('closest matches, not exact')
+      &&appJs3.includes('active-chips')&&appJs3.includes('zaiqa-search-state')&&appJs3.includes('clearOneFilter'));
+    check('v1453 filters clear does not clear search text',
+      !/clearFilters=\(\)=>\{[^}]*state\.q=''/.test(appJs3));
+    check('v1453 vendor menu before map, back visible',
+      vendorFn.indexOf('Back to restaurants')<vendorFn.indexOf('<h3>Menu</h3>')
+      &&vendorFn.indexOf('<h3>Menu</h3>')<vendorFn.indexOf('Location &amp; map')
+      &&vendorFn.includes('vendor-back'));
+    check('v1453 guest save explanation + return after login',
+      appJs3.includes('zaiqa-after-login')&&appJs3.includes('you will come back here'));
+    check('v1453 hours compact today + empty CTAs + track explanation',
+      css3.includes('.hours-wrap{max-width:560px')&&appJs3.includes('>Today</span>')
+      &&appJs3.includes('empty-state')&&appJs3.includes('Lost the code?'));
+    check('v1453 login code focus masked expiry resend one-primary',
+      appJs3.includes('maskEmail')&&appJs3.includes('expires in about 10 minutes')
+      &&appJs3.includes("btn.textContent='Code sent")&&appJs3.includes('loginResendWait')
+      &&appJs3.includes('codeEl.focus()'));
+    check('v1453 register duplicate forms collapsed autofill confirm strength',
+      appJs3.includes('id="invitedPanel" hidden')&&appJs3.includes('id="verifyPanel" hidden')
+      &&appJs3.includes('name="confirm_password"')&&appJs3.includes('Strength: ')
+      &&appJs3.includes('autocomplete="one-time-code"'));
+    check('v1453 auth width/button + owner checklist/pricing value',
+      css3.includes('.auth-page,.narrow-page{max-width:640px')&&css3.includes('.auth-submit{width:100%')
+      &&appJs3.includes('owner-checklist')&&appJs3.includes('Best value per day')&&appJs3.includes('per day'));
+    check('v1453 dashboard tabs logout stats dates empty next',
+      css3.includes('.dash-side-foot{position:sticky')&&appJs3.includes("t.scrollIntoView({block:'nearest',inline:'center'})")
+      &&appJs3.includes('stat-days')&&appJs3.includes('Open approvals')&&appJs3.includes('Next step'));
+    check('v1453 theme sync buttons borders location download contact',
+      appJs3.includes("addEventListener('storage'")&&appJs3.includes('onchange="setTheme(this.value)"')
+      &&css3.includes('#deliverCityText{max-width:180px')&&css3.includes('.narrow-page .panel{max-width:640px'));
   }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);

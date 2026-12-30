@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.52",
+  "version": "1.4.53",
   "buildDate": "2026-12-31",
-  "notes": "Saved places now in the phone bottom navigation (Home, Saved, Cart, Orders, Profile). Public order tracking needs only the reference and private tracking code and shows status only \u2014 no personal details; full details stay private in signed-in My orders."
+  "notes": "Live-inspect minor fixes: PC bottom nav removed, hero contrast, duplicate listings/photos reduced, search count/chips/persist, vendor menu before map with visible back, guest save return, hours, empty CTAs, login code focus/masked/expiry/resend, register single flow + confirm/strength, owner checklist/pricing value, dashboard tabs/logout/stats, theme sync, location/download/contact widths."
 }
