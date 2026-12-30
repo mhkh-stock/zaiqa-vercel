@@ -584,3 +584,11 @@ hidden from customers; role tools remain inside their own dashboards.
 Softer writing colours and font weights (headings/buttons 600, body 400,
 labels 500), compact subtle offline note instead of the large yellow-bordered
 card, polished header/search/profile, WCAG contrast kept, system + phone.
+
+## v1.4.24 (2026-12-30) Security: dashboards need live sign-in
+Manager/staff/admin dashboards and details are never cached on the device
+or restored from an offline/saved copy — they require a live server
+session with the matching role, checked on every dashboard open. Legacy
+privileged snapshots saved by older versions are purged on load. Only a
+customer's own profile/saved/orders snapshot remains for offline use.
+Session expiry (401) or logout wipes all private device data.

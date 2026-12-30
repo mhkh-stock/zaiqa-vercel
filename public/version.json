@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.23",
+  "version": "1.4.24",
   "buildDate": "2026-12-30",
-  "notes": "Calmer professional theme: softer writing colours and weights, compact offline note."
+  "notes": "Security: manager/admin dashboards need a live sign-in, never a saved copy."
 }

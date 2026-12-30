@@ -62,13 +62,15 @@ applyPrefs();
 // download/help, cached search and a local cart draft. Login, register,
 // payment and approvals need internet; an order can only be saved as a
 // queued intent, never shown as placed.
-// Permanent signed-in user offline: their own cached profile, saved
-// places, cart, last orders/track snapshot and (manager/staff/admin)
-// their own dashboard snapshot, read-only for decisions. Safe edits and
+// Permanent CUSTOMER offline: their own cached profile, saved
+// places, cart and last orders/track snapshot. Manager/staff/admin
+// dashboards are NEVER cached or restored offline (security fix
+// v1.4.24): they need a live server session + role, every time. Safe edits and
 // order intents queue as drafts and sync on reconnect. Approvals,
 // payments and order-status changes are blocked offline, always.
 // Snapshots live only on this device, are stamped, and are cleared on
 // logout / account deletion / a different account signing in.
+let meServerVerified=false; // true only when /api/auth/me answered live (not offline snapshot)
 const OFF_SNAP_KEY='zaiqa-offline-snapshot-v1';
 const OFF_QUEUE_KEY='zaiqa-offline-queue-v1';
 let offOnline = navigator.onLine !== false;
@@ -101,7 +103,7 @@ function offBannerHtml(){
     if(!q.length) return '';
     return `<b>Back online — ${q.length} saved draft${q.length===1?'':'s'} waiting to sync.</b> <span>${esc(offStaleNote(at))}</span> <button type="button" class="small" onclick="syncOfflineQueue()">Sync now</button>`;
   }
-  const who=me?('Signed in as '+offRoleLabel()+' — showing your saved profile'+(me.role==='customer'?', saved places, cart and last orders':' and your dashboard snapshot')+'.')
+  const who=me?('Signed in as '+offRoleLabel()+' — showing your saved profile'+(me.role==='customer'?', saved places, cart and last orders' :'')+'.')
     :'Guest — showing saved restaurants, menus, plans and help. Login, register and payment need internet.';
   return `<b>📴 You are offline.</b> <span>${esc(who)} Last updated: <b>${esc(offStamp(at))}</b>. ${esc(offStaleNote(at))}${q.length?(' '+q.length+' draft'+(q.length===1?'':'s')+' saved on this device will sync when you reconnect — nothing is placed, paid or approved yet.'):''}</span>`;
 }
@@ -141,16 +143,31 @@ function offStorePublic(patch){
   const snap=offSnapshot(); snap.public=Object.assign({},snap.public,patch); snap.at=Date.now(); offSave(OFF_SNAP_KEY,snap);
 }
 function offStorePrivate(patch){
-  if(!me) return;
+  if(!me || me.role!=='customer') return; // privileged data never cached
   const snap=offSnapshot(); const key=offOwnerKey();
-  if(!snap.private || snap.private.ownerKey!==key) snap.private={ownerKey:key,role:me.role,dashboard:{}};
+  if(!snap.private || snap.private.ownerKey!==key) snap.private={ownerKey:key,role:me.role};
   snap.private=Object.assign({},snap.private,patch,{ownerKey:key,role:me.role,at:Date.now()});
   offSave(OFF_SNAP_KEY,snap);
 }
+function offPurgePrivileged(){
+  // One-time + ongoing purge: any manager/staff/admin profile or
+  // dashboard data saved by older versions is deleted from this
+  // device and never written again.
+  const snap=offSnapshot(); let dirty=false;
+  if(snap.private && (snap.private.role!=='customer' || snap.private.dashboard)){ snap.private=null; snap.track=null; dirty=true; }
+  if(dirty) offSave(OFF_SNAP_KEY,snap);
+}
+offPurgePrivileged();
 function offPrivateData(){
+  offPurgePrivileged();
   const snap=offSnapshot();
   if(snap.private && Date.now()-(snap.private.at||0)>24*3600*1000){ snap.private=null; snap.track=null; offSave(OFF_SNAP_KEY,snap); return null; }
-  return (snap.private && (!me || snap.private.ownerKey===offOwnerKey())) ? snap.private : null;
+  // Customer snapshot only, and only for that same signed-in customer
+  // (or the offline customer restore in /api/auth/me below). A guest
+  // or a different account never receives another user's private data.
+  if(!snap.private || snap.private.role!=='customer') return null;
+  if(me && snap.private.ownerKey!==offOwnerKey()) return null;
+  return snap.private;
 }
 function offStripPrivate(data){
   const drop=/^(customer_phone|customer_address|delivery_address|phone|address|email|tracking_token_hash|tracking_code|reporter|contact|proof_url|file_url|admin_note)$/;
@@ -175,7 +192,7 @@ function offQueueKind(method, path){
 }
 function offBlockedReason(method, path){
   if(path.indexOf('/api/auth/')===0) return 'Login, register and password changes need internet — your saved copy stays on this device meanwhile.';
-  if(path.indexOf('/api/admin/')===0) return 'Admin approvals and changes need internet — the dashboard you see offline is a read-only saved copy.';
+  if(path.indexOf('/api/admin/')===0) return 'Admin area needs internet and a live sign-in — it is never shown from a saved copy.';
   if(/payments|certificates|gallery|staff|uploads/.test(path)) return 'Payments, certificates, photos and staff changes need internet and a live check — nothing was submitted.';
   if(/order-intents/.test(path)) return 'Order status changes need internet — customers must never see a status the server has not recorded.';
   if(method==='DELETE') return 'Deleting needs internet so it really happens — nothing was deleted offline.';
@@ -245,18 +262,18 @@ function offCachedGet(path, params){
     return null;
   }
   if(path==='/api/auth/me'){
-    // Permanent user: restore their own saved profile offline. Guest: null.
-    if(priv&&priv.me) return {user:priv.me,csrf_token:null,offline:true,last_updated:priv.at||0};
+    // Permanent CUSTOMER: restore their own saved profile offline.
+    // Guest / manager / staff / admin: null — privileged accounts
+    // must sign in live; a saved copy must never open a dashboard.
+    if(priv&&priv.me&&priv.me.role==='customer') return {user:priv.me,csrf_token:null,offline:true,last_updated:priv.at||0};
     return {user:null,csrf_token:null,offline:true};
   }
+  if(path.indexOf('/api/manager/')===0||path.indexOf('/api/admin/')===0) return null; // never cached, never restored
   if(path==='/api/health') return {ok:true,offline:true,email_codes_available:false};
   if(!priv) return null;
   if(path==='/api/saved'&&priv.saved) return priv.saved;
   if(path==='/api/account/orders'&&priv.orders) return priv.orders;
   if(path==='/api/notifications'&&priv.notifications) return priv.notifications;
-  if(priv.dashboard && priv.dashboard[path]) return priv.dashboard[path];
-  const dashKey=Object.keys(priv.dashboard||{}).find(k=>k.split('?')[0]===path);
-  if(dashKey) return priv.dashboard[dashKey];
   return null;
 }
 function offRememberGet(path, params, data){
@@ -281,6 +298,12 @@ function offRememberGet(path, params, data){
   if(vm&&data.vendor){ const snap=offSnapshot(); const det=Object.assign({},(snap.public||{}).vendorDetails||{});
     det[vm[1]]={vendor:data.vendor,at:Date.now()}; offStorePublic({vendorDetails:det}); return; }
   if(path==='/api/auth/me'){
+    if(data.user && data.user.role!=='customer'){
+      // Privileged session: keep NOTHING private on this device.
+      offPurgePrivileged(); const snap=offSnapshot();
+      if(snap.private){ snap.private=null; snap.track=null; offSave(OFF_SNAP_KEY,snap); }
+      return;
+    }
     if(data.user){
       const prev=offPrivateData();
       if(prev&&prev.ownerKey&&prev.ownerKey!==String(data.user.id||data.user.email||'')) offClearPrivate();
@@ -289,20 +312,16 @@ function offRememberGet(path, params, data){
         location_enabled:data.user.location_enabled,notifications_enabled:data.user.notifications_enabled};
       const snap=offSnapshot();
       snap.private=Object.assign({},(snap.private&&snap.private.ownerKey===String(keep.id||keep.email)?snap.private:{}),
-        {ownerKey:String(keep.id||keep.email||''),role:keep.role,me:keep,at:Date.now(),dashboard:(snap.private&&snap.private.dashboard)||{}});
+        {ownerKey:String(keep.id||keep.email||''),role:keep.role,me:keep,at:Date.now()});
       offSave(OFF_SNAP_KEY,snap);
-    } else if(offOnline){ const snap=offSnapshot(); if(snap.private){ snap.private=null; offSave(OFF_SNAP_KEY,snap); } }
+    } else { const snap=offSnapshot(); if(snap.private){ snap.private=null; snap.track=null; offSave(OFF_SNAP_KEY,snap); } }
     return;
   }
   if(!me) return;
   if(path==='/api/saved'){ offStorePrivate({saved:data}); return; }
   if(path==='/api/account/orders'){ offStorePrivate({orders:offStripPrivate(data)}); return; }
   if(path==='/api/notifications'){ offStorePrivate({notifications:offStripPrivate(data)}); return; }
-  if(path.indexOf('/api/manager/')===0||path.indexOf('/api/admin/')===0){
-    const priv=offPrivateData()||{}; const dash=Object.assign({},priv.dashboard||{});
-    dash[path+(params.toString()?('?'+params.toString()):'')]=offStripPrivate(data);
-    offStorePrivate({dashboard:dash});
-  }
+  // Manager/admin responses are NEVER stored on the device.
 }
 const offRawFetch = window.fetch.bind(window);
 window.fetch = async function(input, init){
@@ -401,7 +420,7 @@ function offlinePanel(){
   const lines=me
     ? (me.role==='customer'
       ? 'Offline you can see your profile, saved places, cart draft and last orders, search saved restaurants/menus, and save an order draft. It syncs on reconnect — never shown as placed before that.'
-      : 'Offline you can see your own dashboard snapshot. Menu/detail edits save as drafts and sync on reconnect. Approvals, payments and order-status changes need internet.')
+      : 'Manager, staff and admin dashboards need internet and a live sign-in — they are never shown from a saved copy. Menu/detail edits save as drafts and sync on reconnect.')
     : 'Offline as a guest you can browse saved restaurants, menus, plans, download and help, search the saved copy, and keep a cart draft. Login, register and payment need internet; an order can only be saved as a draft.';
   return `<div class="panel offline-panel"><h3>${offOnline?'Saved drafts waiting to sync':'You are offline — saved copy'}</h3><p>${esc(lines)}</p><p>Last updated ${esc(offStamp(at))}. ${esc(offStaleNote(at))}${q.length?(' '+q.length+' draft(s) waiting to sync.'):''}</p></div>`;
 }
@@ -519,11 +538,21 @@ async function api(method, path, body){
   }
   const r = await fetch(path, opts);
   const j = await r.json().catch(()=>({error:'Bad response'}));
+  if(r.status===401 && /^\/api\/(manager|admin|account|saved|notifications)/.test(path)){
+    // Server says no valid session: never keep showing private data.
+    me=null; csrfToken=null; meServerVerified=false; offClearPrivate();
+    if(/^#\/(manager|admin|account)/.test(location.hash)) location.hash='#/login';
+  }
   if(!r.ok) throw new Error(j.error || ('Request failed ('+r.status+')'));
   return j;
 }
 async function refreshMe(){
-  try{ const j = await fetch('/api/auth/me',{credentials:'include'}).then(r=>r.json()); me=j.user; csrfToken=j.csrf_token||null; }catch(e){ me=null; }
+  try{ const j = await fetch('/api/auth/me',{credentials:'include'}).then(r=>r.json());
+    me=j.user; csrfToken=j.csrf_token||null;
+    meServerVerified = !j.offline && offOnline;
+    if(!meServerVerified && me && me.role!=='customer'){ me=null; csrfToken=null; } // privileged never from snapshot
+    if(meServerVerified && !me) offClearPrivate(); // session expired/logged out server-side: wipe private copy
+  }catch(e){ me=null; meServerVerified=false; }
   syncPrefsFromUser();
   const av = document.getElementById('avatarBox');
   if(av) av.textContent = me ? (me.name||'Z').trim()[0].toUpperCase() : 'Z';
@@ -544,7 +573,7 @@ async function updateBellDot(){
 document.getElementById('bellBtn').onclick = ()=>{
   location.hash = me ? '#/account' : '#/login';
 };
-async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} offClearPrivate(); me=null; csrfToken=null; savedIds=new Set(); location.hash='#/'; render(); }
+async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} offClearPrivate(); me=null; csrfToken=null; meServerVerified=false; savedIds=new Set(); try{ sessionStorage.removeItem('zaiqa-mgr-vendor'); sessionStorage.removeItem('zaiqa-order-req'); }catch(e){} location.hash='#/'; render(); }
 function animateCounters(){
   document.querySelectorAll('[data-count]').forEach(el=>{
     const target=Number(el.dataset.count)||0; let cur=0;
@@ -1518,7 +1547,7 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <li><b>Saved places, reviews, flags, listing reports, notifications:</b> linked to your account where you were signed in; reviews show publicly without your name.</li>
 <li><b>Restaurant data:</b> business details, menu, hours, halal status, gallery photos, certificates and subscription payment references/proofs managers submit. Proofs/certificates are private (owner + uploader only).</li>
 <li><b>Abuse prevention:</b> a one-way hash of your IP address with action type/time for rate-limiting, pruned after about 24 hours — not your raw IP.</li>
-<li><b>On your device:</b> cart, chosen city, theme/language/location/notifications preferences, an offline copy (restaurants/menus/plans for guests; your own profile, saved places, last orders and dashboard snapshot when signed in) and any offline drafts waiting to sync, in localStorage. The offline copy is cleared on logout/account deletion; clear browser/app data to remove everything. No advertising cookies.</li>
+<li><b>On your device:</b> cart, chosen city, theme/language/location/notifications preferences, an offline copy (restaurants/menus/plans for guests; your own profile, saved places and last orders when signed in as a customer; manager/staff/admin dashboards are never saved on the device) and any offline drafts waiting to sync, in localStorage. The offline copy is cleared on logout/account deletion; clear browser/app data to remove everything. No advertising cookies.</li>
 </ul>
 <p>Zaiqa does not collect precise device location, contacts, camera or microphone data, and asks for no camera/location/notification permission. A delivery address is only what you type.</p>
 <h3>Sharing</h3>
@@ -1763,7 +1792,7 @@ window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
 window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
-  if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password. Your Profile will show your restaurant dashboard and next steps.</p><p>New restaurant owner? <a href="#/register">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
+  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). Your Profile will show your restaurant dashboard and next steps.</p><p>New restaurant owner? <a href="#/register">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }
@@ -1963,7 +1992,7 @@ function paintManager(){
     catch(err){ document.getElementById('hoursMsg').textContent=' ✗ '+err.message; } };
 }
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
-  if(!me){ app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
+  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML='<div class="err">This area is for the Zaiqa team only.</div>'; return; }
   const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, auditJ, ordersJ] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),
