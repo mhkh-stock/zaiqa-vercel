@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.60",
+  "version": "1.4.61",
   "buildDate": "2026-12-31",
-  "notes": "Restaurant map restored to the top on PC and phone: Back, then Location & map, then restaurant details, hours and menu \u2014 no more map at the bottom."
+  "notes": "PC hero now shows the full food picture edge-to-edge like phone, centred with no weird crop, words readable over it."
 }
