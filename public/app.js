@@ -69,7 +69,7 @@ function roleHomeLabel(user){ const r=typeof user==='string'?user:(user&&user.ro
 function roleBadgeHtml(user){ const u=user||me; if(!u) return '';
   return `<span class="role-badge role-${esc(u.role)}">${esc(roleLabelOf(u))}</span>`; }
 function wrongRolePanel(areaLabel){
-  return `<h1>${esc(areaLabel)}</h1><div class="panel"><p>You are signed in as <b>${esc(me.name)}</b> ${roleBadgeHtml()} — this area is not part of your ${esc(roleLabelOf(me).toLowerCase())} account, so it stays hidden.</p><p><a class="btn" href="${roleHomeHash(me)}">Go to ${esc(roleHomeLabel(me))}</a> <a class="btn" href="#/account" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Profile &amp; settings</a></p></div>`; }
+  return `<h1>${esc(areaLabel)}</h1><div class="panel"><p>You are signed in as <b>${esc(me.name)}</b> ${roleBadgeHtml()} — this area is not part of your ${esc(roleLabelOf(me).toLowerCase())} account, so it stays hidden.</p><p><a class="btn" href="${roleHomeHash(me)}">Go to ${esc(roleHomeLabel(me))}</a> <a class="btn" href="#/account" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Profile &amp; settings</a></p></div>`; }
 function applyLanguage(){ const ur=prefs.language==='ur';
   document.documentElement.lang=ur?'ur':'en'; document.documentElement.dir=ur?'rtl':'ltr';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const k=a.dataset.bnav; const dict=ur?NAV_UR:NAV_EN; if(!dict[k])return;
@@ -847,8 +847,8 @@ async function render(){
     if(route==='newsletter-unsubscribe') return renderNewsletterToken('unsubscribe',hashQuery);
     setSeo('Page not found — Zaiqa');
     if(robotsMeta) robotsMeta.setAttribute('content','noindex, follow');
-    paint(my, `<h1>Page not found</h1><div class="panel"><p>That page does not exist on Zaiqa. The link may be old or mistyped.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Plans &amp; pricing</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`);
-  }catch(e){ paint(my, `<div class="panel" role="alert"><h2>Sorry — that did not load</h2><p class="muted">${esc(e.message||'Something went wrong.')}</p><p>Check your connection and try again — your cart and account are safe.</p><p><button class="btn" type="button" onclick="location.reload()">Try again</button> <a class="btn" href="#/" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Browse restaurants</a></p></div>`); }
+    paint(my, `<h1>Page not found</h1><div class="panel"><p>That page does not exist on Zaiqa. The link may be old or mistyped.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Plans &amp; pricing</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`);
+  }catch(e){ paint(my, `<div class="panel" role="alert"><h2>Sorry — that did not load</h2><p class="muted">${esc(e.message||'Something went wrong.')}</p><p>Check your connection and try again — your cart and account are safe.</p><p><button class="btn" type="button" onclick="location.reload()">Try again</button> <a class="btn" href="#/" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Browse restaurants</a></p></div>`); }
 }
 let aiSearchInfo=null;
 async function loadVendors(over){
@@ -1194,7 +1194,7 @@ window.installZaiqa=async()=>{ if(applyInstalledState()){showToast('Zaiqa is alr
  showToast(ios?'iPhone/iPad: tap Share, then “Add to Home Screen”.':'Use your browser menu: “Install Zaiqa” / “Add to Home Screen” / “Install app”.'); location.hash='#/download'; };
 function downloadPanel(){return `<div class="panel" data-download-panel><h3>Download / Install Zaiqa</h3>
 <p class="muted">Install Zaiqa Pakistan as an app on <b>PC / Windows / Mac</b>, <b>Android</b> or <b>iPhone</b>. It is a free web app (PWA) from this website — no app-store account needed, and updates arrive here automatically.</p>
-<p><button class="btn" type="button" data-install-btn data-download-cta onclick="installZaiqa()">⬇ Install Zaiqa app</button> <a class="btn" href="#/download" data-download-cta style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">How to install</a></p>
+<p><button class="btn" type="button" data-install-btn data-download-cta onclick="installZaiqa()">⬇ Install Zaiqa app</button> <a class="btn" href="#/download" data-download-cta style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">How to install</a></p>
 <p class="muted" style="font-size:13px">PC/Chrome/Edge: install icon in the address bar or menu → Install Zaiqa. Android Chrome: menu → Install app / Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>`;}
 function renderDownload(){paint(renderSeq,`<h1 data-download-panel>Download Zaiqa Pakistan</h1>${offlinePanel()}
 <div class="panel" data-installed-panel><h1 style="margin-top:0">Zaiqa is already installed ✓</h1><p class="muted">The Zaiqa app is on this device, so there is nothing to download. Open it from your home screen, desktop or start menu — updates arrive automatically.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>
@@ -1254,7 +1254,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       const others=elsewhere.filter(v=>v.city&&v.city!==state.city&&(!state.openOnly||v.open_now));
       if(others.length){ const byCity={}; others.forEach(v=>byCity[v.city]=(byCity[v.city]||0)+1);
         const best=Object.entries(byCity).sort((a,b)=>b[1]-a[1])[0];
-        crossCity=`<div class="panel cross-city"><p>No matches in <b>${esc(state.city)}</b>, but ${others.length} place${others.length===1?'':'s'} match${others.length===1?'es':''} elsewhere — most in <b>${esc(best[0])}</b> (${best[1]}).</p><p><button class="btn" type="button" onclick="setCity(decodeURIComponent('${encArg(best[0])}'))">Show ${esc(best[0])}</button> <button class="btn" type="button" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="setCity('')">Search all Pakistan</button></p></div>`; }
+        crossCity=`<div class="panel cross-city"><p>No matches in <b>${esc(state.city)}</b>, but ${others.length} place${others.length===1?'':'s'} match${others.length===1?'es':''} elsewhere — most in <b>${esc(best[0])}</b> (${best[1]}).</p><p><button class="btn" type="button" onclick="setCity(decodeURIComponent('${encArg(best[0])}'))">Show ${esc(best[0])}</button> <button class="btn" type="button" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)" onclick="setCity('')">Search all Pakistan</button></p></div>`; }
     }catch(e){}
   }
   const cards = shown.map(({v,d})=>{
@@ -1632,7 +1632,7 @@ window.gpsRouteMap=async(btn)=>{
 async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const j=await fetch('/api/vendors/'+encodeURIComponent(id)).then(r=>r.json()).catch(()=>({error:'network'}));
   if(j.error||!j.vendor){ setSeo('Restaurant not found — Zaiqa');
-    paint(my, `<h1>Restaurant not found</h1><div class="panel"><p>This restaurant link is no longer available, or the restaurant is not public yet.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Own a restaurant?</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`); return; }
+    paint(my, `<h1>Restaurant not found</h1><div class="panel"><p>This restaurant link is no longer available, or the restaurant is not public yet.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Own a restaurant?</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`); return; }
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
@@ -1773,10 +1773,10 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
     <li><b>1 · Register — “I own a restaurant”</b><span>Same easy Register as customers: name, email, password + emailed code. Then add your restaurant from your Profile.</span></li>
     <li><b>2 · Choose a plan &amp; pay</b><span>${esc(methods.join(' · '))} — submit the payment reference/proof from your dashboard.</span></li>
     <li><b>3 · We approve</b><span>Admin verifies payment and approves your restaurant; your plan starts and your listing goes public.</span></li>
-  </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/manager?tab=payments">Plan &amp; payments</a> <a class="btn" href="#/manager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Manager dashboard</a>':'<a class="btn" href="#/register?role=manager">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Login</a>'}</p></div>`);
+  </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/manager?tab=payments">Plan &amp; payments</a> <a class="btn" href="#/manager" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Manager dashboard</a>':'<a class="btn" href="#/register?role=manager">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Login</a>'}</p></div>`);
 }
 function renderAccount(){
-  if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in to see your own account, orders, saved places and settings.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
+  if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in to see your own account, orders, saved places and settings.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Register</a></p></div>'; return; }
   const deleteBox = (me.role==='customer'||me.role==='staff'||me.role==='manager')
     ? `<div class="panel danger-zone" style="margin-top:16px;border:2px solid #ef9a9a"><h3>Danger zone — Delete my account</h3>
   <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere.${me.role==='manager'?' <b>Manager:</b> your listings will be unassigned and taken offline (not deleted, not left public) for the Zaiqa team to reassign or close, staff access to them will be removed, and your subscription payments and certificates will be deleted. Email mhkh3200@gmail.com afterwards to ask for a listing record itself to be removed.':''} Guest order records are not linked to your account; signed-in orders are linked for My orders but the record itself is not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
@@ -1791,7 +1791,7 @@ function renderAccount(){
     :me.role==='staff'?'<a class="btn" href="#/manager">Staff dashboard</a>':'';
   // Quick sequence per role: only this role's tools, in working order,
   // Settings near the end and Log out last in the page sequence below.
-  const ghost='style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)"';
+  const ghost='style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)"';
   const quick=me.role==='customer'
     ?`<a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/saved" ${ghost}>Saved places</a> <a class="btn" href="#/cart" ${ghost}>Cart</a> <a class="btn" href="#/track" ${ghost}>Track order</a>`
     :me.role==='manager'
@@ -2161,7 +2161,7 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   app.innerHTML=`<h1>Register</h1>${offlinePanel()}${signedInNotice()}${offOnline?'':'<p class="err">📴 Register needs internet and an emailed code. Guests can browse saved restaurants, menus and plans offline meanwhile.</p>'}
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
-  <button class="btn" type="button" id="regChoiceManager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="regChoice('manager')">I own a restaurant</button></p>
+  <button class="btn" type="button" id="regChoiceManager" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)" onclick="regChoice('manager')">I own a restaurant</button></p>
   <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
   <p class="muted">Restaurant owner? First see <a href="#/offers">Plans &amp; pricing</a> (live prices, no account needed).</p>
   <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="${wantManager?'manager':'customer'}">
@@ -2193,7 +2193,7 @@ window.regChoice=(role)=>{
     ?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public. (۱ ریسٹورنٹ شامل کریں · ۲ پلان · ۳ ادائیگی · ۴ منظوری)'
     :'Customer account — order food, save places, track orders.';
   const c=document.getElementById('regChoiceCustomer'),m=document.getElementById('regChoiceManager');
-  if(c&&m){ const on='background:var(--green);color:#fff;border:2px solid var(--green)',off='background:var(--card);color:var(--green-dark);border:2px solid var(--green)';
+  if(c&&m){ const on='background:var(--btn-primary-bg);color:#fff;border:2px solid var(--btn-primary-bg)',off='background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)';
     c.style.cssText=role==='customer'?on:off; m.style.cssText=role==='manager'?on:off; }
 };
 window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; const role=f.role.value==='manager'?'manager':'customer';
@@ -2257,12 +2257,12 @@ window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
 window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
-  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). You will land on your Manager dashboard with your next steps.</p><p>New restaurant owner? <a href="#/register?role=manager">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
+  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). You will land on your Manager dashboard with your next steps.</p><p>New restaurant owner? <a href="#/register?role=manager">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Register</a></p></div>'; return; }
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }
     const chosenS=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const sv=normalizeVendor((j0.vendors||[]).find(v=>Number(v.id)===chosenS)||(j0.vendors||[])[0]);
-    if(!sv){ paint(my, `<h1>Staff dashboard ${roleBadgeHtml()}</h1><div class="panel"><p>No restaurant assigned to your staff account yet. Ask your manager to assign you, then log in again.</p><p><a class="btn" href="#/account">Profile &amp; settings</a> <button class="btn" type="button" onclick="logout()" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Log out</button></p></div>`); return; }
+    if(!sv){ paint(my, `<h1>Staff dashboard ${roleBadgeHtml()}</h1><div class="panel"><p>No restaurant assigned to your staff account yet. Ask your manager to assign you, then log in again.</p><p><a class="btn" href="#/account">Profile &amp; settings</a> <button class="btn" type="button" onclick="logout()" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Log out</button></p></div>`); return; }
     const ordJ=await api('GET','/api/manager/order-intents?vendor_id='+sv.id+'&limit=100').catch(()=>({order_intents:[]}));
     const myOrders=ordJ.order_intents||[];
     const nextOf={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'};
@@ -2331,7 +2331,7 @@ function paintManager(){
   const secs={
   overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. Pay for a plan below and wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_started_at?`<span class="badge">Plan from ${esc(v.subscription_started_at.slice(0,10))}</span>`:''} ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''} ${v.subscription_pending_days?`<span class="badge">Plan paid: ${v.subscription_pending_days} day(s) banked — clock starts on Zaiqa approval</span>`:''}</p>
   <div class="cards"><div class="card"><div class="num">${v.menu.length}</div><div class="lbl">Menu items</div></div><div class="card"><div class="num">${v.reviews.length}</div><div class="lbl">Reviews</div></div><div class="card"><div class="num">${v.payments.filter(p=>p.status==='approved').reduce((a,p)=>a+p.amount_pkr,0).toLocaleString()}</div><div class="lbl">PKR approved payments</div></div><div class="card"><div class="num">${pendingPay}</div><div class="lbl">Payments pending</div></div></div>
-  <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${statusLine(v)} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">See plans</a></p></div>
+  <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${statusLine(v)} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">See plans</a></p></div>
   ${pendingPay||pendingReq?`<div class="panel"><h3>Needs your attention</h3>${pendingPay?`<p>${pendingPay} payment(s) waiting for Zaiqa approval.</p>`:''}${pendingReq?`<p>${pendingReq} update request(s) waiting for Zaiqa approval.</p>`:''}</div>`:''}`,
   details:`<div class="panel"><h3>Edit details</h3><p class="muted">Description, area, address, city, category, open/closed and delivery settings change here instantly. Name, maps link, delivery phone, images need a Zaiqa-approved update request (see Update requests).</p>
   <form onsubmit="editDetails(event,${v.id})">

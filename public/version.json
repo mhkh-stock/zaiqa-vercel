@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.41",
+  "version": "1.4.42",
   "buildDate": "2026-12-30",
-  "notes": "Download app options now disappear once Zaiqa is installed on this system and show again on the website if the app is deleted."
+  "notes": "Light mode button colours fixed everywhere: matching green buttons with clear text and visible borders on customer, manager, staff and admin screens."
 }

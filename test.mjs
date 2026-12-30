@@ -92,9 +92,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.41'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.42'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.41',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.42',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1285,11 +1285,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.41',version.version==='1.4.41'&&pkg.version==='1.4.41');
+  check('version in sync 1.4.42',version.version==='1.4.42'&&pkg.version==='1.4.42');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.41"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.42"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1874,6 +1874,66 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&manifest.related_applications.length===1
     &&manifest.related_applications[0].platform==='webapp'
     &&manifest.related_applications[0].url.endsWith('/site.webmanifest'));
+}
+// v1.4.42 light-mode button colours: token contrast + no white-on-white
+{
+  const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const section=stylesCss.slice(stylesCss.indexOf('v1.4.42 light-mode'));
+  const tokens=(sel)=>{
+    const m=section.match(new RegExp(sel.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\{([^}]*)\\}'));
+    const out={}; if(!m) return out;
+    for(const part of m[1].split(';')){ const i=part.indexOf(':');
+      if(i>0) out[part.slice(0,i).trim()]=part.slice(i+1).trim(); }
+    return out;
+  };
+  const light=tokens(':root'), dark=tokens(':root[data-theme="dark"]');
+  const lum=(h)=>{ h=h.replace('#',''); if(h.length===3) h=h.split('').map(c=>c+c).join('');
+    const f=(c)=>{ c=parseInt(c,16)/255; return c<=0.03928?c/12.92:Math.pow((c+0.055)/1.055,2.4); };
+    return 0.2126*f(h.slice(0,2))+0.7152*f(h.slice(2,4))+0.0722*f(h.slice(4,6)); };
+  const cr=(a,b)=>{ const x=lum(a),y=lum(b); return (Math.max(x,y)+0.05)/(Math.min(x,y)+0.05); };
+  const pairs=(t,label)=>[
+    [label+' primary white-on-green',t['--btn-primary-text'],t['--btn-primary-bg'],4.5],
+    [label+' primary hover',t['--btn-primary-text'],t['--btn-primary-hover'],4.5],
+    [label+' secondary dark-on-tint',t['--btn-secondary-text'],t['--btn-secondary-bg'],4.5],
+    [label+' secondary hover',t['--btn-secondary-text'],t['--btn-secondary-hover'],4.5],
+    [label+' danger white-on-red','#ffffff',t['--danger-bg'],4.5],
+    [label+' danger hover','#ffffff',t['--danger-hover'],4.5],
+    [label+' danger ghost text',t['--danger-text'],t['--danger-soft-bg'],4.5],
+    [label+' warn badge',t['--warn-text'],t['--warn-bg'],4.5],
+    [label+' count pill',t['--count-text'],t['--count-bg'],4.5],
+    [label+' disabled readable',t['--disabled-text'],t['--disabled-bg'],4.5],
+    [label+' nav active',t['--nav-active-text'],t['--nav-active-bg'],4.5],
+  ];
+  for(const [name,fg,bg,min] of [...pairs(light,'light'),...pairs(dark,'dark')])
+    check('v1442 contrast '+name,!!fg&&!!bg&&cr(fg,bg)>=min,{fg,bg,ratio:fg&&bg?+cr(fg,bg).toFixed(2):null});
+  check('v1442 light button border visible on white and page bg',
+    cr(light['--btn-border'],'#ffffff')>=3&&cr(light['--btn-border'],'#f7f8f6')>=3
+    &&cr(light['--control-border'],'#ffffff')>=3,
+    {border:light['--btn-border'],vsWhite:+cr(light['--btn-border'],'#ffffff').toFixed(2)});
+  check('v1442 amber CTA dark text on amber',cr('#231600','#ffb703')>=4.5
+    &&section.includes('.cta-orange{background:#ffb703;color:#231600'));
+  check('v1442 secondary buttons tinted not plain white',
+    section.includes('.small,.ghost,.small.ghost,.qty-btn,.heart-btn,.filter-btn')
+    &&section.includes('background:var(--btn-secondary-bg);color:var(--btn-secondary-text)')
+    &&light['--btn-secondary-bg']!=='#fff'&&light['--btn-secondary-bg']!=='#ffffff');
+  check('v1442 selected filter + nav + dash states filled',
+    section.includes('.filter-bar .filter-btn[aria-pressed="true"]')
+    &&section.includes('.bottomnav a.active,.bottomnav .bnav-btn.active')
+    &&section.includes('.dash-side button.active{background:var(--btn-primary-bg);color:#fff}')
+    &&section.includes('.theme-row.selected,.city-menu .city-row.selected'));
+  check('v1442 btn.danger white on red not red on green',
+    section.includes('.btn.danger{background:var(--danger-bg);color:#fff'));
+  check('v1442 disabled + focus readable both themes',
+    section.includes('background:var(--disabled-bg);color:var(--disabled-text)')
+    &&section.includes(':focus-visible{outline:3px solid var(--focus-ring)'));
+  check('v1442 no hard-coded white ghost buttons left in app.js',
+    !appJs.includes('background:#fff;color:var(--green-dark)')
+    &&!appJs.includes('background:var(--card);color:var(--green-dark);border:2px solid var(--green)')
+    &&appJs.includes('background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)')
+    &&appJs.includes('background:var(--btn-primary-bg);color:#fff;border:2px solid var(--btn-primary-bg)'));
+  check('v1442 settings inputs explicit surface text border',
+    section.includes('input,select,textarea{background:var(--control-bg);color:var(--ink)'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);

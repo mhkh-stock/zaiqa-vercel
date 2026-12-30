@@ -632,6 +632,24 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.42 (2026-12-30) Light-mode button colours fixed everywhere
+- Complaint: many light-mode buttons looked plain white / mismatched.
+  Root causes: secondary buttons (small/ghost/qty/heart/filters/AI
+  chips/Manage) were hard-coded white with a near-invisible border
+  and inherited text; primary green with white text was 4.38:1;
+  the orange count pill 3.50:1 and warn badge 3.46:1; the
+  Open-now toggle had no selected fill; admin `.btn.danger` put
+  red text on the green fill.
+- One token set per theme now drives every button/pill/nav/
+  settings/dashboard surface (customer, manager, staff, admin):
+  dark text on tinted light surfaces, white text only on dark
+  green/amber/danger fills, visible borders, and readable
+  selected/hover/focus/disabled states. Dark mode keeps its own
+  tokens and is not regressed.
+- Regression tests compute WCAG contrast from the shipped tokens
+  (all key text pairs >= 4.5:1, light button borders >= 3:1) and
+  assert no hard-coded white ghost buttons remain in app.js.
+
 ## v1.4.41 (2026-12-30) Download button hides once installed
 - On the website (normal browser tab) Download app shows in its
   proper positions: PC header, phone hero beside the highlighted
