@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.65",
+  "version": "1.4.66",
   "buildDate": "2026-12-31",
-  "notes": "Restaurant map fixed: loads via Google Maps main address with a clean fallback (Retry / Open in Google Maps) instead of a white error page."
+  "notes": "Softer click feedback: button hover/press shadows decreased a little on PC and phone, one subtle shadow animation only."
 }

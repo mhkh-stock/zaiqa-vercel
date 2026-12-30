@@ -1766,3 +1766,33 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,
  .map-fallback-actions{flex-direction:column;width:min(100%,340px)}
  .map-fallback-actions .btn{width:100%}
 }
+
+/* ---------- v1.4.66 softer click shadow (PC + phone) ----------
+   Hashir: PC clicking areas had deep animations. Decrease a
+   little, same subtle shadow-only feedback on PC and phone:
+   hover/press shadows roughly halved, quicker 140ms settle,
+   resting button shadows lowered to match so there is no big
+   jump on click. Still no scale/lift/ripple/circle/colour
+   animation; flat rows/nav stay flat, focus ring unchanged. */
+:root{--btn-shadow-hover:0 5px 14px rgba(11,61,34,.13);--btn-shadow-press:0 1px 5px rgba(11,61,34,.15)}
+:root[data-theme="dark"]{--btn-shadow-hover:0 5px 14px rgba(0,0,0,.34);--btn-shadow-press:0 1px 5px rgba(0,0,0,.38)}
+button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter-btn,.active-chip,.ghost-btn,.map-back,.map-pill,.update-btn,.bell-btn,.theme-btn,.notif-btn,.pending-bell,.header-action,.hero-action,.desktop-nav a,.bottomnav a,.bottomnav .bnav-btn,.dash-side button,.deliver-city,.manage-btn,.ai-add,.ai-example-chip,.link-btn,.pw-toggle,.search-clear,
+.vendor,.deal-card,.panel,.stat-chip,.dash-main .card{transition:box-shadow .14s ease}
+.btn,.claim-btn{box-shadow:0 3px 10px rgba(31,138,76,.12)}
+.cta-orange{box-shadow:0 4px 12px rgba(0,0,0,.16)}
+.desktop-nav .nav-restaurants{box-shadow:0 3px 10px rgba(0,0,0,.12)}
+.desktop-nav .nav-restaurants.active{box-shadow:0 0 0 2px #fff inset,0 3px 10px rgba(0,0,0,.12)}
+.hero-action-restaurants{box-shadow:0 4px 12px rgba(0,0,0,.16)}
+.hero-action.active{box-shadow:0 0 0 2px #fff inset,0 4px 12px rgba(0,0,0,.16)}
+.map-back{box-shadow:0 3px 10px rgba(0,0,0,.24)}
+.deal-card .claim-btn{box-shadow:0 2px 8px rgba(0,0,0,.22)}
+.map-consent-actions .btn:not(.ghost-btn){box-shadow:0 3px 10px rgba(0,0,0,.18)}
+.vendor:hover{box-shadow:0 8px 20px rgba(11,61,34,.09)}
+.dash-main .card:hover{box-shadow:0 6px 16px rgba(25,45,20,.10)}
+.dash-side button.active,.dash-side button.active:hover{box-shadow:0 3px 9px rgba(11,61,34,.18)}
+.bottomnav a.active .bnav-ico svg,.bottomnav .bnav-btn.active .bnav-ico svg{
+  filter:drop-shadow(0 2px 4px rgba(20,108,58,.28))}
+@media(prefers-reduced-motion:reduce){
+ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter-btn,.active-chip,.ghost-btn,.map-back,.map-pill,.update-btn,.bell-btn,.theme-btn,.notif-btn,.pending-bell,.header-action,.hero-action,.desktop-nav a,.bottomnav a,.bottomnav .bnav-btn,.dash-side button,.deliver-city,.manage-btn,.ai-add,.ai-example-chip,.link-btn,.pw-toggle,.search-clear,
+ .vendor,.deal-card,.panel,.stat-chip,.dash-main .card{transition:none}
+}
