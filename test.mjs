@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.56'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.58'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.56',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.58',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1334,7 +1334,7 @@ async function pgTests(){
   await st2.insert('notifications',{audience:'manager',user_id:mgr.id,type:'t',title:'a',is_read:0});
   await st2.insert('notifications',{audience:'manager',user_id:mgr.id,type:'t',title:'b',is_read:0});
   check('pg updateAll bulk mark-read',await st2.updateAll('notifications',{user_id:mgr.id,is_read:0},{is_read:1})===2);
-  // v1.4.57: null where-value = IS NULL in pg store (admin notifications
+  // v1.4.58: null where-value = IS NULL in pg store (admin notifications
   // have user_id NULL; `user_id=$n` with null never matched before).
   await st2.insert('notifications',{audience:'admin',user_id:null,type:'t',title:'adm1',is_read:0});
   await st2.insert('notifications',{audience:'admin',user_id:null,type:'t',title:'adm2',is_read:0});
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.56',version.version==='1.4.56'&&pkg.version==='1.4.56');
+  check('version in sync 1.4.58',version.version==='1.4.58'&&pkg.version==='1.4.58');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.56"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.58"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2918,7 +2918,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&css6.includes('.notif-panel,.account-menu,.city-menu,.theme-menu,.manage-menu{max-width:calc(100vw - 24px)}'));
   }
 
-  // v1.4.57 phone notifications: bell position, bottom sheet, exact-one
+  // v1.4.58 phone notifications: bell position, bottom sheet, exact-one
   // read, true unread count past 100, owner admin-row isolation.
   { const appJs7=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     const css7=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
@@ -2963,13 +2963,13 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     const readOne7=await store7.insert('notifications',{audience:'customer',user_id:custId7,type:'t',title:'already',is_read:1});
     r7=await cust7.req('GET','/api/notifications');
     check('v1457 unread true count past 100 page',r7.data.unread===105&&r7.data.notifications.length===100,r7.data.unread);
-    const target7=r7.data.notifications[0];
+    const target7=r7.data.notifications.find(n=>!n.is_read);
     r7=await cust7.req('POST','/api/notifications/'+target7.id+'/read',{});
     check('v1457 tap returns exact deep link',r7.status===200&&r7.data.link===target7.link,r7.data);
     r7=await cust7.req('GET','/api/notifications');
     check('v1457 exact one read, unread drops by one',r7.data.unread===104
       &&r7.data.notifications.find(n=>n.id===target7.id).is_read===true
-      &&r7.data.notifications.filter(n=>!n.is_read).length===99,r7.data.unread);
+      &&r7.data.notifications.filter(n=>!n.is_read).length===98,r7.data.unread);
     r7=await cust7.req('POST','/api/notifications/read',{});
     r7=await cust7.req('GET','/api/notifications');
     check('v1457 mark-all-read zeroes badge',r7.data.unread===0,r7.data.unread);
@@ -2991,6 +2991,18 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     const strayAfter7=await store7.get('notifications',stray7.id);
     check('v1457 owner mark-all leaves other user row unread',
       r7.data.unread===0&&Number(strayAfter7.is_read)===0,{unread:r7.data.unread,stray:strayAfter7.is_read});
+  }
+
+  // v1.4.58 bottom nav one small circle: no big outer ring/bg on
+  // active/hover/tap item, small icon pill kept for every nav item.
+  { const css8=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const tail8=css8.slice(css8.lastIndexOf('v1.4.58 bottom nav'));
+    check('v1458 outer nav circle removed, small icon pill kept',
+      tail8.includes('.bottomnav a.active:hover,.bottomnav .bnav-btn.active:hover{')
+      &&tail8.includes('background:transparent;box-shadow:none}')
+      &&tail8.includes('.bottomnav a.active .bnav-ico,.bottomnav .bnav-btn.active .bnav-ico{')
+      &&tail8.includes('background:var(--btn-secondary-bg);box-shadow:inset 0 0 0 1.5px var(--btn-border)}')
+      &&css8.lastIndexOf('background:transparent;box-shadow:none}')>css8.lastIndexOf('.bottomnav a.active,.bottomnav a.active:hover,.bottomnav .bnav-btn.active,.bottomnav .bnav-btn.active:hover{box-shadow:inset'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

@@ -1547,7 +1547,7 @@ button:disabled{box-shadow:none}
  button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter-btn,.active-chip,.ghost-btn,.map-back,.map-pill,.update-btn,.bell-btn,.theme-btn,.notif-btn,.pending-bell,.header-action,.hero-action,.desktop-nav a,.bottomnav a,.bottomnav .bnav-btn,.dash-side button,.deliver-city,.manage-btn,.ai-add,.ai-example-chip,.link-btn,.pw-toggle,.search-clear{transition:none}
 }
 
-/* ---------- v1.4.56 phone notifications: proper bell + bottom sheet ----------
+/* ---------- v1.4.57 phone notifications: proper bell + bottom sheet ----------
    Bell stays in the header before Account (signed-in only, pending
    owner only on the pending page). PC = dropdown under the bell;
    phone = clean bottom sheet above the bottom nav, never clipped
@@ -1637,3 +1637,19 @@ button:disabled{box-shadow:none}
  .layout{padding-inline:10px}
  .panel,.sheet-card{padding:14px}
 }
+
+/* ---------- v1.4.58 bottom nav: ONE small circle only ----------
+   Hashir phone screenshot: active Saved showed a double circle —
+   a big outer rounded ring around the whole item plus the small
+   pill around the icon. Remove the big outer circle/background
+   for every nav item (active, hover, tap); keep only the small
+   pill around the icon, same for Home/Saved/Cart/Orders/Login. */
+.bottomnav a,.bottomnav .bnav-btn,
+.bottomnav a:hover,.bottomnav .bnav-btn:hover,
+.bottomnav a:active,.bottomnav .bnav-btn:active,
+.bottomnav a.active,.bottomnav .bnav-btn.active,
+.bottomnav a.active:hover,.bottomnav .bnav-btn.active:hover{
+  background:transparent;box-shadow:none}
+.bottomnav a.active,.bottomnav .bnav-btn.active{color:var(--nav-active-text)}
+.bottomnav a.active .bnav-ico,.bottomnav .bnav-btn.active .bnav-ico{
+  background:var(--btn-secondary-bg);box-shadow:inset 0 0 0 1.5px var(--btn-border)}

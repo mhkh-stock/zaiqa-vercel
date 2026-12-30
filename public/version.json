@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.56",
+  "version": "1.4.58",
   "buildDate": "2026-12-31",
-  "notes": "Phone fix: restaurant map on top under a compact header, Back fully visible, sample photo contained, stacked map/route actions, bottom-nav clearance, 360/390 audit."
+  "notes": "Phone bottom nav: removed the big outer circle around the active item (Saved/Home/Cart/Orders/Login all same) \u2014 only the small pill around the icon stays."
 }
