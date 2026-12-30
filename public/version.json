@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.38",
+  "version": "1.4.39",
   "buildDate": "2026-12-30",
-  "notes": "Privacy and Terms pages now have clean, readable spacing and sequence on phone and PC."
+  "notes": "For restaurants is highlighted in the main position and Download app has a proper button; no duplicate footer buttons."
 }

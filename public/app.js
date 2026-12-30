@@ -52,8 +52,8 @@ window.setTheme=(value)=>{ if(!['light','dark','system'].includes(value)) return
   if(me&&meServerVerified){ me.theme_preference=value;
     api('PATCH','/api/auth/profile',{theme_preference:value}).catch(()=>{ /* device choice stays saved; account sync retries next Settings save */ }); } };
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
-const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈرز',search:'تلاش',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'پلان اور قیمتیں',download:'ایپ انسٹال کریں'};
-const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Search',login:'Login',register:'Register',profile:'Profile',offers:'Plans & pricing',download:'Download app'};
+const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈرز',search:'تلاش',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'ریسٹورنٹس کے لیے',download:'ایپ انسٹال کریں'};
+const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Search',login:'Login',register:'Register',profile:'Profile',offers:'For restaurants',download:'Download app'};
 function applyLanguage(){ const ur=prefs.language==='ur';
   document.documentElement.lang=ur?'ur':'en'; document.documentElement.dir=ur?'rtl':'ltr';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const k=a.dataset.bnav; const dict=ur?NAV_UR:NAV_EN; if(!dict[k])return;
@@ -702,7 +702,7 @@ function paint(my, html){ if (my !== renderSeq) return; app.innerHTML = html;
 
 function setActiveNav(){
   const hash=(location.hash.replace(/^#\//,'')||'').split('/')[0];
-  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'login','register':'register','forgot-password':'profile','reset-password':'profile','saved':'saved','cart':'cart','track':'track'};
+  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'login','register':'register','forgot-password':'profile','reset-password':'profile','saved':'saved','download':'download','cart':'cart','track':'track'};
   const active=map[hash]||'';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const on=a.dataset.bnav===active; a.classList.toggle('active',on); if(on)a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
 }
@@ -1229,7 +1229,6 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     </select></div></div>
   ${crossCity}
   <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="small ghost" type="button" onclick="setCity(\'\')">Search all Pakistan</button>':''}</p></div>`}</div>
-  <p class="market-cta">Own a restaurant? <a href="#/offers">See plans for restaurants</a></p>
 `);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }

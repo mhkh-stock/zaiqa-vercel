@@ -632,6 +632,14 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.39 (2026-12-30) Key action buttons
+- For restaurants is highlighted amber in the important position:
+  PC main navigation, phone hero under Browse restaurants.
+- Download app is a proper secondary button beside it (PC header
+  actions, phone hero). One visible set per device; plain footer
+  duplicates and the bottom home slim link removed. Footer is
+  help/legal only.
+
 ## v1.4.38 (2026-12-30) Privacy/Terms spacing
 - Legal pages (in-app + standalone) use a centred readable column:
   even paragraph/list spacing, clear heading sequence, no uneven

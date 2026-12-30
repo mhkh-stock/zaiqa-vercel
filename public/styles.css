@@ -1035,3 +1035,27 @@ footer.footer .muted{margin-left:auto}
  footer.footer{gap:4px 16px}
  footer.footer .muted{margin-left:0;flex-basis:100%}
 }
+
+/* ---------- v1.4.39 key actions: restaurants + download ----------
+   One visible set per device, no footer/bottom duplicates:
+   PC = highlighted For restaurants in main nav + Download app pill
+   in header actions; phone/tablet = both as clean hero buttons
+   under Browse restaurants. Footer stays help/legal only. */
+.desktop-nav .nav-restaurants{display:inline-flex;align-items:center;gap:7px;background:#ffb703;color:#231600;box-shadow:0 8px 20px rgba(0,0,0,.18);margin-inline-start:6px}
+.desktop-nav .nav-restaurants:hover{background:#ffc933;color:#231600;text-decoration:none}
+.desktop-nav .nav-restaurants.active{background:#ffb703;color:#231600;box-shadow:0 0 0 2px #fff inset,0 8px 20px rgba(0,0,0,.18)}
+.header-download{background:rgba(255,255,255,.12)}
+.hero-key-actions{display:none}
+.nav-restaurants:focus-visible,.header-download:focus-visible,.hero-action:focus-visible{outline:3px solid #ffd54f;outline-offset:2px}
+@media(max-width:900px){
+ .hero-key-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;max-width:520px;position:relative;z-index:4}
+ .hero-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:12px 14px;border-radius:14px;font-size:14.5px;font-weight:600;line-height:1.2;text-align:center;white-space:nowrap}
+ .hero-action:hover{text-decoration:none}
+ .hero-action-restaurants{background:#ffb703;color:#231600;box-shadow:0 10px 24px rgba(0,0,0,.22)}
+ .hero-action-download{background:rgba(6,31,18,.72);color:#fff;border:1px solid rgba(255,255,255,.55);backdrop-filter:blur(6px)}
+ .hero-action.active{box-shadow:0 0 0 2px #fff inset,0 10px 24px rgba(0,0,0,.22)}
+}
+@media(max-width:380px){
+ .hero-key-actions{gap:8px}
+ .hero-action{font-size:13.5px;padding:11px 8px;gap:6px}
+}
