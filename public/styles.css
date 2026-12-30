@@ -1090,3 +1090,19 @@ footer.footer .muted{margin-left:auto}
   .dash-side-foot a,.dash-side-foot .dash-logout{width:auto;white-space:nowrap}
   .role-quick .btn{flex:1 1 42%;justify-content:center;text-align:center}
 }
+
+/* ---------- v1.4.41 installed app: download options disappear ----------
+   html[data-zaiqa-installed="1"] is set pre-paint for installed
+   display modes / iOS standalone, then kept live by app.js
+   (appinstalled + getInstalledRelatedApps, re-checked on focus).
+   In a normal browser tab it is "0" and every Download option shows;
+   after uninstall the website shows them again. */
+[data-installed-panel]{display:none}
+html[data-zaiqa-installed="1"] [data-installed-panel]{display:block}
+html[data-zaiqa-installed="1"] [data-download-cta],
+html[data-zaiqa-installed="1"] [data-download-panel]{display:none !important}
+@media(max-width:900px){
+ /* Download hidden: For restaurants takes the full hero row, clean
+    and equal — no empty half / hole beside it. */
+ html[data-zaiqa-installed="1"] .hero-key-actions{grid-template-columns:1fr}
+}

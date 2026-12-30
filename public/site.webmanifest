@@ -22,7 +22,12 @@
     "lifestyle"
   ],
   "prefer_related_applications": false,
-  "related_applications": [],
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "https://zaiqa-vercel.vercel.app/site.webmanifest"
+    }
+  ],
   "icons": [
     {
       "src": "/icon-192.png",

@@ -806,6 +806,7 @@ async function render(){
   // in header + bottom nav for those users, hidden for team roles.
   document.querySelectorAll('[data-bnav="cart"],[data-bnav="track"]').forEach(n=>n.style.display=(!me||me.role==='customer')?'':'none');
   updateCartNav();
+  applyInstalledState(); refreshInstalledState('render');
   setActiveNav(); syncHeaderHeight();
   const hash=location.hash.replace(/^#\//,'')||'';
   const [hashPath, hashQuery=''] = hash.split('?');
@@ -1131,22 +1132,78 @@ function dealCard(plan, price, days, tagline, description, cta){
     <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
 
+// ---- Installed-app detection (v1.4.41) --------------------------------
+// Download/install options show on the website and disappear once
+// Zaiqa is installed on this system; if the app is deleted they show
+// again. Positive proof only: running in an installed display mode
+// (standalone / minimal-ui / fullscreen), iOS navigator.standalone,
+// the appinstalled event this session, or getInstalledRelatedApps()
+// reporting this PWA (manifest lists itself as a webapp related
+// application). Honest limit: a missing beforeinstallprompt is NOT
+// proof of install (unsupported browser, ineligible, already
+// dismissed) — the Download button then stays and leads to the
+// manual steps. Browsers without getInstalledRelatedApps (Safari,
+// Firefox) can only be detected while running installed, so in a
+// normal browser tab there the button may still show after install.
+function decideInstalled(s){ return !!(s&&(s.displayModeInstalled||s.iosStandalone||s.appInstalledEvent||s.relatedAppsInstalled)); }
+function displayModeInstalled(){ try{ return !!(window.matchMedia&&['standalone','minimal-ui','fullscreen'].some(m=>matchMedia('(display-mode: '+m+')').matches)); }catch(e){ return false; } }
 let deferredInstall=null;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;document.querySelectorAll('[data-install-btn]').forEach(b=>b.disabled=false);});
-window.addEventListener('appinstalled',()=>{deferredInstall=null;showToast('Zaiqa installed ✓ Open it from your home screen or desktop.');});
-window.installZaiqa=async()=>{ if(window.matchMedia&&matchMedia('(display-mode: standalone)').matches){showToast('Zaiqa is already installed on this device ✓');return;}
+let appInstalledThisSession=false;
+let relatedAppsInstalled=null; // null = unknown/unsupported, true/false = checked
+let zaiqaInstalled=false;
+function applyInstalledState(){
+  zaiqaInstalled=decideInstalled({displayModeInstalled:displayModeInstalled(),
+    iosStandalone:navigator.standalone===true,
+    appInstalledEvent:appInstalledThisSession,
+    relatedAppsInstalled:relatedAppsInstalled===true});
+  document.documentElement.dataset.zaiqaInstalled=zaiqaInstalled?'1':'0';
+  // Hero row: if every action is hidden (team role + installed) the
+  // row itself goes, so no empty gap is left under Browse restaurants.
+  const heroNav=document.querySelector('.hero-key-actions');
+  if(heroNav){ const anyVisible=[...heroNav.children].some(c=>c.style.display!=='none'&&!(zaiqaInstalled&&c.hasAttribute('data-download-cta')));
+    heroNav.style.display=anyVisible?'':'none'; }
+  return zaiqaInstalled; }
+async function refreshInstalledState(reason){
+  applyInstalledState();
+  if(typeof navigator.getInstalledRelatedApps==='function'){
+    try{ const apps=await navigator.getInstalledRelatedApps();
+      relatedAppsInstalled=Array.isArray(apps)&&apps.length>0;
+      // Uninstalled since install: a later return to this browser tab
+      // (focus / pageshow / visible again) with no related app and no
+      // installed display mode means the Download option comes back.
+      if(!relatedAppsInstalled&&!displayModeInstalled()&&navigator.standalone!==true
+        &&(reason==='focus'||reason==='pageshow'||reason==='visibilitychange')) appInstalledThisSession=false;
+    }catch(e){ /* unknown stays unknown — never claim installed */ }
+  }
+  return applyInstalledState(); }
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;
+  // The browser offering install is positive proof it is not installed.
+  relatedAppsInstalled=false; appInstalledThisSession=false; applyInstalledState();
+  document.querySelectorAll('[data-install-btn]').forEach(b=>b.disabled=false);});
+window.addEventListener('appinstalled',()=>{deferredInstall=null;appInstalledThisSession=true;applyInstalledState();
+  showToast('Zaiqa installed ✓ Open it from your home screen or desktop.'); refreshInstalledState('appinstalled');});
+window.addEventListener('focus',()=>refreshInstalledState('focus'));
+window.addEventListener('pageshow',()=>refreshInstalledState('pageshow'));
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') refreshInstalledState('visibilitychange'); });
+if(window.matchMedia) ['standalone','minimal-ui','fullscreen'].forEach(m=>{
+  try{ matchMedia('(display-mode: '+m+')').addEventListener?.('change',()=>refreshInstalledState('display-mode')); }catch(e){} });
+applyInstalledState(); refreshInstalledState('load');
+window.installZaiqa=async()=>{ if(applyInstalledState()){showToast('Zaiqa is already installed on this device ✓');return;}
  if(deferredInstall){deferredInstall.prompt();const c=await deferredInstall.userChoice.catch(()=>null);deferredInstall=null;if(c&&c.outcome==='accepted')showToast('Installing Zaiqa…');else showToast('Install cancelled — you can install any time from Download / Install app.');return;}
  const ua=navigator.userAgent||''; const ios=/iphone|ipad|ipod/i.test(ua);
  showToast(ios?'iPhone/iPad: tap Share, then “Add to Home Screen”.':'Use your browser menu: “Install Zaiqa” / “Add to Home Screen” / “Install app”.'); location.hash='#/download'; };
-function downloadPanel(){return `<div class="panel"><h3>Download / Install Zaiqa</h3>
+function downloadPanel(){return `<div class="panel" data-download-panel><h3>Download / Install Zaiqa</h3>
 <p class="muted">Install Zaiqa Pakistan as an app on <b>PC / Windows / Mac</b>, <b>Android</b> or <b>iPhone</b>. It is a free web app (PWA) from this website — no app-store account needed, and updates arrive here automatically.</p>
-<p><button class="btn" type="button" data-install-btn onclick="installZaiqa()">⬇ Install Zaiqa app</button> <a class="btn" href="#/download" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">How to install</a></p>
+<p><button class="btn" type="button" data-install-btn data-download-cta onclick="installZaiqa()">⬇ Install Zaiqa app</button> <a class="btn" href="#/download" data-download-cta style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">How to install</a></p>
 <p class="muted" style="font-size:13px">PC/Chrome/Edge: install icon in the address bar or menu → Install Zaiqa. Android Chrome: menu → Install app / Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>`;}
-function renderDownload(){paint(renderSeq,`<h1>Download Zaiqa Pakistan</h1>${offlinePanel()}${downloadPanel()}
-<div class="panel"><h3>PC / Windows / Mac</h3><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
-<div class="panel"><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
-<div class="panel"><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
-<p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p>`);}
+function renderDownload(){paint(renderSeq,`<h1 data-download-panel>Download Zaiqa Pakistan</h1>${offlinePanel()}
+<div class="panel" data-installed-panel><h1 style="margin-top:0">Zaiqa is already installed ✓</h1><p class="muted">The Zaiqa app is on this device, so there is nothing to download. Open it from your home screen, desktop or start menu — updates arrive automatically.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>
+${downloadPanel()}
+<div class="panel" data-download-panel><h3>PC / Windows / Mac</h3><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
+<div class="panel" data-download-panel><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
+<div class="panel" data-download-panel><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
+<p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p>`);
+  refreshInstalledState('download-route');}
 let homeSeq=0;
 async function renderHome(my){ my = my ?? ++renderSeq;
   const seq=++homeSeq;

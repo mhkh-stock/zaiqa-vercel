@@ -108,7 +108,11 @@ try {
 }
 
 // PWA manifest (v1.3.2 store readiness): installability fields, icon and
-// screenshot files present, no related native app claimed.
+// screenshot files present, no related native app claimed. The PWA
+// lists ITSELF as a webapp related application (v1.4.41) so
+// getInstalledRelatedApps() can report an installed Zaiqa and the
+// Download options can disappear; prefer_related_applications stays
+// false, so install prompts still offer this web app itself.
 try {
   const mf = JSON.parse(fs.readFileSync(path.join(DIR, 'public/site.webmanifest'), 'utf8'));
   for (const k of ['name','short_name','description','lang','dir','start_url','scope',
@@ -120,6 +124,13 @@ try {
   }
   if (mf.prefer_related_applications !== false) {
     console.error('site.webmanifest: prefer_related_applications must be false'); failed = true;
+  }
+  const relApps = mf.related_applications || [];
+  if (!relApps.some((a) => a.platform === 'webapp' && String(a.url || '').endsWith('/site.webmanifest'))) {
+    console.error('site.webmanifest: related_applications must list this PWA (webapp + manifest URL) for installed detection'); failed = true;
+  }
+  if (relApps.some((a) => a.platform !== 'webapp')) {
+    console.error('site.webmanifest: no related native app may be claimed'); failed = true;
   }
   const icons = mf.icons || [];
   if (!icons.some((i) => i.sizes === '192x192')) { console.error('site.webmanifest: no 192x192 icon'); failed = true; }

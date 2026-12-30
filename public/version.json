@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.40",
+  "version": "1.4.41",
   "buildDate": "2026-12-30",
-  "notes": "After login each account lands on its own home: customer account, Manager dashboard, Staff dashboard or Admin dashboard \u2014 only that role's tools, in proper sequence, with role badge and Log out last."
+  "notes": "Download app options now disappear once Zaiqa is installed on this system and show again on the website if the app is deleted."
 }

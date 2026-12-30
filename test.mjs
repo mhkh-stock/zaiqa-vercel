@@ -92,9 +92,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.40'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.41'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.40',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.41',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1285,11 +1285,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.40',version.version==='1.4.40'&&pkg.version==='1.4.40');
+  check('version in sync 1.4.41',version.version==='1.4.41'&&pkg.version==='1.4.41');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.40"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.41"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1813,6 +1813,67 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       stylesCss.includes('.hero-key-actions{display:grid;grid-template-columns:1fr 1fr')&&stylesCss.includes('min-height:50px;padding:12px 14px;border-radius:14px')&&
       appJs.includes("offers:'For restaurants'")&&appJs.includes("'download':'download'"));
   }
+}
+// v1.4.41 installed-app detection: Download hides once installed,
+// shows on the website, returns after uninstall (logic + wiring)
+{
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  const manifest=JSON.parse(fs.readFileSync(path.join(DIR,'public/site.webmanifest'),'utf8'));
+  // Run the real pure decision function shipped in app.js.
+  const fnSrc=appJs.slice(appJs.indexOf('function decideInstalled'),appJs.indexOf('function displayModeInstalled'));
+  const decideInstalled=new Function(fnSrc+'; return decideInstalled;')();
+  check('v1441 standalone/minimal-ui/fullscreen display hides download',
+    decideInstalled({displayModeInstalled:true})===true
+    &&appJs.includes("['standalone','minimal-ui','fullscreen']"));
+  check('v1441 iOS navigator.standalone hides download',
+    decideInstalled({iosStandalone:true})===true&&appJs.includes('navigator.standalone===true'));
+  check('v1441 related-apps installed hides download',
+    decideInstalled({relatedAppsInstalled:true})===true
+    &&appJs.includes('navigator.getInstalledRelatedApps()')
+    &&appJs.includes('relatedAppsInstalled=Array.isArray(apps)&&apps.length>0'));
+  check('v1441 appinstalled event hides download',
+    decideInstalled({appInstalledEvent:true})===true
+    &&appJs.includes("addEventListener('appinstalled'")&&appJs.includes('appInstalledThisSession=true'));
+  check('v1441 normal browser tab shows download',
+    decideInstalled({displayModeInstalled:false,iosStandalone:false,appInstalledEvent:false,relatedAppsInstalled:false})===false
+    &&decideInstalled({})===false&&decideInstalled(null)===false);
+  check('v1441 prompt absence alone still shows download (honest limit)',
+    decideInstalled({beforeInstallPromptAvailable:false})===false
+    &&appJs.includes('a missing beforeinstallprompt is NOT')
+    &&appJs.includes("location.hash='#/download'"));
+  check('v1441 uninstall shows download again on return to tab',
+    decideInstalled({relatedAppsInstalled:false,displayModeInstalled:false})===false
+    &&appJs.includes("reason==='focus'||reason==='pageshow'||reason==='visibilitychange'")
+    &&appJs.includes('appInstalledThisSession=false')
+    &&appJs.includes("addEventListener('focus'")&&appJs.includes("addEventListener('pageshow'")
+    &&appJs.includes("addEventListener('visibilitychange'"));
+  check('v1441 all download CTAs tagged + hidden when installed',
+    (indexHtml.match(/data-download-cta/g)||[]).length===2
+    &&indexHtml.includes('header-download')&&indexHtml.includes('hero-action-download')
+    &&appJs.includes('data-install-btn data-download-cta')
+    &&appJs.includes('data-download-panel')
+    &&stylesCss.includes('html[data-zaiqa-installed="1"] [data-download-cta]')
+    &&stylesCss.includes('html[data-zaiqa-installed="1"] [data-download-panel]{display:none !important}'));
+  check('v1441 hero remaining button full row, no hole; restaurants/theme intact',
+    stylesCss.includes('html[data-zaiqa-installed="1"] .hero-key-actions{grid-template-columns:1fr}')
+    &&stylesCss.includes('.hero-key-actions{display:grid;grid-template-columns:1fr 1fr')
+    &&indexHtml.includes('hero-action-restaurants')&&indexHtml.includes('id="themeBtn"')
+    &&appJs.includes('heroNav.style.display=anyVisible'));
+  check('v1441 download page installed panel replaces prompts',
+    appJs.includes('data-installed-panel')&&appJs.includes('Zaiqa is already installed')
+    &&stylesCss.includes('[data-installed-panel]{display:none}')
+    &&stylesCss.includes('html[data-zaiqa-installed="1"] [data-installed-panel]{display:block}'));
+  check('v1441 pre-paint flag + render re-check, no flash/clutter',
+    indexHtml.includes('dataset.zaiqaInstalled')&&indexHtml.includes("'(display-mode: '+m+')'")
+    &&appJs.includes("applyInstalledState(); refreshInstalledState('render');")
+    &&appJs.includes("refreshInstalledState('load')"));
+  check('v1441 manifest self webapp related app, prefer false',
+    manifest.prefer_related_applications===false
+    &&manifest.related_applications.length===1
+    &&manifest.related_applications[0].platform==='webapp'
+    &&manifest.related_applications[0].url.endsWith('/site.webmanifest'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);

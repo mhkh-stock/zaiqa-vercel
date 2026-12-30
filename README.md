@@ -632,6 +632,27 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.41 (2026-12-30) Download button hides once installed
+- On the website (normal browser tab) Download app shows in its
+  proper positions: PC header, phone hero beside the highlighted
+  For restaurants, Profile panel and the Download page.
+- Once Zaiqa is installed on that system every download/install
+  option disappears (header, hero, Profile, Download page prompts);
+  the phone hero's For restaurants then takes the full row cleanly.
+  If the app is deleted/uninstalled, the website shows the Download
+  option again.
+- Detection is positive-proof only: installed display mode
+  (standalone/minimal-ui/fullscreen), iOS `navigator.standalone`,
+  the `appinstalled` event, and `getInstalledRelatedApps()` (the
+  manifest lists this PWA itself as a `webapp` related application;
+  `prefer_related_applications` stays false), re-checked on load,
+  focus, pageshow, visibility return and route change.
+- Honest limit: a missing `beforeinstallprompt` is not proof of
+  install (unsupported browser / ineligible / dismissed), so the
+  button stays and leads to manual steps. Safari/Firefox have no
+  `getInstalledRelatedApps`, so there detection works while running
+  the installed app; in a normal tab the button may still show.
+
 ## v1.4.40 (2026-12-30) Role home after login
 - One simple Login, four role homes: customer lands on My account
   (browse, saved, cart, track, my orders, notifications, settings),
