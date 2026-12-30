@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.20",
+  "version": "1.4.22",
   "buildDate": "2026-12-30",
-  "notes": "Live search in the URL, menu editing, confirmed newsletter signup, click-to-load map, and privacy/security hardening."
+  "notes": "Cleaner market pages for customers, restaurant tools kept in Profile, and offline privacy fixes."
 }

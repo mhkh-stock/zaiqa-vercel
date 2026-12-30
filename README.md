@@ -568,3 +568,14 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
   the delivered-order rule, long lists say "latest X of N".
 - Categories: `/api/categories` returns public place counts (optional
   `?city=`); home hides empty categories and shows counts.
+
+## v1.4.21 (2026-12-30) Market cleanup
+Customers see restaurants first: Plans moved to “For restaurants”, offline panel only when offline/queued, home download/newsletter panels removed, hero/nav overlap fixed. Role dashboards remain inside Profile only. Dead newsletter/account/saved/uploads/menu-item routes added; offline snapshots strip private fields and expire in 24h; inline-handler quoting and login credential retention fixed.
+
+## v1.4.22 (2026-12-30) Professional market interface
+System + phone UI polish like professional food apps: high-contrast hero,
+compact sticky header/search, clean cards/vendor/menu/profile/cart surfaces,
+full-width phone bottom navigation with safe-area spacing so content, toasts
+and cart bar are never covered, responsive 360/390/tablet/desktop layouts,
+dark theme, focus and reduced-motion support. Internal/useless details stay
+hidden from customers; role tools remain inside their own dashboards.

@@ -1,4 +1,4 @@
-// Zaiqa service worker — real-app update + offline shell (v1.4.20).
+// Zaiqa service worker — real-app update + offline shell (v1.4.22).
 // Shell/static: cache-first with background refresh.
 // Public API (restaurants/menus/categories/plans): network-first, then
 // the last saved copy offline, stamped so the app can warn it is stale.
@@ -9,7 +9,7 @@
 // posts SKIP_WAITING; the page then does a small restart (reload) with
 // the hash route + cart (localStorage) preserved — like a real app.
 'use strict';
-var VERSION = '1.4.20';
+var VERSION = '1.4.22';
 var CACHE = 'zaiqa-v' + VERSION;
 var PUBLIC_CACHE = 'zaiqa-public-v' + VERSION;
 var SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/update.js',
@@ -102,8 +102,10 @@ self.addEventListener('fetch', function (event) {
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then(function (res) {
-        var copy = res.clone();
-        caches.open(CACHE).then(function (c) { c.put('/index.html', copy); });
+        if (res && res.ok && (url.pathname === '/' || url.pathname === '/index.html')) {
+          var copy = res.clone();
+          caches.open(CACHE).then(function (c) { c.put('/index.html', copy); });
+        }
         return res;
       }).catch(function () {
         return caches.match('/index.html').then(function (hit) {

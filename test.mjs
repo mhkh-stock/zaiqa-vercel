@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.20'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.22'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.20',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.22',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -1210,11 +1210,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.20',version.version==='1.4.20'&&pkg.version==='1.4.20');
+  check('version in sync 1.4.22',version.version==='1.4.22'&&pkg.version==='1.4.22');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.20"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.22"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1436,7 +1436,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
 
   const indexHtml147=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
   const styles147=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
-  check('v1.4.7 guest nav simple Login/Register, no dashboard links in index',indexHtml147.includes('data-guest-only')&&indexHtml147.includes('>Login</span>')&&indexHtml147.includes('>Register</span>')&&!indexHtml147.includes('#/manager')&&!indexHtml147.includes('#/admin')&&indexHtml147.includes('#/offers')&&!indexHtml147.includes('For restaurants'));
+  check('v1.4.7 guest nav simple Login/Register, no dashboard links in index',indexHtml147.includes('data-guest-only')&&indexHtml147.includes('>Login</span>')&&indexHtml147.includes('>Register</span>')&&!indexHtml147.includes('#/manager')&&!indexHtml147.includes('#/admin')&&indexHtml147.includes('#/offers')&&indexHtml147.includes('For restaurants'));
   check('v1.4.7 dashboard link only inside Profile by role',appJs.includes("me.role==='owner'?'<a class=\"btn\" href=\"#/admin\">Admin dashboard</a>'")&&appJs.includes("me.role==='manager'?'<a class=\"btn\" href=\"#/manager\">Restaurant dashboard</a>'")&&appJs.includes('data-guest-only')&&appJs.includes('data-user-only'));
   check('v1.4.7 settings UI phone/theme/location/notifications/language',appJs.includes('Contact number')&&appJs.includes('name="theme_preference"')&&appJs.includes('System (match device)')&&appJs.includes('name="location_enabled"')&&appJs.includes('never uses GPS')&&appJs.includes('name="notifications_enabled"')&&appJs.includes('name="language_preference"'));
   check('v1.4.7 theme persist + system scheme + dark css',appJs.includes("localStorage.getItem('zaiqa-theme')")&&appJs.includes("prefers-color-scheme: dark")&&styles147.includes('[data-theme="dark"]')&&indexHtml147.includes('zaiqa-theme'));
@@ -1459,7 +1459,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const seq=(hay,needles)=>{ let pos=-1; for(const n of needles){ const i=hay.indexOf(n,pos+1); if(i<0) return false; pos=i; } return true; };
   const navKeys=(cls)=>{ const a=indexHtml.indexOf(cls); const slice=indexHtml.slice(a,indexHtml.indexOf('</nav>',a));
     return [...slice.matchAll(/data-bnav="([^"]+)"/g)].map(m=>m[1]).join(','); };
-  check('v1.4.10 desktop nav order',navKeys('desktop-nav')==='home,saved,cart,track,offers,login,register,profile',navKeys('desktop-nav'));
+  check('v1.4.10 desktop nav order',navKeys('desktop-nav')==='home,saved,cart,track,login,register,profile',navKeys('desktop-nav'));
   check('v1.4.10 bottom nav order',navKeys('bottomnav')==='home,saved,cart,track,login,profile',navKeys('bottomnav'));
   const footer=indexHtml.slice(indexHtml.indexOf('<footer'),indexHtml.indexOf('</footer>'));
   check('v1.4.10 footer order, Delete account last link',
@@ -1562,6 +1562,16 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.20 SW public cache only, private never cached',swJs.includes('PUBLIC_CACHE')&&swJs.includes('Private API + version: network only, never cached')&&swJs.includes('X-Zaiqa-Offline'));
   check('v1.4.20 offline snapshot cleared on logout/delete',appJs.includes('offClearPrivate')&&appJs.includes("path==='/api/auth/logout'||path==='/api/auth/delete-account'"));
 
+  // v1.4.22 market cleanup: customers see food first; internal details hidden.
+  check('v1421 dead routes have Vercel entries',fs.existsSync(path.join(DIR,'api/newsletter/[b].mjs'))&&fs.existsSync(path.join(DIR,'api/account/[b].mjs'))&&fs.existsSync(path.join(DIR,'api/saved/[b].mjs'))&&fs.existsSync(path.join(DIR,'api/uploads/[b]/[c].mjs'))&&fs.existsSync(path.join(DIR,'api/manager/[b]/[c]/[d]/[e].mjs')));
+  check('v1421 offline panel hidden online',appJs.includes('if(offOnline && !offQueue().length) return')&&!appJs.includes('Offline copy ready'));
+  check('v1421 home clean no download/newsletter panels',!appJs.includes('Stay in the loop')&&appJs.includes('market-cta')&&indexHtml.includes('For restaurants'));
+  check('v1421 private snapshot stripped+expiry',appJs.includes('offStripPrivate')&&appJs.includes('24*3600*1000')&&appJs.includes('tracking_token_hash'));
+  check('v1421 inline args quote-safe + login creds not global',appJs.includes('function encArg')&&!appJs.includes('window.__loginCreds'));
+  check('v1421 SW shell only from home',swJs.includes("url.pathname === '/' || url.pathname === '/index.html'"));
+  check('v1421 hero/nav market polish',stylesCss.includes('.hero h1{color:#14532d')&&stylesCss.includes('scroll-margin-top')&&stylesCss.includes('padding-bottom:calc(76px'));
+
+  check('v1422 professional market UI system+phone',stylesCss.includes('v1.4.22 professional market interface')&&stylesCss.includes('.hero .hero-accent{color:#ffb703}')&&stylesCss.includes('border-radius:18px 18px 0 0')&&stylesCss.includes('@media(max-width:640px)')&&stylesCss.includes('prefers-reduced-motion'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
