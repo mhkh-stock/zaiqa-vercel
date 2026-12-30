@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.59'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.60'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.59',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.60',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.59',version.version==='1.4.59'&&pkg.version==='1.4.59');
+  check('version in sync 1.4.60',version.version==='1.4.60'&&pkg.version==='1.4.60');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.59"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.60"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2839,8 +2839,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   { const appJs4=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     const css4=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
     const vf=appJs4.slice(appJs4.indexOf('async function renderVendor'),appJs4.indexOf('window.loadVendorMap'));
-    check('v1454 map top: header -> map -> hours -> menu, not bottom',
-      vf.indexOf('sheet-head')<vf.indexOf('Location &amp; map')
+    check('v1454 map top (superseded v1460 map-first): map -> header -> hours -> menu',
+      vf.indexOf('Location &amp; map')<vf.indexOf('sheet-head')
       &&vf.indexOf('Location &amp; map')<vf.indexOf('<h3>Opening hours</h3>')
       &&vf.indexOf('<h3>Opening hours</h3>')<vf.indexOf('<h3>Menu</h3>')
       &&vf.indexOf('Location &amp; map')<vf.indexOf('<h3>Reviews'));
@@ -2897,9 +2897,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     check('v1456 back visible above card, no negative sheet margin wins',
       css6.includes('.vendor-back-row{position:relative;z-index:2')
       &&css6.lastIndexOf('.sheet-card{margin-top:0}')>css6.lastIndexOf('.sheet-card{margin:-26px')
-      &&vf6.indexOf('vendor-back-row')<vf6.indexOf('sheet-card'));
-    check('v1456 map on top under header, before hours/menu/reviews',
-      vf6.indexOf('sheet-head')<vf6.indexOf('vendor-map-panel')
+      &&vf6.indexOf('vendor-back-row')<vf6.indexOf('vendor-map-panel'));
+    check('v1456 map on top (superseded v1460 map-first), before header/hours/menu',
+      vf6.indexOf('vendor-map-panel')<vf6.indexOf('sheet-head')
       &&vf6.indexOf('vendor-map-panel')<vf6.indexOf('<h3>Opening hours</h3>')
       &&vf6.indexOf('vendor-map-panel')<vf6.indexOf('<h3>Menu</h3>'));
     check('v1456 sample thumb contained, ribbon cannot overlap title',
@@ -3012,6 +3012,23 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&tail9.includes('background:transparent;box-shadow:none}')
       &&tail9.includes('filter:drop-shadow(0 3px 6px rgba(20,108,58,.45))')
       &&!tail9.includes('border-radius:50%')&&!tail9.includes('border-radius:999px'));
+  }
+
+  // v1.4.60 restaurant map restored to TOP on PC + phone.
+  { const appJs10=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css10=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const vf10=appJs10.slice(appJs10.indexOf('async function renderVendor'),appJs10.indexOf('window.loadVendorMap'));
+    check('v1460 order Back -> map -> header card -> hours -> menu (PC+phone same DOM)',
+      vf10.indexOf('vendor-back-row')<vf10.indexOf('vendor-map-panel')
+      &&vf10.indexOf('vendor-map-panel')<vf10.indexOf('sheet-card')
+      &&vf10.indexOf('sheet-card')<vf10.indexOf('<h3>Opening hours</h3>')
+      &&vf10.indexOf('<h3>Opening hours</h3>')<vf10.indexOf('<h3>Menu</h3>')
+      &&(vf10.match(/vendor-map-panel/g)||[]).length===1);
+    check('v1460 map top spacing, no CSS order pushing map down',
+      css10.includes('v1.4.60 restaurant map restored to TOP')
+      &&css10.includes('.vendor-map-panel{margin-top:6px}')
+      &&css10.includes('.sheet-card{margin-top:14px}')
+      &&!css10.includes('.vendor-map-panel{order'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

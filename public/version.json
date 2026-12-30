@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.59",
+  "version": "1.4.60",
   "buildDate": "2026-12-31",
-  "notes": "Buttons: no circles anywhere \u2014 clean rounded rectangles, one professional shadow press animation only. Bottom nav active item has no circle, just green icon/label with soft shadow."
+  "notes": "Restaurant map restored to the top on PC and phone: Back, then Location & map, then restaurant details, hours and menu \u2014 no more map at the bottom."
 }

@@ -225,6 +225,7 @@ function offQueueKind(method, path){
   if(method==='DELETE' && path==='/api/saved') return 'saved';
   if(method==='PATCH' && path==='/api/auth/profile') return 'profile';
   if(method==='POST' && path==='/api/notifications/read') return 'notifications';
+  if(method==='POST' && /^\/api\/notifications\/\d+\/read$/.test(path)) return 'notifications';
   if(method==='POST' && (path==='/api/contact'||path==='/api/reports'||path==='/api/newsletter')) return 'message';
   if(method==='POST' && path==='/api/reviews') return 'review';
   if(/^\/api\/manager\/vendors\/\d+$/.test(path) && method==='PATCH') return 'manager-edit';
@@ -673,6 +674,9 @@ function paintNotifBadge(){
 }
 async function updateBellDot(){
   if(!me||managerPending(me)){ notifCache=[]; notifUnread=0; paintNotifBadge(); return; }
+  // Offline the cached snapshot is stale: never let it overwrite the
+  // optimistic read state from a tap/mark-all queued for sync.
+  if(!offOnline&&notifCache.length){ paintNotifBadge(); paintNotifPanel(); return; }
   try{
     const j = await api('GET','/api/notifications');
     notifCache=j.notifications||[]; notifUnread=j.unread||0;
@@ -692,29 +696,49 @@ document.getElementById('notifBtn')?.addEventListener('click',async e=>{
   if(opening){ paintNotifPanel(); await updateBellDot(); }
 });
 document.getElementById('notifMarkAll')?.addEventListener('click',async()=>{
-  try{ await api('POST','/api/notifications/read',{}); await updateBellDot(); loadNotifs(); }
-  catch(e){ alert(e.message); } });
+  notifCache.forEach(n=>{ n.is_read=true; }); notifUnread=0;
+  paintNotifBadge(); paintNotifPanel();
+  try{ await api('POST','/api/notifications/read',{});
+    if(offOnline){ await updateBellDot(); loadNotifs(); } }
+  catch(e){ alert(e.message); if(offOnline) updateBellDot(); } });
+document.getElementById('notifClose')?.addEventListener('click',()=>{
+  closeNotifPanel(); document.getElementById('notifBtn')?.focus(); });
 document.addEventListener('click',e=>{
   const panel=document.getElementById('notifPanel');
   if(panel&&!panel.hidden&&!e.target.closest('#notifPanel')&&!e.target.closest('#notifBtn')) closeNotifPanel();
 });
-document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeNotifPanel(); });
+document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
+  const panel=document.getElementById('notifPanel');
+  if(panel&&!panel.hidden){ closeNotifPanel(); document.getElementById('notifBtn')?.focus(); } });
+const notifOpening=new Set();
 window.openNotification=async(id)=>{
+  if(notifOpening.has(Number(id))) return; // double-tap = one read + one open
+  notifOpening.add(Number(id));
+  try{
   const n=notifCache.find(x=>Number(x.id)===Number(id));
+  const wasUnread=!!(n&&!n.is_read);
   closeNotifPanel();
-  try{ await api('POST','/api/notifications/'+id+'/read',{}); }catch(e){}
+  // Optimistic exact-one: only this item flips, badge drops by one at
+  // once (offline the read queues and syncs; the stale cached list
+  // must not bring the badge back).
   if(n) n.is_read=true;
-  notifUnread=Math.max(0,notifUnread-(n&&!n.is_read?0:0));
-  await updateBellDot();
+  if(wasUnread) notifUnread=Math.max(0,notifUnread-1);
+  paintNotifBadge(); paintNotifPanel();
+  let serverLink=null;
+  try{ const r=await api('POST','/api/notifications/'+id+'/read',{});
+    if(r&&r.link) serverLink=r.link; }catch(e){}
+  if(offOnline) await updateBellDot();
   // Pending owner stays on the pending page until approved; an
   // approval notice unlocks the dashboard instead of navigating out.
   if(managerPending(me)){ await refreshMe();
     if(me&&me.certificate_approved){ document.body.classList.remove('manager-pending-lock');
       location.hash='#/manager'; }
     render(); return; }
-  const link=n&&/^#\/[A-Za-z0-9_\-\/?=&%]*$/.test(n.link||'')?n.link:null;
+  const raw=(n&&n.link)||serverLink||'';
+  const link=/^#\/[A-Za-z0-9_\-\/?=&%]*$/.test(raw)?raw:null;
   if(link){ if(location.hash===link) render(); else location.hash=link; }
   else if(me) location.hash=roleHomeHash(me);
+  }finally{ notifOpening.delete(Number(id)); }
 };
 // Keep the badge honest while the app stays open.
 setInterval(()=>{ if(me&&!document.hidden) updateBellDot(); },60000);
@@ -932,7 +956,7 @@ function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false); 
   highlightFocusTarget(); }
 // Notification deep links carry ?order= / ?review= / ?dish= /
 // ?payment= — scroll to that exact item and highlight it briefly.
-function highlightFocusTarget(){
+function highlightFocusTarget(retry){
   const q=new URLSearchParams((location.hash.split('?')[1]||''));
   for(const k of ['order','review','dish','payment']){
     const id=q.get(k); if(!id||!/^\d+$/.test(id)) continue;
@@ -940,6 +964,7 @@ function highlightFocusTarget(){
     if(el){ el.classList.add('focus-flash');
       requestAnimationFrame(()=>el.scrollIntoView({block:'center',behavior:'smooth'}));
       setTimeout(()=>el.classList.remove('focus-flash'),3500); }
+    else if(!retry) setTimeout(()=>highlightFocusTarget(true),700); // async list still loading
     return;
   }
 }
@@ -1918,6 +1943,22 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   paint(my, `
   ${cartElsewhere?`<div class="panel" role="status"><b>Your cart is from ${esc(cartVendorName||'another restaurant')}.</b> <span class="muted">It is kept as-is. Adding a dish here will ask before clearing it.</span> <a class="btn" href="#/cart">View cart</a> <button class="small ghost" type="button" onclick="cartSwitchClear(${v.id})">Clear it and order here</button></div>`:''}
   <p class="vendor-back-row"><a class="small ghost vendor-back" href="#/">← Back to restaurants</a></p>
+  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
+    <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
+    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
+    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” under the map — GPS only on tap.</p></div>
+    <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps under the map.</div>
+    <div class="map-center-pin" aria-hidden="true">📍</div>
+    <div class="map-overlay">
+      <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
+      <span class="map-pill" title="${esc(v.name)}">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
+      <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
+    </div>
+  </div>
+  ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
+  <div class="vendor-map-actions">${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}<button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
+  <p class="muted gps-route-note" aria-live="polite">GPS only on tap; Google Maps then receives your start point.</p>
+</div>
   <div class="sheet-card">
     <div class="sheet-head">
       ${vendorVisual(v,'sheet-thumb')}
@@ -1935,22 +1976,6 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <p id="vendorDistance" class="muted" aria-live="polite">${gpsFix&&v.latitude!=null?('◎ '+fmtKm(haversineKm(gpsFix.lat,gpsFix.lng,Number(v.latitude),Number(v.longitude)))+' from your GPS location.'):''}</p>
     <p>${menuButton('More',`<button class="manage-item" type="button" onclick="shareVendor(${v.id})">Share this restaurant</button><a class="manage-item" href="#/contact">Contact Zaiqa</a><button class="manage-item" type="button" onclick="reportListing(${v.id},'wrong_info',null)">Report listing</button>`)}</p>
   </div>
-  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
-    <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
-    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
-    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” under the map — GPS only on tap.</p></div>
-    <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps under the map.</div>
-    <div class="map-center-pin" aria-hidden="true">📍</div>
-    <div class="map-overlay">
-      <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
-      <span class="map-pill" title="${esc(v.name)}">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
-      <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
-    </div>
-  </div>
-  ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
-  <div class="vendor-map-actions">${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}<button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
-  <p class="muted gps-route-note" aria-live="polite">GPS only on tap; Google Maps then receives your start point.</p>
-</div>
   <div class="panel"><h3>Opening hours</h3>
   ${v.hours && v.hours.length?`<div class="hours-wrap"><table class="hours-table">${v.hours.map(h=>`<tr${h.day===pktDay?' class="today"':''}><td>${DAY_NAMES[h.day]}${h.day===pktDay?' <span class="badge">Today</span>':''}</td><td>${h.closed?'Closed':esc(h.open)+' – '+esc(h.close)}</td></tr>`).join('')}</table></div>`:'<p class="muted">Opening hours not set yet — call the restaurant to check before going.</p>'}
   <p>${statusLine(v)}</p></div>
@@ -2119,12 +2144,18 @@ async function loadOnboarding(){ const box=document.getElementById('mgrOnboardin
       +(j.is_public?'<p class="ok">Your restaurant is public ✓</p>':'<p><a class="btn" href="#/manager">Open Manager dashboard</a></p>');
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!box) return;
+  if(!offOnline&&notifCache.length){ // keep optimistic read state; snapshot is stale
+    const mr=document.getElementById('markReadRow'); if(mr) mr.hidden=!notifUnread;
+    box.innerHTML=notifCache.map(notifItemHtml).join(''); return; }
   try{ const j=await api('GET','/api/notifications');
     const mr=document.getElementById('markReadRow'); if(mr) mr.hidden=!(j.unread>0);
     notifCache=j.notifications||[]; notifUnread=j.unread||0; paintNotifBadge();
     box.innerHTML=j.notifications.length?j.notifications.map(notifItemHtml).join(''):'<p class="muted">No notifications yet. Order updates, review replies and saved-restaurant offers will appear here.</p>';
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
-window.markNotifsRead=async()=>{ try{ await api('POST','/api/notifications/read',{}); loadNotifs(); updateBellDot(); }catch(e){ alert(e.message); } };
+window.markNotifsRead=async()=>{ notifCache.forEach(n=>{ n.is_read=true; }); notifUnread=0;
+  paintNotifBadge(); paintNotifPanel();
+  try{ await api('POST','/api/notifications/read',{}); loadNotifs(); if(offOnline) updateBellDot(); }
+  catch(e){ alert(e.message); if(offOnline) updateBellDot(); } };
 window.gpsProfile=async(btn)=>{
   const status=document.getElementById('gpsProfileStatus');
   btn.disabled=true;
@@ -2761,7 +2792,7 @@ function paintManager(){
     <label>Payment proof file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="proof_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf">
     <p class="muted">${esc(planLine)}. We check every proof before approving it.</p>
     <button class="btn" ${hasPlans&&plansJ.methods&&plansJ.methods.length&&(!v.food_certificate||v.food_certificate.can_buy_plan)?'':'disabled'}>Submit payment</button><span id="payMsg" class="muted"></span></form>
-    <h4>Payments</h4>${v.payments.map(p=>`<p>${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} — PKR ${p.amount_pkr} — ${esc(p.method)} — ref ${esc(p.reference_text||'')} — <b>${esc(p.status)}</b>${p.admin_note?' — '+esc(p.admin_note):''}</p>`).join('')||'<p class="muted">No payments yet. Choose a plan above, pay Zaiqa by JazzCash/Easypaisa/bank, then submit the reference — your plan starts after we verify it.</p>'}</div>`,
+    <h4>Payments</h4>${v.payments.map(p=>`<p data-focus="payment-${p.id}">${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} — PKR ${p.amount_pkr} — ${esc(p.method)} — ref ${esc(p.reference_text||'')} — <b>${esc(p.status)}</b>${p.admin_note?' — '+esc(p.admin_note):''}</p>`).join('')||'<p class="muted">No payments yet. Choose a plan above, pay Zaiqa by JazzCash/Easypaisa/bank, then submit the reference — your plan starts after we verify it.</p>'}</div>`,
   requests:`<div class="panel"><h3>Sensitive-field update request</h3><p class="muted">Name, Google Maps URL, delivery phone, image URLs can only change after Zaiqa approval.</p>
   <form onsubmit="updateReq(event,${v.id})"><label>New business name (optional)</label><input name="name"><label>New delivery / WhatsApp phone (optional)</label><input name="delivery_phone" placeholder="03xxxxxxxxx"><label>New Google Maps URL (optional)</label><input name="google_maps_url"><label>Main photo URL (optional)</label><input name="primary_image_url" placeholder="https://…"><label>Banner photo URL (optional)</label><input name="banner_url" placeholder="https://…"><button class="btn" style="margin-top:10px">Request update</button><span id="urMsg" class="muted"></span></form>
   <h4>Update requests</h4>${v.update_requests.length?v.update_requests.map(r=>`<p>#${r.id} — ${esc(r.status)} — ${esc(r.fields_json)}${r.admin_note?' — '+esc(r.admin_note):''}</p>`).join(''):'<p class="muted">No update requests yet.</p>'}</div>`,

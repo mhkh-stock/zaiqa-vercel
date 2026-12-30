@@ -1671,3 +1671,15 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,
   background:transparent;box-shadow:none}
 .bottomnav a.active .bnav-ico svg,.bottomnav .bnav-btn.active .bnav-ico svg{
   filter:drop-shadow(0 3px 6px rgba(20,108,58,.45))}
+
+/* ---------- v1.4.60 restaurant map restored to TOP (PC + phone) ----------
+   Hashir correction: map was at the top when a restaurant opened,
+   then ended up below the tall header card (bottom of screen).
+   Order now: Back -> Location & map -> restaurant header card ->
+   hours -> menu, same on PC and phone. */
+.vendor-map-panel{margin-top:6px}
+.sheet-card{margin-top:14px}
+@media(max-width:720px){
+ .vendor-map-panel{margin-top:4px}
+ .sheet-card{margin-top:12px}
+}
