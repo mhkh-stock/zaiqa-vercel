@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.61",
+  "version": "1.4.62",
   "buildDate": "2026-12-31",
-  "notes": "PC hero now shows the full food picture edge-to-edge like phone, centred with no weird crop, words readable over it."
+  "notes": "Hero food picture full and visible above the words on phone and PC, same composition, text readable."
 }

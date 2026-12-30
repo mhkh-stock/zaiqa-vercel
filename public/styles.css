@@ -1698,3 +1698,21 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,
  .hero-text{background:rgba(3,28,15,.30);border:1px solid rgba(255,255,255,.16);
    border-radius:20px;padding:26px;backdrop-filter:blur(3px)}
 }
+
+/* ---------- v1.4.62 hero composition: food visible above words ----------
+   Phone + PC same composition: full picture edge-to-edge, bowls/
+   biryani visible in the upper area, text panel sits below it,
+   gradient only behind the words so the food stays clear. */
+.hero-art img{object-fit:cover;object-position:center 32%}
+@media(min-width:721px){
+ .hero-art img{object-position:center 36%}
+ .hero-inner{align-items:flex-end;padding-bottom:44px}
+ .hero::after{background:linear-gradient(0deg,rgba(3,28,15,.55) 0%,rgba(3,28,15,.28) 42%,rgba(3,28,15,0) 68%),linear-gradient(90deg,rgba(3,28,15,.42) 0%,rgba(3,28,15,0) 58%)}
+}
+@media(max-width:720px){
+ .hero,.hero-inner{min-height:clamp(520px,72vh,640px)}
+ .hero-inner{align-items:flex-end;padding:28px 16px 40px}
+ .hero-art img{object-position:center 28%}
+ .hero::after{background:linear-gradient(0deg,rgba(3,28,15,.88) 0%,rgba(3,28,15,.55) 40%,rgba(3,28,15,.08) 68%,rgba(3,28,15,0) 82%)}
+ .hero-text{width:100%}
+}
