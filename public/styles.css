@@ -1930,3 +1930,5 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
 .map-loading[hidden]{display:none}
 @media(max-width:720px){.vendor-map-panel .map-wrap{height:230px}}
 @media(max-width:380px){.vendor-map-panel .map-wrap{height:215px}}
+
+@media(max-width:720px){.theme-menu{position:fixed;left:12px;right:12px;top:auto;bottom:calc(88px + env(safe-area-inset-bottom));width:auto;max-height:60vh;overflow:auto}}

@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.71'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.72'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.71',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.72',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.71',version.version==='1.4.71'&&pkg.version==='1.4.71');
+  check('version in sync 1.4.72',version.version==='1.4.72'&&pkg.version==='1.4.72');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.71"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.72"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -3238,6 +3238,17 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       const bad2=await hTile(new Request('https://zaiqa.test/api/map-tile?z=99&x=1&y=1'));
       check('v1471 tile route rejects out-of-range coords',bad.status===400&&bad2.status===400);
     } finally { globalThis.fetch=realFetch; }
+  }
+
+  // v1.4.72 full-audit fixes
+  { const vj=fs.readFileSync(path.join(DIR,'vercel.json'),'utf8');
+    const app22=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const sw22=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
+    const core22=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+    check('v1472 notification read-one rewrite + security headers',vj.includes('/api/notifications/:id/read')&&vj.includes('Strict-Transport-Security')&&vj.includes('Permissions-Policy'));
+    check('v1472 offline guards re-enable + manage flip + robots private',app22.includes('data-offline-disabled')&&app22.includes('r.top-mh-6')&&app22.includes("'noindex, nofollow'"));
+    check('v1472 private upload kind + cert date + pagination cursor',core22.includes('private certificates and payment proofs cannot become public')&&core22.includes('_edt.getUTCDate()')&&core22.includes('beforeId:before'));
+    check('v1472 SW legal offline',sw22.includes('delete-account')&&sw22.includes('caches.match(url.pathname)'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

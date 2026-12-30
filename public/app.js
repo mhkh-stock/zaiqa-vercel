@@ -167,7 +167,8 @@ function renderOfflineBanner(){
 // password/account changes and uploads all need a live server check.
 const OFF_FORBIDDEN_TEXT=/^(approve|reject|suspend|unsuspend|activate|verify|mark|assign|delete|remove staff|revoke|pay|submit payment|change password|delete my account|log in|login|register|create account|send code|verify &|reset password|forgot)/i;
 function applyOfflineGuards(){
-  if(offOnline) return;
+  if(offOnline){ document.querySelectorAll('[data-offline-disabled]').forEach(btn=>{btn.disabled=false;delete btn.dataset.offlineDisabled;btn.removeAttribute('title');btn.textContent=btn.textContent.replace(/ \(needs internet\)$/,'');});
+    document.querySelectorAll('#app input[type="file"]').forEach(inp=>{inp.disabled=false;inp.removeAttribute('title');}); return; }
   document.querySelectorAll('#app button, #app input[type="submit"]').forEach(btn=>{
     const label=(btn.textContent||btn.value||'').trim();
     const oc=btn.getAttribute('onclick')||'';
@@ -786,7 +787,7 @@ document.addEventListener('click',e=>{
     // Desktop: fixed placement so table/card overflow never clips the
     // menu; phone uses the bottom-sheet CSS instead.
     if(opening&&window.innerWidth>720){ const r=btn.getBoundingClientRect();
-      list.style.position='fixed'; list.style.top=(r.bottom+6)+'px';
+      list.style.position='fixed'; const mh=Math.min(list.scrollHeight||320,window.innerHeight-24); list.style.maxHeight=mh+'px'; list.style.overflowY='auto'; list.style.top=(r.bottom+6+mh>window.innerHeight?Math.max(12,r.top-mh-6):r.bottom+6)+'px';
       list.style.left=Math.max(12,Math.min(r.right-260,window.innerWidth-272))+'px';
       list.style.right='auto'; }
     else if(!opening){ list.removeAttribute('style'); }
@@ -1080,7 +1081,7 @@ async function render(){
   }
   if(route==='') applySearchParams(hashQuery);
   const robotsMeta=document.querySelector('meta[name="robots"]');
-  if(robotsMeta) robotsMeta.setAttribute('content','index, follow, max-image-preview:large');
+  if(robotsMeta) robotsMeta.setAttribute('content',['login','register','forgot-password','reset-password','admin','manager','manager-pending','staff','account','cart','saved','track','admin-setup'].includes(route)?'noindex, nofollow':'index, follow, max-image-preview:large');
   // A search belongs to the home page: entering a vendor page drops it,
   // so a stale query can never override the vendor route.
   if(route==='vendor'){ /* keep search state so Back restores results exactly */ }

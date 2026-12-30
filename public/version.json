@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.71",
+  "version": "1.4.72",
   "buildDate": "2026-12-31",
-  "notes": "Restaurant map served by Zaiqa itself \u2014 shows on PC and phone."
+  "notes": "Full audit fixes: notification read routing, map/hero parity, offline guards, private upload protection, pagination and security headers."
 }
