@@ -89,11 +89,11 @@ async function handlerTests(){
   const anon=client(handler);
 
   let r=await anon.req('GET','/health');
-  check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
+  check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.19'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.20'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.19',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.20',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -493,9 +493,21 @@ async function handlerTests(){
   check('flag own review refused 409',r.status===409,r.data);
   r=await anon.req('POST','/api/contact',{name:'A',email:'a@example.com',subject:'hi',message:'short'});
   check('contact message 10+ enforced',r.status===400,r.data);
-  await anon.req('POST','/api/newsletter',{email:'unsub@example.com'});
+  r=await anon.req('POST','/api/newsletter',{email:'unsub@example.com'});
+  check('newsletter pending until emailed token confirms',r.status===201&&r.data.pending_confirmation===true
+    &&store._data.newsletter_subscribers.find(x=>x.email==='unsub@example.com')?.status==='pending',r.data);
+  const nlTok=r.data.dev_token;
+  r=await anon.req('POST','/api/newsletter/confirm',{email:'unsub@example.com',token:'wrong'});
+  check('newsletter wrong confirm token refused',r.status===400,r.data);
+  r=await anon.req('POST','/api/newsletter/confirm',{email:'unsub@example.com',token:nlTok});
+  check('newsletter confirm token subscribes',r.status===200
+    &&store._data.newsletter_subscribers.find(x=>x.email==='unsub@example.com')?.status==='confirmed',r.data);
   r=await anon.req('DELETE','/api/newsletter',{email:'unsub@example.com'});
-  check('newsletter unsubscribe works',r.status===200&&!store._data.newsletter_subscribers.some(x=>x.email==='unsub@example.com'),r.data);
+  check('newsletter unsubscribe without token only emails a link',r.status===200&&r.data.unsubscribed===false
+    &&store._data.newsletter_subscribers.some(x=>x.email==='unsub@example.com'),r.data);
+  r=await anon.req('POST','/api/newsletter/unsubscribe',{email:'unsub@example.com',token:r.data.dev_token});
+  check('newsletter unsubscribe token works',r.status===200&&r.data.unsubscribed===true
+    &&!store._data.newsletter_subscribers.some(x=>x.email==='unsub@example.com'),r.data);
   r=await anon.req('POST','/api/auth/register-customer',{name:'Long',email:'long@example.com',password:'x'.repeat(200)});
   check('over-long password refused',r.status===400,r.data);
   check('invalid clock times rejected',openNowInfo([{day_of_week:2,open_time:'25:99',close_time:'26:00',closed:0}],NOW).open_now===false);
@@ -552,7 +564,7 @@ async function handlerTests(){
     const h4=createHandler({store:st,env:env4,now:()=>NOW});
     const anon4=client(h4), boss=client(h4);
     r=await anon4.req('GET','/health');
-    check('setup available health',r.data.admin_configured===true&&r.data.admin_setup_available===true,r.data);
+    check('setup state not leaked in public health',r.data.ok===true&&!('admin_setup_available' in r.data)&&!('admin_configured' in r.data),r.data);
     r=await anon4.req('POST','/api/admin/accounts/delete-test',{confirm:'DELETE TEST ACCOUNTS'});
     check('delete-test admin-only',r.status===401,r.data);
     r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'wrong',password:'chosen-admin-pass-1'});
@@ -561,8 +573,8 @@ async function handlerTests(){
     check('setup rejects under-8 password',r.status===400&&/8-128/.test(r.data.error),r.data);
     r=await boss.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'short123'});
     check('setup accepts 8-char chosen password + session',r.status===200&&r.data.user.role==='owner'&&!!r.data.csrf_token,r.data);
-    r=await anon4.req('GET','/health');
-    check('setup disabled in health after set',r.data.admin_setup_available===false,r.data);
+    r=await boss.req('GET','/health');
+    check('owner health shows setup disabled after set',r.data.admin_setup_available===false&&r.data.admin_configured===true,r.data);
     r=await anon4.req('POST','/api/auth/admin-setup',{email:'boss@zaiqa.pk',token:'t'.repeat(40),password:'another-admin-pass-1'});
     check('setup second time 410 disabled',r.status===410,r.data);
     r=await client(h4).req('POST','/api/auth/login',{email:'boss@zaiqa.pk',password:'env-fallback-pass-123'});
@@ -740,8 +752,7 @@ async function handlerTests(){
   const h2=createHandler({store:store2,env:{NODE_ENV:'production'},now:()=>NOW});
   const c2=client(h2);
   r=await c2.req('GET','/health');
-  check('fail-closed health admin/email false',r.data.admin_configured===false&&r.data.email_configured===false,r.data);
-  check('health reports db not configured',r.data.db_configured===false,r.data);
+  check('fail-closed public health minimal, email codes unavailable',r.data.ok===true&&r.data.email_codes_available===false&&!('admin_configured' in r.data)&&!('db_configured' in r.data)&&!('local_dev_codes' in r.data),r.data);
   const hDb=createHandler({store:{list:async()=>{const e=new Error('relation "vendors" does not exist');e.code='42P01';throw e;},
     find:async()=>null},env:{NODE_ENV:'production'},now:()=>NOW});
   r=await client(hDb).req('GET','/api/vendors');
@@ -1018,6 +1029,95 @@ async function v1419Tests(){
     {rating:r.data.vendor.rating,count:r.data.vendor.review_count});
 }
 
+
+// ===== v1.4.20 Round-2 P2 fixes =====
+async function v1420Tests(){
+  const store=seedStore();
+  const blobs=new Map();
+  const handler=createHandler({store,env:{ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'},
+    now:()=>NOW,sendEmail:async()=>{},
+    blobStore:async()=>({set:async(k,v)=>blobs.set(k,v),get:async(k)=>blobs.get(k)||null,delete:async(k)=>blobs.delete(k)})});
+  const anon=client(handler);
+  // HEAD: headers, empty body, content-length present
+  let res=await handler(new Request('https://example.test/health',{method:'HEAD'}));
+  check('v1420 HEAD /health 200 empty body',res.status===200&&(await res.text())===''&&Number(res.headers.get('content-length'))>0,res.status);
+  res=await handler(new Request('https://example.test/api/version',{method:'HEAD'}));
+  check('v1420 HEAD /api/version no-store empty',res.status===200&&(await res.text())===''&&res.headers.get('cache-control')==='no-store',res.status);
+  res=await handler(new Request('https://example.test/api/nope',{method:'HEAD'}));
+  check('v1420 HEAD unknown 404 empty',res.status===404&&(await res.text())==='',res.status);
+  // cache: public + auth payloads no-store
+  let r=await anon.req('GET','/api/vendors');
+  check('v1420 public API no-store',r.res.headers.get('cache-control')==='no-store');
+  const mgr=client(handler);
+  r=await mgr.req('POST','/api/auth/register-manager',{name:'Scale Mgr',email:'scale-mgr@example.com',password:'scale-pass-123'});
+  r=await mgr.req('POST','/api/auth/verify',{email:'scale-mgr@example.com',code:r.data.dev_code});
+  check('v1420 scale manager verified',r.status===200,r.data);
+  r=await mgr.req('GET','/api/auth/me');
+  check('v1420 auth me no-store + vary cookie',r.res.headers.get('cache-control')==='no-store'&&/Cookie/.test(r.res.headers.get('vary')||''),r.data);
+  // manager orders scale: 250 newer orders at another vendor must not
+  // push this manager's 3 older orders out of the result.
+  const mgrId=r.data.user.id;
+  store._data.vendors.push({id:90,manager_id:mgrId,name:'Scale Place',slug:'scale-place',category:'Desi',city:'Lahore',
+    area:'',address:'',description:'',delivery_phone:'03001234567',status:'approved',open:1,delivery_enabled:1,
+    delivery_fee_pkr:0,min_order_pkr:0,delivery_time:'',subscription_plan:'Basic',
+    subscription_expires_at:'2027-06-01T00:00:00.000Z',approved_at:new Date(NOW).toISOString(),
+    halal_declared:0,halal_verified:0,payment_methods:'Cash on Delivery',is_demo:0});
+  for(let i=0;i<3;i++) store._data.order_intents.push({id:1000+i,vendor_id:90,customer_name:'Mine '+i,
+    customer_phone:'03001112223',delivery_address:'x',payment_method:'Cash on Delivery',items_json:'[]',
+    items_total_pkr:100,delivery_fee_pkr:0,grand_total_pkr:100,status:'sent_to_whatsapp'});
+  for(let i=0;i<250;i++) store._data.order_intents.push({id:2000+i,vendor_id:2,customer_name:'Other '+i,
+    customer_phone:'03001112223',delivery_address:'x',payment_method:'Cash on Delivery',items_json:'[]',
+    items_total_pkr:100,delivery_fee_pkr:0,grand_total_pkr:100,status:'sent_to_whatsapp'});
+  r=await mgr.req('GET','/api/manager/order-intents?vendor_id=90&limit=2');
+  check('v1420 manager orders per-vendor query + pagination',r.status===200&&r.data.order_intents.length===2
+    &&r.data.order_intents.every(o=>o.vendor_id===90)&&r.data.next_before_id===1001,r.data);
+  r=await mgr.req('GET','/api/manager/order-intents?vendor_id=90&limit=2&before_id='+r.data.next_before_id);
+  check('v1420 manager orders page 2',r.data.order_intents.length===1&&r.data.order_intents[0].id===1000,r.data);
+  r=await mgr.req('GET','/api/manager/order-intents?vendor_id=2');
+  check('v1420 manager orders other vendor 404',r.status===404,r.data);
+  // upload orphan: delete unattached, refuse referenced, prune old
+  const png=Buffer.from([0x89,0x50,0x4e,0x47,1,2,3]).toString('base64');
+  r=await mgr.req('POST','/api/uploads',{kind:'menu',content_base64:png});
+  const orphanKey=r.data.key;
+  check('v1420 upload created',r.status===201&&blobs.has(orphanKey),r.data);
+  r=await mgr.req('DELETE','/api/uploads',{key:orphanKey});
+  check('v1420 unattached upload deleted + blob gone',r.status===200&&!blobs.has(orphanKey)
+    &&!store._data.uploads.some(u=>u.key===orphanKey),r.data);
+  r=await mgr.req('POST','/api/uploads',{kind:'menu',content_base64:png});
+  const usedKey=r.data.key, usedUrl=r.data.url;
+  r=await mgr.req('POST','/api/manager/vendors/90/menu',{name:'Scale Dish',price_pkr:300,image_url:usedUrl});
+  const dishId=r.data.id;
+  check('v1420 dish with photo created',r.status===201&&!!dishId,r.data);
+  r=await mgr.req('DELETE','/api/uploads',{key:usedKey});
+  check('v1420 referenced upload delete refused 409',r.status===409&&blobs.has(usedKey),r.data);
+  r=await mgr.req('DELETE','/api/manager/vendors/90/menu',{menu_item_id:dishId});
+  check('v1420 dish delete cleans its orphan photo',r.status===200&&!blobs.has(usedKey)
+    &&!store._data.uploads.some(u=>u.key===usedKey),r.data);
+  // old unattached upload pruned on next upload; referenced old kept
+  store._data.uploads.push({id:9001,key:'menu/'+mgrId+'/oldorphan',owner_id:mgrId,kind:'menu',mime:'image/png',
+    visibility:'public',size_bytes:10,created_at:new Date(NOW-8*86400_000).toISOString()});
+  blobs.set('menu/'+mgrId+'/oldorphan',new Uint8Array([1]));
+  r=await mgr.req('POST','/api/uploads',{kind:'menu',content_base64:png});
+  check('v1420 old orphan pruned on upload',r.status===201&&!blobs.has('menu/'+mgrId+'/oldorphan')
+    &&!store._data.uploads.some(u=>u.key==='menu/'+mgrId+'/oldorphan'),r.data);
+  // static UI checks
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const privacy=fs.readFileSync(path.join(DIR,'public/privacy.html'),'utf8');
+  const genPng=fs.readFileSync(path.join(DIR,'scripts/gen-png-assets.mjs'),'utf8');
+  check('v1420 menu edit UI',appJs.includes('mgrEdit')&&appJs.includes('Edit dish')&&appJs.includes('Save dish'));
+  check('v1420 live search + URL state',appJs.includes('liveSearchTimer')&&appJs.includes('searchQueryString')
+    &&appJs.includes('applySearchParams')&&appJs.includes('syncSearchUrl')&&indexHtml.includes('id="searchClear"'));
+  check('v1420 click-to-load map, no auto Google iframe',appJs.includes('loadVendorMap')&&appJs.includes('data-src="${mapSrc}"')
+    &&appJs.includes('Map is off until you tap')&&!appJs.includes('<iframe src="${mapSrc}"'));
+  check('v1420 og png meta + generated asset',indexHtml.includes('og-image.png')&&indexHtml.includes('og:image:width')
+    &&genPng.includes("'og-image.png'")&&!indexHtml.includes('og-image.svg'));
+  check('v1420 privacy maps + retention disclosure',privacy.includes('Google Maps')&&privacy.includes('Show map')
+    &&privacy.includes('double opt-in')&&privacy.includes('7 days')&&appJs.includes('Google Maps'));
+  check('v1420 newsletter confirm pages',appJs.includes('newsletter-confirm')&&appJs.includes('renderNewsletterToken'));
+  check('v1420 manager orders UI per-vendor',appJs.includes("order-intents?vendor_id='+sv.id")&&appJs.includes("order-intents?vendor_id='+mv.id"));
+}
+
 async function pgTests(){
   let pgMem;
   try{ pgMem=await import('pg-mem'); }catch{ check('pg-mem available (npm install)',false); return; }
@@ -1030,6 +1130,9 @@ async function pgTests(){
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229180000_customer_orders.sql'),'utf8'));
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229210000_role_workflows.sql'),'utf8'));
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261230110000_v1419_p1.sql'),'utf8'));
+  await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261230120000_v1420_p2.sql'),'utf8'));
+  const col20=await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name='newsletter_subscribers' AND column_name IN ('status','token_hash','unsubscribe_token_hash','token_expires_at','confirmed_at')");
+  check('pg v1.4.20 newsletter token columns exist',col20.rows.length===5,col20.rows);
   const col19=await pool.query("SELECT table_name,column_name FROM information_schema.columns WHERE (table_name='vendors' AND column_name='subscription_pending_days') OR (table_name='users' AND column_name='setup_pending') OR (table_name='order_intents' AND column_name='client_request_id') ORDER BY column_name");
   check('pg v1.4.19 columns exist',col19.rows.length===3,col19.rows);
   const col2=await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name='reviews' AND column_name IN ('order_id','photo_status') ORDER BY column_name");
@@ -1107,11 +1210,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.19',version.version==='1.4.19'&&pkg.version==='1.4.19');
+  check('version in sync 1.4.20',version.version==='1.4.20'&&pkg.version==='1.4.20');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.19"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.20"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1171,8 +1274,8 @@ async function scriptTests(){
     &&manifest.shortcuts.some(x=>x.url.includes('#/account')));
   for(const f of ['privacy.html','terms.html','delete-account.html']){
     const html=fs.readFileSync(path.join(DIR,'public',f),'utf8');
-    check(f+' dated 2026-12-29 + operator/support filled, no placeholder',
-      html.includes('Last updated: 2026-12-29')&&html.includes('Muhammad Hashir')
+    check(f+' dated + operator/support filled, no placeholder',
+      /Last updated: 2026-12-(29|30)/.test(html)&&html.includes('Muhammad Hashir')
       &&html.includes('mhkh3200@gmail.com')&&html.includes('Pakistan')
       &&!html.includes('[OWNER TO FILL'));
   }
@@ -1284,6 +1387,7 @@ async function grandTests(){
 await handlerTests();
 await grandTests();
 await v1419Tests();
+await v1420Tests();
 await pgTests();
 await scriptTests();
 check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes("route==='admin-setup'")
@@ -1304,7 +1408,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.3.8 saved nav customer only',appJs.includes("querySelectorAll('[data-bnav=\"saved\"]')"));
   check('v1.3.8 customer orders/settings',appJs.includes('My orders')&&appJs.includes('/api/account/orders')&&appJs.includes('/api/auth/profile')&&coreJs.includes("path==='/api/account/orders'"));
   check('v1.3.8 bottom nav clearance + loading spinner',stylesCss.includes('132px + env(safe-area-inset-bottom')&&stylesCss.includes('.spinner')&&appJs.includes('loading-box'));
-  check('v1.3.8 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
+  check('v1.3.8 login code copy conditional',appJs.includes('health.email_codes_available')&&appJs.includes('Sign in with your email and password.'));
   const schemaSql=fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8');
   check('v1.3.8 customer_id column before its index (old DB heal)',schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')>-1&&schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')<schemaSql.indexOf('idx_order_intents_customer'));
   check('v1.4.0 sample add-to-cart disabled',appJs.includes('WhatsApp order off — sample')&&appJs.includes('dishes cannot be added to the cart')&&appJs.includes('cartElsewhere'));
@@ -1427,7 +1531,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.18 single card + map pill cap',appJs.includes('grid-single')&&stylesCss.includes('.grid-single')&&stylesCss.includes('.map-pill{max-width'));
   const mf17=JSON.parse(fs.readFileSync(path.join(DIR,'public/site.webmanifest'),'utf8')); check('v1.4.18 PNG icons/screenshots in manifest',mf17.icons.some(i=>i.src==='/icon-512.png'&&i.type==='image/png')&&mf17.screenshots.some(i=>i.src.endsWith('.png')));
   const vc=JSON.parse(fs.readFileSync(path.join(DIR,'vercel.json'),'utf8'));
-  check('v1.4.18 SPA fallback excludes static files (honest 404)',vc.rewrites.some(r=>String(r.source).includes('[A-Za-z0-9]')));
+  check('v1.4.20 no SPA catch-all rewrite (real 404, no soft-404)',!vc.rewrites.some(r=>String(r.source).includes('index.html'))&&vc.rewrites.length===1&&fs.existsSync(path.join(DIR,'public/404.html')));
   const updateJs18=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
   check('v1.4.18 stale update auto-applies once, banner below header',updateJs18.includes('maybeAutoApply')&&updateJs18.includes('zaiqa-auto-update-attempted')&&updateJs18.includes('var(--header-h')&&updateJs18.includes('userBusy'));
   check('v1.4.18 search loading no stale + cross-city suggestion',appJs.includes('homeSeq')&&appJs.includes('Searching for')&&appJs.includes('cross-city')&&appJs.includes('Search all Pakistan')&&appJs.includes('loadVendors({city:'));
@@ -1446,6 +1550,17 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.19 update preserves forms',updateJs18.includes('formDirty')&&updateJs18.includes('snapshotForms')&&updateJs18.includes('restoreForms')&&updateJs18.includes('zaiqa-form-snapshot')&&updateJs18.includes('Your typed details stay'));
   const core19=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
   check('v1.4.19 core P1 guards',core19.includes('subscription_pending_days')&&core19.includes('REVIEW_FLAG_THRESHOLD=3')&&core19.includes('setup_pending')&&core19.includes('client_request_id')&&core19.includes("visibility")&&core19.includes("'pending'")&&core19.includes('JSON object body required'));
+
+  // v1.4.20 offline requirements (guest vs permanent user)
+  const swJs=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
+  check('v1.4.20 offline guest cached home/menus/plans/search',appJs.includes('offCachedVendors')&&appJs.includes('vendorDetails')&&appJs.includes("path==='/api/plans'")&&appJs.includes('Guest — showing saved restaurants, menus, plans and help'));
+  check('v1.4.20 offline permanent profile/saved/orders/track snapshot',appJs.includes('offStorePrivate')&&appJs.includes("path==='/api/account/orders'")&&appJs.includes('Last saved order status')&&appJs.includes('restore their own saved profile offline'));
+  check('v1.4.20 offline dashboard snapshot read-only decisions',appJs.includes("path.indexOf('/api/manager/')===0||path.indexOf('/api/admin/')===0")&&appJs.includes('applyOfflineGuards')&&appJs.includes('approvals, payments and status changes cannot be done offline'));
+  check('v1.4.20 offline queue drafts sync, order never fake placed',appJs.includes('OFF_QUEUE_KEY')&&appJs.includes('syncOfflineQueue')&&appJs.includes('NOT placed yet')&&appJs.includes('Save order draft — send when online')&&appJs.includes('client_request_id'));
+  check('v1.4.20 offline blocked auth/payment/status/delete',appJs.includes('offBlockedReason')&&appJs.includes('Order status changes need internet')&&appJs.includes('nothing was deleted offline')&&appJs.includes('Login, register and password changes need internet'));
+  check('v1.4.20 offline banner stamps + stale warning',appJs.includes('offlineBanner')&&appJs.includes('Last updated:')&&appJs.includes('over a day old')&&stylesCss.includes('#offlineBanner'));
+  check('v1.4.20 SW public cache only, private never cached',swJs.includes('PUBLIC_CACHE')&&swJs.includes('Private API + version: network only, never cached')&&swJs.includes('X-Zaiqa-Offline'));
+  check('v1.4.20 offline snapshot cleared on logout/delete',appJs.includes('offClearPrivate')&&appJs.includes("path==='/api/auth/logout'||path==='/api/auth/delete-account'"));
 
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

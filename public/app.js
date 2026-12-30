@@ -57,6 +57,348 @@ function syncPrefsFromUser(){ if(!me)return;
   savePrefsLocal(); applyPrefs(); }
 applyPrefs();
 
+// ---- Offline requirements (v1.4.20) -------------------------------------
+// Guest/new user offline: cached home, restaurants, menus, plans,
+// download/help, cached search and a local cart draft. Login, register,
+// payment and approvals need internet; an order can only be saved as a
+// queued intent, never shown as placed.
+// Permanent signed-in user offline: their own cached profile, saved
+// places, cart, last orders/track snapshot and (manager/staff/admin)
+// their own dashboard snapshot, read-only for decisions. Safe edits and
+// order intents queue as drafts and sync on reconnect. Approvals,
+// payments and order-status changes are blocked offline, always.
+// Snapshots live only on this device, are stamped, and are cleared on
+// logout / account deletion / a different account signing in.
+const OFF_SNAP_KEY='zaiqa-offline-snapshot-v1';
+const OFF_QUEUE_KEY='zaiqa-offline-queue-v1';
+let offOnline = navigator.onLine !== false;
+let offSyncing = false;
+function offLoad(key, fallback){ try{ const v=JSON.parse(localStorage.getItem(key)||'null'); return v==null?fallback:v; }catch(e){ return fallback; } }
+function offSave(key, value){ try{ localStorage.setItem(key, JSON.stringify(value)); }catch(e){ /* storage full: offline copy is best-effort */ } }
+function offSnapshot(){ const s=offLoad(OFF_SNAP_KEY,null); return (s&&typeof s==='object')?s:{at:0,public:{},private:null,track:null}; }
+function offQueue(){ const q=offLoad(OFF_QUEUE_KEY,[]); return Array.isArray(q)?q:[]; }
+function offOwnerKey(user){ const u=user||me; return u?String(u.id||u.email||''):''; }
+function offStamp(at){
+  if(!at) return 'not saved yet';
+  const d=new Date(at); if(isNaN(d)) return 'not saved yet';
+  return d.toLocaleString('en-PK',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'});
+}
+function offStaleNote(at){
+  if(!at) return 'Nothing was saved on this device yet — connect once to save an offline copy.';
+  const age=Date.now()-at;
+  if(age>24*3600*1000) return '⚠ This saved copy is over a day old — prices, hours and status may have changed. Connect to refresh before relying on it.';
+  if(age>3600*1000) return '⚠ Saved over an hour ago — prices, hours and status may have changed since.';
+  return 'Saved copy from this device. Prices, hours and status are confirmed when you reconnect.';
+}
+function offRoleLabel(){
+  if(!me) return 'Guest';
+  return {customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
+}
+function offBannerHtml(){
+  const snap=offSnapshot(); const q=offQueue();
+  const at=(snap.private&&snap.private.at)||snap.at||0;
+  if(offOnline){
+    if(!q.length) return '';
+    return `<b>Back online — ${q.length} saved draft${q.length===1?'':'s'} waiting to sync.</b> <span>${esc(offStaleNote(at))}</span> <button type="button" class="small" onclick="syncOfflineQueue()">Sync now</button>`;
+  }
+  const who=me?('Signed in as '+offRoleLabel()+' — showing your saved profile'+(me.role==='customer'?', saved places, cart and last orders':' and your dashboard snapshot')+'.')
+    :'Guest — showing saved restaurants, menus, plans and help. Login, register and payment need internet.';
+  return `<b>📴 You are offline.</b> <span>${esc(who)} Last updated: <b>${esc(offStamp(at))}</b>. ${esc(offStaleNote(at))}${q.length?(' '+q.length+' draft'+(q.length===1?'':'s')+' saved on this device will sync when you reconnect — nothing is placed, paid or approved yet.'):''}</span>`;
+}
+function renderOfflineBanner(){
+  let bar=document.getElementById('offlineBanner');
+  if(!bar){ bar=document.createElement('div'); bar.id='offlineBanner'; bar.setAttribute('role','status'); bar.setAttribute('aria-live','polite');
+    const main=document.querySelector('main')||document.body; main.parentNode.insertBefore(bar, main); }
+  const html=offBannerHtml();
+  bar.innerHTML=html; bar.hidden=!html;
+  document.body.classList.toggle('is-offline', !offOnline);
+  applyOfflineGuards();
+}
+// Decision buttons must never work offline, even from a cached
+// dashboard: approvals, payments, order-status changes, deletes,
+// password/account changes and uploads all need a live server check.
+const OFF_FORBIDDEN_TEXT=/^(approve|reject|suspend|unsuspend|activate|verify|mark|assign|delete|remove staff|revoke|pay|submit payment|change password|delete my account|log in|login|register|create account|send code|verify &|reset password|forgot)/i;
+function applyOfflineGuards(){
+  if(offOnline) return;
+  document.querySelectorAll('#app button, #app input[type="submit"]').forEach(btn=>{
+    const label=(btn.textContent||btn.value||'').trim();
+    const oc=btn.getAttribute('onclick')||'';
+    const forbidden=OFF_FORBIDDEN_TEXT.test(label)
+      || /adminVendor|adminPay|adminUpd|adminReport|adminReview|adminCert|adminGallery|adminUser|adminVerify|adminMark|adminAssign|adminDelete|adminPlan|mgrOrderNext|orderNext\(|revokeStaff|logout\(\)/.test(oc);
+    if(forbidden && !btn.disabled){ btn.disabled=true; btn.dataset.offlineDisabled='1';
+      btn.title='Needs internet — approvals, payments and status changes cannot be done offline.';
+      if(!/\(offline\)/.test(label)) btn.textContent=label+' (needs internet)'; }
+  });
+  document.querySelectorAll('#app input[type="file"]').forEach(inp=>{ inp.disabled=true; inp.title='Uploads need internet.'; });
+}
+new MutationObserver(()=>{ if(!offOnline) applyOfflineGuards(); }).observe(document.documentElement,{childList:true,subtree:true});
+function offClearPrivate(){
+  const snap=offSnapshot(); snap.private=null; snap.track=null; offSave(OFF_SNAP_KEY,snap);
+  try{ localStorage.removeItem(OFF_QUEUE_KEY); }catch(e){}
+  renderOfflineBanner();
+}
+function offStorePublic(patch){
+  const snap=offSnapshot(); snap.public=Object.assign({},snap.public,patch); snap.at=Date.now(); offSave(OFF_SNAP_KEY,snap);
+}
+function offStorePrivate(patch){
+  if(!me) return;
+  const snap=offSnapshot(); const key=offOwnerKey();
+  if(!snap.private || snap.private.ownerKey!==key) snap.private={ownerKey:key,role:me.role,dashboard:{}};
+  snap.private=Object.assign({},snap.private,patch,{ownerKey:key,role:me.role,at:Date.now()});
+  offSave(OFF_SNAP_KEY,snap);
+}
+function offPrivateData(){
+  const snap=offSnapshot();
+  return (snap.private && (!me || snap.private.ownerKey===offOwnerKey())) ? snap.private : null;
+}
+// Which mutations may queue as drafts, and which are blocked outright.
+function offQueueKind(method, path){
+  if(method==='POST' && path==='/api/order-intents') return 'order';
+  if(method==='POST' && path==='/api/saved') return 'saved';
+  if(method==='DELETE' && path==='/api/saved') return 'saved';
+  if(method==='PATCH' && path==='/api/auth/profile') return 'profile';
+  if(method==='POST' && path==='/api/notifications/read') return 'notifications';
+  if(method==='POST' && (path==='/api/contact'||path==='/api/reports'||path==='/api/newsletter')) return 'message';
+  if(method==='POST' && path==='/api/reviews') return 'review';
+  if(/^\/api\/manager\/vendors\/\d+$/.test(path) && method==='PATCH') return 'manager-edit';
+  if(/^\/api\/manager\/vendors\/\d+\/menu$/.test(path) && (method==='POST'||method==='PATCH')) return 'manager-edit';
+  if(/^\/api\/manager\/vendors\/\d+\/hours$/.test(path) && method==='PUT') return 'manager-edit';
+  if(path==='/api/manager/vendors' && method==='POST') return 'manager-edit';
+  return null;
+}
+function offBlockedReason(method, path){
+  if(path.indexOf('/api/auth/')===0) return 'Login, register and password changes need internet — your saved copy stays on this device meanwhile.';
+  if(path.indexOf('/api/admin/')===0) return 'Admin approvals and changes need internet — the dashboard you see offline is a read-only saved copy.';
+  if(/payments|certificates|gallery|staff|uploads/.test(path)) return 'Payments, certificates, photos and staff changes need internet and a live check — nothing was submitted.';
+  if(/order-intents/.test(path)) return 'Order status changes need internet — customers must never see a status the server has not recorded.';
+  if(method==='DELETE') return 'Deleting needs internet so it really happens — nothing was deleted offline.';
+  return 'This needs internet — nothing was sent. Your saved copy and cart draft stay on this device.';
+}
+function offJsonResponse(data, status){
+  return new Response(JSON.stringify(data),{status:status||200,headers:{'Content-Type':'application/json','X-Zaiqa-Offline':'1'}});
+}
+function offQueueDraft(method, path, body){
+  const kind=offQueueKind(method,path);
+  if(!kind) return null;
+  if(kind==='review' && body && body.photo_key) return null; // photo reviews need a live upload check
+  const q=offQueue();
+  const id=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():('zq-off-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10));
+  // Same order draft tapped twice = one queued intent, not two orders.
+  if(kind==='order' && body && body.client_request_id && q.some(x=>x.kind==='order'&&x.body&&x.body.client_request_id===body.client_request_id)){
+    return {queued:true,duplicate:true,note:'This order draft is already saved on this device — it will be sent once when you reconnect. It is NOT placed yet.'};
+  }
+  q.push({id,at:Date.now(),kind,method,path,body:body||{},ownerKey:offOwnerKey()});
+  offSave(OFF_QUEUE_KEY,q); renderOfflineBanner();
+  const notes={
+    order:'📴 Saved as an order draft on this device — NOT placed yet. It will be sent to Zaiqa when you reconnect, then you confirm with the restaurant on WhatsApp.',
+    'manager-edit':'📴 Saved as a draft on this device — it will sync when you reconnect. Customers still see the live listing until then.',
+    saved:'📴 Saved on this device — will sync when you reconnect.',
+    profile:'📴 Settings draft saved on this device — will sync when you reconnect.',
+    review:'📴 Review draft saved on this device — will sync when you reconnect.',
+    message:'📴 Message draft saved on this device — will sync when you reconnect.',
+    notifications:'📴 Will sync when you reconnect.'
+  };
+  return {queued:true,note:notes[kind]||notes.saved,user:me||undefined,vendors:undefined};
+}
+function offCachedVendors(params){
+  const snap=offSnapshot(); const pub=snap.public||{};
+  let list=Array.isArray(pub.vendors)?pub.vendors.slice():[];
+  const details=pub.vendorDetails||{};
+  const q=(params.get('q')||'').toLowerCase(), cat=params.get('category')||'', city=params.get('city')||'';
+  if(city) list=list.filter(v=>String(v.city||'').toLowerCase()===city.toLowerCase());
+  if(cat) list=list.filter(v=>String(v.category||'').toLowerCase()===cat.toLowerCase());
+  if(q) list=list.filter(v=>{
+    const menu=((details[v.id]&&details[v.id].vendor&&details[v.id].vendor.menu)||v.menu||[]);
+    const hitMenu=menu.filter(m=>String(m.name||'').toLowerCase().includes(q));
+    v=Object.assign({},v,{matched_dishes:hitMenu.map(m=>({name:m.name,price:m.price_pkr}))});
+    const hay=[v.name,v.category,v.city,v.area,v.description].join(' ').toLowerCase();
+    return hay.includes(q)||hitMenu.length>0;
+  }).map(v=>{
+    const menu=((details[v.id]&&details[v.id].vendor&&details[v.id].vendor.menu)||[]);
+    return Object.assign({},v,{matched_dishes:menu.filter(m=>String(m.name||'').toLowerCase().includes(q)).map(m=>({name:m.name,price:m.price_pkr}))});
+  });
+  return {vendors:list,offline:true,last_updated:snap.at||0};
+}
+function offCachedGet(path, params){
+  const snap=offSnapshot(); const pub=snap.public||{}; const priv=offPrivateData();
+  if(path==='/api/vendors') return offCachedVendors(params);
+  if(path==='/api/categories'){
+    if(pub.categories) return pub.categories;
+    const list=Array.isArray(pub.vendors)?pub.vendors:[];
+    const counts={}; list.forEach(v=>{ if(v.category) counts[v.category]=(counts[v.category]||0)+1; });
+    return {categories:Object.keys(counts).sort(),counts,total:list.length,offline:true};
+  }
+  if(path==='/api/plans') return pub.plans||{plans:[],methods:[],offline:true};
+  const vm=/^\/api\/vendors\/(\d+)$/.exec(path);
+  if(vm){
+    const det=(pub.vendorDetails||{})[vm[1]];
+    if(det&&det.vendor) return {vendor:det.vendor,offline:true,last_updated:det.at||snap.at||0};
+    const listed=(pub.vendors||[]).find(v=>String(v.id)===vm[1]);
+    if(listed) return {vendor:Object.assign({menu:[],hours:[],reviews:[],gallery:[],certificates:[]},listed),offline:true,last_updated:snap.at||0,menu_not_saved:true};
+    return null;
+  }
+  if(path==='/api/auth/me'){
+    // Permanent user: restore their own saved profile offline. Guest: null.
+    if(priv&&priv.me) return {user:priv.me,csrf_token:null,offline:true,last_updated:priv.at||0};
+    return {user:null,csrf_token:null,offline:true};
+  }
+  if(path==='/api/health') return {ok:true,offline:true,email_codes_available:false};
+  if(!priv) return null;
+  if(path==='/api/saved'&&priv.saved) return priv.saved;
+  if(path==='/api/account/orders'&&priv.orders) return priv.orders;
+  if(path==='/api/notifications'&&priv.notifications) return priv.notifications;
+  if(priv.dashboard && priv.dashboard[path]) return priv.dashboard[path];
+  const dashKey=Object.keys(priv.dashboard||{}).find(k=>k.split('?')[0]===path);
+  if(dashKey) return priv.dashboard[dashKey];
+  return null;
+}
+function offRememberGet(path, params, data){
+  if(!data||typeof data!=='object') return;
+  if(path==='/api/vendors' && !params.get('q') && !params.get('category') && !params.get('city') && Array.isArray(data.vendors)){
+    offStorePublic({vendors:data.vendors});
+    // Save menus too, so a guest who only opened Home can still browse
+    // menus offline. Small directory: cap the prefetch.
+    setTimeout(()=>data.vendors.slice(0,12).forEach(v=>{
+      const snap=offSnapshot();
+      if(snap.public&&snap.public.vendorDetails&&snap.public.vendorDetails[v.id]) return;
+      offRawFetch('/api/vendors/'+v.id,{credentials:'include'}).then(r=>r.json()).then(j=>{
+        if(j&&j.vendor){ const s=offSnapshot(); const det=Object.assign({},(s.public||{}).vendorDetails||{});
+          det[v.id]={vendor:j.vendor,at:Date.now()}; offStorePublic({vendorDetails:det}); }
+      }).catch(()=>{});
+    }),1500);
+    return;
+  }
+  if(path==='/api/categories'){ offStorePublic({categories:data}); return; }
+  if(path==='/api/plans'){ offStorePublic({plans:data}); return; }
+  const vm=/^\/api\/vendors\/(\d+)$/.exec(path);
+  if(vm&&data.vendor){ const snap=offSnapshot(); const det=Object.assign({},(snap.public||{}).vendorDetails||{});
+    det[vm[1]]={vendor:data.vendor,at:Date.now()}; offStorePublic({vendorDetails:det}); return; }
+  if(path==='/api/auth/me'){
+    if(data.user){
+      const prev=offPrivateData();
+      if(prev&&prev.ownerKey&&prev.ownerKey!==String(data.user.id||data.user.email||'')) offClearPrivate();
+      const keep={id:data.user.id,name:data.user.name,email:data.user.email,phone:data.user.phone,role:data.user.role,
+        theme_preference:data.user.theme_preference,language_preference:data.user.language_preference,
+        location_enabled:data.user.location_enabled,notifications_enabled:data.user.notifications_enabled};
+      const snap=offSnapshot();
+      snap.private=Object.assign({},(snap.private&&snap.private.ownerKey===String(keep.id||keep.email)?snap.private:{}),
+        {ownerKey:String(keep.id||keep.email||''),role:keep.role,me:keep,at:Date.now(),dashboard:(snap.private&&snap.private.dashboard)||{}});
+      offSave(OFF_SNAP_KEY,snap);
+    } else if(offOnline){ const snap=offSnapshot(); if(snap.private){ snap.private=null; offSave(OFF_SNAP_KEY,snap); } }
+    return;
+  }
+  if(!me) return;
+  if(path==='/api/saved'){ offStorePrivate({saved:data}); return; }
+  if(path==='/api/account/orders'){ offStorePrivate({orders:data}); return; }
+  if(path==='/api/notifications'){ offStorePrivate({notifications:data}); return; }
+  if(path.indexOf('/api/manager/')===0||path.indexOf('/api/admin/')===0){
+    const priv=offPrivateData()||{}; const dash=Object.assign({},priv.dashboard||{});
+    dash[path+(params.toString()?('?'+params.toString()):'')]=data;
+    offStorePrivate({dashboard:dash});
+  }
+}
+const offRawFetch = window.fetch.bind(window);
+window.fetch = async function(input, init){
+  const urlStr=typeof input==='string'?input:(input&&input.url)||'';
+  let url; try{ url=new URL(urlStr, location.origin); }catch(e){ return offRawFetch(input,init); }
+  if(url.origin!==location.origin || url.pathname.indexOf('/api/')!==0) return offRawFetch(input,init);
+  const method=String((init&&init.method)||(input&&input.method)||'GET').toUpperCase();
+  const path=url.pathname;
+  if(method==='GET'){
+    if(!offOnline){
+      const cached=offCachedGet(path,url.searchParams);
+      if(cached) return offJsonResponse(cached);
+      return offJsonResponse({error:'You are offline and this page was not saved on this device yet. Connect once to save it.'},503);
+    }
+    try{
+      const res=await offRawFetch(input,init);
+      if(res.headers&&res.headers.get('X-Zaiqa-Offline')){
+        offOnline=false; renderOfflineBanner();
+        const cached=offCachedGet(path,url.searchParams);
+        if(cached) return offJsonResponse(cached);
+        return res;
+      }
+      if(res.ok){ res.clone().json().then(j=>offRememberGet(path,url.searchParams,j)).catch(()=>{}); }
+      return res;
+    }catch(e){
+      offOnline=false; renderOfflineBanner();
+      const cached=offCachedGet(path,url.searchParams);
+      if(cached) return offJsonResponse(cached);
+      throw e;
+    }
+  }
+  // Mutations
+  let body=null;
+  try{ body=init&&init.body?JSON.parse(init.body):null; }catch(e){ body=null; }
+  if(path==='/api/order-track' && !offOnline){
+    const snap=offSnapshot(); const priv=offPrivateData();
+    const ref=body&&body.reference;
+    const fromOrders=priv&&priv.orders&&Array.isArray(priv.orders.orders)
+      ?priv.orders.orders.find(o=>String(o.reference)===String(ref)):null;
+    if(snap.track&&String(snap.track.reference)===String(ref)) return offJsonResponse(Object.assign({},snap.track,{offline:true,last_updated:snap.track_at||snap.at||0}));
+    if(fromOrders) return offJsonResponse(Object.assign({},fromOrders,{offline:true,last_updated:priv.at||0}));
+    return offJsonResponse({error:'You are offline — live tracking needs internet. Your last saved order status is in Profile → My orders.'},503);
+  }
+  if(!offOnline){
+    const queued=offQueueDraft(method,path,body);
+    if(queued) return offJsonResponse(queued);
+    return offJsonResponse({error:offBlockedReason(method,path)},503);
+  }
+  try{
+    const res=await offRawFetch(input,init);
+    if(res.ok && path==='/api/order-track'){ res.clone().json().then(j=>{ const s=offSnapshot(); s.track=j; s.track_at=Date.now(); offSave(OFF_SNAP_KEY,s); }).catch(()=>{}); }
+    if(res.ok && (path==='/api/auth/logout'||path==='/api/auth/delete-account')) offClearPrivate();
+    return res;
+  }catch(e){
+    // Connection dropped mid-action: queue safe drafts, block the rest.
+    offOnline=false; renderOfflineBanner();
+    const queued=offQueueDraft(method,path,body);
+    if(queued) return offJsonResponse(queued);
+    return offJsonResponse({error:offBlockedReason(method,path)},503);
+  }
+};
+window.syncOfflineQueue=async function(){
+  if(offSyncing||!offOnline) return;
+  const q=offQueue(); if(!q.length){ renderOfflineBanner(); return; }
+  offSyncing=true;
+  const left=[]; let synced=0; const orderNotes=[];
+  for(const item of q){
+    // A draft belongs to the account that made it (guest drafts have no owner).
+    if(item.ownerKey && me && item.ownerKey!==offOwnerKey()){ left.push(item); continue; }
+    try{
+      if(!csrfToken && item.kind!=='order') await getCsrf().catch(()=>{});
+      const res=await offRawFetch(item.path,{method:item.method,credentials:'include',
+        headers:{'Content-Type':'application/json',...(csrfToken?{'X-CSRF-Token':csrfToken}:{})},
+        body:JSON.stringify(item.body||{})});
+      const j=await res.json().catch(()=>({}));
+      if(!res.ok) throw new Error(j.error||('Sync failed ('+res.status+')'));
+      synced++;
+      if(item.kind==='order'){
+        orderNotes.push(j.reference||'');
+        for(const k of Object.keys(cart)) delete cart[k]; saveCart();
+        try{ sessionStorage.removeItem('zaiqa-order-req'); }catch(e){}
+      }
+    }catch(e){ left.push(Object.assign({},item,{last_error:e.message})); }
+  }
+  offSave(OFF_QUEUE_KEY,left); offSyncing=false; renderOfflineBanner();
+  if(synced) showToast('✓ '+synced+' offline draft'+(synced===1?'':'s')+' synced.'+(orderNotes.length?(' Order recorded '+(orderNotes[0]||'')+' — open Track order, then confirm with the restaurant on WhatsApp.'):'' ));
+  if(left.length) showToast(left.length+' draft'+(left.length===1?'':'s')+' could not sync yet — kept safely on this device.');
+  if(synced && typeof render==='function') render();
+};
+window.addEventListener('offline',()=>{ offOnline=false; renderOfflineBanner(); showToast('📴 Offline — showing your saved copy. Drafts will sync when you reconnect.'); });
+window.addEventListener('online',()=>{ offOnline=true; renderOfflineBanner(); showToast('Back online — syncing saved drafts…'); syncOfflineQueue(); });
+document.addEventListener('DOMContentLoaded',()=>{ renderOfflineBanner(); if(offOnline&&offQueue().length) syncOfflineQueue(); });
+function offlinePanel(){
+  const snap=offSnapshot(); const at=(snap.private&&snap.private.at)||snap.at||0; const q=offQueue();
+  const lines=me
+    ? (me.role==='customer'
+      ? 'Offline you can see your profile, saved places, cart draft and last orders, search saved restaurants/menus, and save an order draft. It syncs on reconnect — never shown as placed before that.'
+      : 'Offline you can see your own dashboard snapshot. Menu/detail edits save as drafts and sync on reconnect. Approvals, payments and order-status changes need internet.')
+    : 'Offline as a guest you can browse saved restaurants, menus, plans, download and help, search the saved copy, and keep a cart draft. Login, register and payment need internet; an order can only be saved as a draft.';
+  return `<div class="panel offline-panel"><h3>${offOnline?'Offline copy ready':'You are offline'}</h3><p class="muted">${esc(lines)}</p><p class="muted">Last updated on this device: <b>${esc(offStamp(at))}</b>. ${esc(offStaleNote(at))}${q.length?(' '+q.length+' draft(s) waiting to sync.'):''}</p></div>`;
+}
+
+
 const DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 const FALLBACK_IMG = 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80';
 // Generic category food photos (Unsplash, same licensed pattern as the
@@ -323,9 +665,9 @@ async function render(){
   // #app alone left the old hero visible on the new route (vendor direction).
   const hero0=document.getElementById('homeHero');
   const hash0=location.hash.replace(/^#\//,'')||'';
-  if(hero0) hero0.hidden = !(hash0==='' );
+  if(hero0) hero0.hidden = !(hash0.split('?')[0]==='' );
   const float0=document.getElementById('floatOrder');
-  if(float0 && hash0!=='') float0.hidden = true;
+  if(float0 && hash0.split('?')[0]!=='') float0.hidden = true;
   setActiveNav();
   // Title first: never leave the previous route's title during refreshMe().
   setSeo(SEO_TITLES[hash0.split('/')[0]]||'Zaiqa — Taste Pakistan');
@@ -344,7 +686,11 @@ async function render(){
   updateCartNav();
   setActiveNav(); syncHeaderHeight();
   const hash=location.hash.replace(/^#\//,'')||'';
-  const [route, param] = hash.split('/');
+  const [hashPath, hashQuery=''] = hash.split('?');
+  const [route, param] = hashPath.split('/');
+  if(route==='') applySearchParams(hashQuery);
+  const robotsMeta=document.querySelector('meta[name="robots"]');
+  if(robotsMeta) robotsMeta.setAttribute('content','index, follow, max-image-preview:large');
   // A search belongs to the home page: entering a vendor page drops it,
   // so a stale query can never override the vendor route.
   if(route==='vendor'){ state.q=''; const s=document.getElementById('topSearch'); if(s) s.value=''; }
@@ -369,7 +715,11 @@ async function render(){
     if(route==='account') return renderAccount();
     if(route==='track') return renderTrack();
     if(route==='cart') return await renderCartPage(my);
-    app.innerHTML='<p>Page not found. <a href="#/">Back to directory</a></p>';
+    if(route==='newsletter-confirm') return renderNewsletterToken('confirm',hashQuery);
+    if(route==='newsletter-unsubscribe') return renderNewsletterToken('unsubscribe',hashQuery);
+    setSeo('Page not found — Zaiqa');
+    if(robotsMeta) robotsMeta.setAttribute('content','noindex, follow');
+    paint(my, `<h1>Page not found</h1><div class="panel"><p>That page does not exist on Zaiqa. The link may be old or mistyped.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Plans &amp; pricing</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`);
   }catch(e){ paint(my, `<div class="err">${esc(e.message)}</div>`); }
 }
 async function loadVendors(over){
@@ -383,21 +733,68 @@ async function loadVendors(over){
   if(!r.ok) throw new Error(j.error||'Could not load restaurants. Check your connection and try again.');
   const list=(j.vendors||[]).map(normalizeVendor); if(!over) vendorsCache=list; return list;
 }
+// Search state lives in the URL (#/?q=nihari&city=Lahore&cat=Desi) so
+// results are shareable, bookmarkable and survive back/forward + app
+// update restarts. replaceState avoids a hashchange render loop.
+function searchQueryString(){
+  const p=new URLSearchParams();
+  if(state.q) p.set('q',state.q);
+  if(state.city) p.set('city',state.city);
+  if(state.cat) p.set('cat',state.cat);
+  if(state.openOnly) p.set('open','1');
+  if(state.sort) p.set('sort',state.sort);
+  const q=p.toString(); return q?('?'+q):'';
+}
+function syncSearchUrl(){
+  if((location.hash.replace(/^#\//,'')||'').split('?')[0]!=='') return;
+  try{ history.replaceState(null,'',location.pathname+location.search+'#/'+searchQueryString()); }catch(e){}
+}
+function applySearchParams(qs){
+  const p=new URLSearchParams(qs||'');
+  if(!qs){ // plain #/ (Home tap / back): search clears, city stays
+    state.q=''; state.cat=''; state.openOnly=false; state.sort=''; }
+  if(p.has('q')) state.q=(p.get('q')||'').slice(0,100);
+  if(p.has('cat')) state.cat=(p.get('cat')||'').slice(0,60);
+  if(p.has('city')&&prefs.location) state.city=(p.get('city')||'').slice(0,60);
+  if(p.has('open')) state.openOnly=p.get('open')==='1';
+  if(p.has('sort')) state.sort=['rating','reviews','name'].includes(p.get('sort'))?p.get('sort'):'';
+  const inp=document.getElementById('topSearch');
+  if(inp&&inp.value!==state.q) inp.value=state.q;
+  const ct=document.getElementById('deliverCityText');
+  if(ct) ct.textContent=state.city||'All Pakistan';
+  syncSearchClear();
+}
+function syncSearchClear(){
+  const b=document.getElementById('searchClear'), inp=document.getElementById('topSearch');
+  if(b) b.hidden=!(inp&&inp.value);
+}
 window.scrollToVendors=()=>{ const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth'}); };
 window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth',block:'center'}); } return false; };
-function goHome(){ if((location.hash.replace(/^#\//,'')||'')===''){ renderHome(); } else { location.hash='#/'; } }
+function goHome(){ syncSearchUrl(); if((location.hash.replace(/^#\//,'')||'').split('?')[0]===''){ renderHome(); } else { location.hash='#/'+searchQueryString(); } }
 // Clearing search/filters keeps the chosen city: city is a location
 // preference, not part of the search the user is clearing.
-window.clearSearch=()=>{ state.q=''; const s=document.getElementById('topSearch'); if(s)s.value=''; goHome(); };
+window.clearSearch=()=>{ state.q=''; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); goHome(); };
 window.clearFilters=()=>{ state.q=''; state.cat=''; state.openOnly=false; state.sort='';
-  const s=document.getElementById('topSearch'); if(s) s.value='';
+  const s=document.getElementById('topSearch'); if(s) s.value=''; syncSearchClear();
   goHome(); };
 window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; if(s)s.setAttribute('aria-busy','true'); scrollToResults=true;
   // Search results live on the home page: from any other page, go home
   // through the route instead of painting home content under a vendor URL
   // (which also left the page stuck when the URL never changed).
-  if((location.hash.replace(/^#\//,'')||'')===''){ renderHome(); } else { location.hash='#/'; } };
+  syncSearchClear();
+  if((location.hash.replace(/^#\//,'')||'').split('?')[0]===''){ syncSearchUrl(); renderHome(); } else { location.hash='#/'+searchQueryString(); } };
 document.getElementById('topSearch').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); applyFilters(); } });
+// Live search while typing (home page only, debounced): results update
+// without pressing Search; from other pages Enter/Search still goes home.
+let liveSearchTimer=null;
+document.getElementById('topSearch').addEventListener('input',e=>{
+  syncSearchClear();
+  if((location.hash.replace(/^#\//,'')||'').split('?')[0]!=='') return;
+  clearTimeout(liveSearchTimer);
+  liveSearchTimer=setTimeout(()=>{ state.q=e.target.value.trim(); syncSearchUrl(); renderHome(); },350);
+});
+const searchClearBtn=document.getElementById('searchClear');
+if(searchClearBtn) searchClearBtn.onclick=()=>clearSearch();
 async function buildCityMenu(){
   const menu=document.getElementById('cityMenu'); if(!menu) return;
   menu.innerHTML='<button type="button" onclick="setCity(\'\')">All Pakistan</button>';
@@ -471,7 +868,7 @@ function downloadPanel(){return `<div class="panel"><h3>Download / Install Zaiqa
 <p class="muted">Install Zaiqa Pakistan as an app on <b>PC / Windows / Mac</b>, <b>Android</b> or <b>iPhone</b>. It is a free web app (PWA) from this website — no app-store account needed, and updates arrive here automatically.</p>
 <p><button class="btn" type="button" data-install-btn onclick="installZaiqa()">⬇ Install Zaiqa app</button> <a class="btn" href="#/download" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">How to install</a></p>
 <p class="muted" style="font-size:13px">PC/Chrome/Edge: install icon in the address bar or menu → Install Zaiqa. Android Chrome: menu → Install app / Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>`;}
-function renderDownload(){paint(renderSeq,`<h1>Download Zaiqa Pakistan</h1>${downloadPanel()}
+function renderDownload(){paint(renderSeq,`<h1>Download Zaiqa Pakistan</h1>${offlinePanel()}${downloadPanel()}
 <div class="panel"><h3>PC / Windows / Mac</h3><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
 <div class="panel"><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
 <div class="panel"><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
@@ -549,14 +946,15 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   ${crossCity}
   <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="small ghost" type="button" onclick="setCity(\'\')">Search all Pakistan</button>':''}</p></div>`}</div>
   <div class="panel"><h3>Own a restaurant?</h3><p class="muted">See live <a href="#/offers">Plans &amp; pricing</a> — register as “I own a restaurant”, choose a plan, and go public after approval.</p><p><a class="btn" href="#/offers">Plans &amp; pricing</a></p></div>
+  ${offlinePanel()}
   ${downloadPanel()}
   <div class="panel"><h3>Stay in the loop</h3><p class="muted">New restaurants and food updates, now and then.</p><form onsubmit="subscribe(event)"><label>Email</label><input name="email" type="email" required placeholder="you@example.com"><button class="btn" style="margin-top:10px">Subscribe</button><span id="nlMsg" class="muted"></span></form>
-  <p class="muted" style="font-size:13px">No spam. <a href="#" onclick="unsubscribe(event)">Unsubscribe</a> any time with the same email.</p></div>`);
+  <p class="muted" style="font-size:13px">No spam. We email a confirmation link first — nobody can subscribe or unsubscribe your email for you. <a href="#" onclick="unsubscribe(event)">Unsubscribe</a> any time.</p></div>`);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 
-window.setSort=(val)=>{ state.sort=val||''; renderHome(); };
-window.toggleOpenOnly=()=>{ state.openOnly=!state.openOnly; renderHome(); };
+window.setSort=(val)=>{ state.sort=val||''; syncSearchUrl(); renderHome(); };
+window.toggleOpenOnly=()=>{ state.openOnly=!state.openOnly; syncSearchUrl(); renderHome(); };
 window.toggleSave=async(id, ev)=>{
   if(ev) ev.preventDefault();
   // Clear message, not a silent bounce: say why login is needed. The
@@ -568,14 +966,15 @@ window.toggleSave=async(id, ev)=>{
     return;
   }
   try{
-    if(savedIds.has(id)){ await api('DELETE','/api/saved',{vendor_id:id}); savedIds.delete(id); }
-    else { await api('POST','/api/saved',{vendor_id:id}); savedIds.add(id); }
+    let saveRes;
+    if(savedIds.has(id)){ saveRes=await api('DELETE','/api/saved',{vendor_id:id}); savedIds.delete(id); }
+    else { saveRes=await api('POST','/api/saved',{vendor_id:id}); savedIds.add(id); }
     const on=savedIds.has(id);
     document.querySelectorAll('[data-save-id="'+id+'"]').forEach(b=>{
       b.classList.toggle('saved',on); b.textContent=on?'♥':'♡';
       b.setAttribute('aria-pressed',String(on));
       b.title=on?'Saved — tap to remove':'Save this place'; });
-    showToast(on?'Saved to your places ♥':'Removed from saved places');
+    showToast(saveRes&&saveRes.queued?saveRes.note:(on?'Saved to your places ♥':'Removed from saved places'));
     if((location.hash.replace(/^#\//,'')||'')==='saved') render();
   }catch(e){ showToast(e.message); }
 };
@@ -625,8 +1024,8 @@ function renderCartBar(){
   const prev={}; ['ordName','ordPhone','ordAddress','ordNotes','ordPay'].forEach(id=>{ const el=document.getElementById(id); if(el) prev[id]=el.value; });
   let block='';
   if(v.is_sample) block='<p><b>Sample listing</b> — not a real restaurant, so ordering is off.</p>';
-  else if(!v.open_now) block=`<p><b>${esc(vendorStatus(v).text)}</b>. You can browse the menu and order when it is open.</p>`;
-  else if(!v.delivery_enabled) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
+  else if(!v.open_now && offOnline) block=`<p><b>${esc(vendorStatus(v).text)}</b>. You can browse the menu and order when it is open.</p>`;
+  else if(!v.delivery_enabled && offOnline) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
   else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
   const cartItems=(window.__menu||[]).filter(m=>cart[m.id]).map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartRemove(${m.id})">Remove</button></span></div>`).join('');
   bar.innerHTML=`<div style="flex:1;min-width:260px"><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = <b>PKR '+(total+fee)+'</b>':''}</b>
@@ -641,7 +1040,7 @@ function renderCartBar(){
     <input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>`}
   <div id="ordMsg" aria-live="polite"></div></div>
-  ${block?'':`<button class="btn" id="ordBtn" onclick="placeWhatsAppOrder()">Order on WhatsApp</button>`}
+  ${block?'':`<button class="btn" id="ordBtn" onclick="placeWhatsAppOrder()">${offOnline?'Order on WhatsApp':'📴 Save order draft — send when online'}</button>`}
   <button class="small ghost" onclick="cartClear()">Clear</button>`;
   bar.hidden=false;
 }
@@ -671,6 +1070,7 @@ window.placeWhatsAppOrder=async()=>{
       payment_method:document.getElementById('ordPay').value })});
     const j=await r.json();
     if(!r.ok){ if(msg) msg.innerHTML='<p>'+esc(j.error||'Order could not be placed.')+'</p>'; return; }
+    if(j.queued){ if(msg) msg.innerHTML='<p>'+esc(j.note||'Saved as an order draft — NOT placed yet.')+'</p><p class="muted">Your cart stays saved. When you reconnect it will be sent once, then you confirm with the restaurant on WhatsApp.</p>'; return; }
     if(msg) msg.innerHTML=(j.duplicate
         ?'<p>✅ This order was already recorded — no second order was created.</p>'
         :'<p>✅ Order recorded — <b>not confirmed yet</b>. Open WhatsApp below and press Send; the restaurant confirms availability, price and delivery there.</p>')
@@ -744,7 +1144,7 @@ window.reportListing=async(vendorId, type, menuItemId)=>{
     {key:'message', label: type==='wrong_price' ? 'What is wrong with this price? (e.g. listed PKR 450, counter charges PKR 500)' : 'Tell us what is wrong (5-500 characters)', type:'textarea', required:true, placeholder:'e.g. listed PKR 450, counter charges PKR 500'},
   ], 'Send report');
   if(!vals) return;
-  try{ await api('POST','/api/reports',{vendor_id:vendorId, menu_item_id:menuItemId||undefined, type:vals.type, message:vals.message}); alert('Thanks — we\'ll take a look.'); }
+  try{ const rj=await api('POST','/api/reports',{vendor_id:vendorId, menu_item_id:menuItemId||undefined, type:vals.type, message:vals.message}); alert(rj.queued?rj.note:'Thanks — we\'ll take a look.'); }
   catch(e){ alert(e.message); }
 };
 window.shareVendor=async(id)=>{ const url=location.origin+'/#/vendor/'+id;
@@ -756,14 +1156,34 @@ async function renderSaved(my){ my = my ?? ++renderSeq;
   const j=await api('GET','/api/saved');
   const list=(j.vendors||[]).map(normalizeVendor);
   const details=list.map(v=>({priceText:v.price_from_pkr==null?'Prices on menu page':('PKR '+v.price_from_pkr+(v.price_to_pkr&&v.price_to_pkr!==v.price_from_pkr?(' – '+v.price_to_pkr):''))}));
-  paint(my, `<h1>Saved places</h1><p class="muted">Your favourite restaurants — tap the heart again on any card to remove it.</p>
+  paint(my, `<h1>Saved places</h1>${offlinePanel()}`+`<p class="muted">Your favourite restaurants — tap the heart again on any card to remove it.</p>
   <div class="grid">${list.length?list.map((v,i)=>vendorCard(v, details[i].priceText, '')).join(''):'<p class="muted">Nothing saved yet. Tap ♡ on any restaurant to save it here.</p>'}</div>`);
 }
 window.unsubscribe=async(e)=>{ e.preventDefault();
-  const vals=await openFormModal('Unsubscribe from Zaiqa emails', [{key:'email', label:'Email to unsubscribe', type:'text', required:true, placeholder:'you@example.com'}], 'Unsubscribe');
+  const vals=await openFormModal('Unsubscribe from Zaiqa emails', [{key:'email', label:'Email to unsubscribe — we email a confirmation link to that address first, so nobody can unsubscribe someone else', type:'text', required:true, placeholder:'you@example.com'}], 'Email me the link');
   if(!vals) return;
-  try{ await api('DELETE','/api/newsletter',{email:vals.email}); alert('Unsubscribed. You will not get Zaiqa newsletter emails.'); }
+  try{ const j=await api('DELETE','/api/newsletter',{email:vals.email}); alert(j.note||'Check your email to confirm unsubscribing.'); }
   catch(err){ alert(err.message); } };
+function renderNewsletterToken(kind,qs){
+  const p=new URLSearchParams(qs||'');
+  const email=p.get('email')||'', token=p.get('token')||'';
+  setSeo(kind==='confirm'?'Confirm newsletter signup — Zaiqa':'Confirm newsletter unsubscribe — Zaiqa');
+  app.innerHTML=`<h1>${kind==='confirm'?'Confirm your signup':'Confirm unsubscribe'}</h1><div class="panel">
+  <p>${kind==='confirm'
+    ?'Tap below to subscribe <b>'+esc(email)+'</b> to the Zaiqa newsletter. If you did not ask for this, just close this page — nothing happens.'
+    :'Tap below to unsubscribe <b>'+esc(email)+'</b> from the Zaiqa newsletter. If you did not ask for this, just close this page — nothing changes.'}</p>
+  <button class="btn" type="button" id="nlTokenBtn">${kind==='confirm'?'Yes, subscribe me':'Yes, unsubscribe me'}</button>
+  <span id="nlTokenMsg" class="muted"></span></div>`;
+  document.getElementById('nlTokenBtn').onclick=async()=>{
+    const btn=document.getElementById('nlTokenBtn'), msg=document.getElementById('nlTokenMsg');
+    btn.disabled=true;
+    try{ const j=kind==='confirm'
+        ?await api('POST','/api/newsletter/confirm',{email,token})
+        :await api('POST','/api/newsletter/unsubscribe',{email,token});
+      msg.textContent=' ✓ '+(j.note||'Done.'); }
+    catch(err){ msg.textContent=' ✗ '+err.message; btn.disabled=false; }
+  };
+}
 window.subscribe=async(e)=>{ e.preventDefault(); const email=e.target.email.value;
   try{ const j=await api('POST','/api/newsletter',{email}); document.getElementById('nlMsg').textContent=' ✓ '+(j.message||j.note||'Subscribed.'); }
   catch(err){ document.getElementById('nlMsg').textContent=' ✗ '+err.message; } };
@@ -793,8 +1213,9 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   paint(my, `
   ${cartElsewhere?`<div class="panel" role="status"><b>Your cart is from ${esc(cartVendorName||'another restaurant')}.</b> <span class="muted">It is kept as-is. Adding a dish here will ask before clearing it.</span> <a class="btn" href="#/cart">View cart</a> <button class="small ghost" type="button" onclick="cartSwitchClear(${v.id})">Clear it and order here</button></div>`:''}
   <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
-    <div class="map-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span> Loading map…</div>
-    <iframe src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
+    <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
+    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
+    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></div>
     <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps below.</div>
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
@@ -834,7 +1255,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     ${v.delivery_enabled?`<div class="card"><div class="num">${v.ratings.delivery??'—'}</div><div class="lbl">Delivery</div></div>`:''}
   </div>`:''}
   <div class="panel"><div class="menu-head"><h3>Menu</h3>${v.is_sample?'<button class="btn whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':v.delivery_enabled&&v.open_now&&v.delivery_phone?'<button class="btn whatsapp-btn" type="button" onclick="directWhatsAppOrder()">💬 Direct WhatsApp order</button>':'<button class="btn whatsapp-btn" type="button" disabled>'+(!v.open_now?(vendorStatus(v).kind==='unknown'?'💬 WhatsApp order — hours not set':'💬 WhatsApp order — closed now'):!v.delivery_enabled?'💬 WhatsApp order — no delivery':'💬 WhatsApp number not listed')+'</button>'}</div>
-  <p class="muted">${v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Tap Direct WhatsApp order on a dish, fill your details, then send. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
+  <p class="muted">${v.menu_not_saved?'This menu was not saved on this device yet — connect once to save it for offline.':v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Tap Direct WhatsApp order on a dish, fill your details, then send. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
   ${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<button class="small whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>${v.delivery_enabled&&v.open_now&&v.delivery_phone?`<button class="small whatsapp-btn" type="button" onclick="directWhatsAppOrder(${m.id})">💬 WhatsApp order</button>`:''}`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
@@ -854,6 +1275,13 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   renderCartBar();
 }
 
+window.loadVendorMap=(btn)=>{
+  const wrap=btn.closest('.map-wrap'); if(!wrap) return;
+  const frame=wrap.querySelector('iframe'), loading=wrap.querySelector('.map-loading');
+  if(loading) loading.hidden=false;
+  btn.closest('.map-consent').remove();
+  if(frame&&frame.dataset.src) frame.src=frame.dataset.src;
+};
 window.cartSwitchClear=(vid)=>{ for(const k of Object.keys(cart)) delete cart[k];
   cartVendorId=vid; cartVendorName=(window.__vendor&&window.__vendor.name)||''; saveCart();
   showToast('Old cart cleared — add dishes from this restaurant.'); render(); };
@@ -890,8 +1318,8 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   const cta=!me?{href:'#/register',label:'Register restaurant'}
     :me.role==='manager'?{href:'#/account',label:'Choose in Profile'}
     :{href:'#/register',label:'Register restaurant'};
-  paint(my, `<h1>Plans &amp; pricing</h1>
-  <p class="muted">Live prices for restaurants. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
+  paint(my, `<h1>Plans &amp; pricing</h1>${offlinePanel()}
+  <p class="muted">Live prices for restaurants${offOnline?'':' — offline, showing the saved copy from this device'}. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
   <div class="deals-row">${Object.entries(plans).map(([n,pl])=>dealCard(n,pl.price,pl.days,dealTaglines[n]||n,pl.description,cta)).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
@@ -915,7 +1343,7 @@ function renderAccount(){
     :me.role==='manager'?'<a class="btn" href="#/manager">Restaurant dashboard</a>'
     :me.role==='staff'?'<a class="btn" href="#/manager">Staff dashboard</a>':'';
   const sel=(v,cur)=>v===cur?' selected':'';
-  app.innerHTML=`<h1>Profile</h1>
+  app.innerHTML=`<h1>Profile</h1>${offlinePanel()}
   <div class="panel"><h3>${esc(me.name)}</h3>
   <p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}${me.phone?' · '+esc(me.phone):''}</p>
   <p>${dashLink} ${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> <a class="btn" href="#/track">Track order</a>':''}</p></div>
@@ -1016,11 +1444,11 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   const prev=window.__cartForm||{};
   let block='';
   if(v.is_sample) block='<p><b>Sample listing</b> — not a real restaurant, so ordering is off.</p>';
-  else if(!v.open_now) block=`<p><b>${esc(vendorStatus(v).text)}</b>. You can keep this cart and order when it is open.</p>`;
-  else if(!v.delivery_enabled) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
+  else if(!v.open_now && offOnline) block=`<p><b>${esc(vendorStatus(v).text)}</b>. You can keep this cart and order when it is open.</p>`;
+  else if(!v.delivery_enabled && offOnline) block='<p><b>No delivery</b> — dine-in / takeaway only. Please call the restaurant to confirm before going.</p>';
   else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
   const lineHtml=lines.map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartPageQty(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartPageQty(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartPageRemove(${m.id})">Remove</button></span></div>`).join('');
-  paint(my, `<h1>Your cart</h1>
+  paint(my, `<h1>Your cart</h1>${offlinePanel()}
   <div class="panel"><h3><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
   <div class="cart-lines">${lineHtml}</div>
   <p><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = PKR '+(total+fee):''}</b></p>
@@ -1035,13 +1463,16 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
     <input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>
   <div id="ordMsg" aria-live="polite"></div>
-  <p><button class="btn" id="ordBtn" type="button" onclick="placeWhatsAppOrder()">Order on WhatsApp</button></p>`}
+  <p><button class="btn" id="ordBtn" type="button" onclick="placeWhatsAppOrder()">${offOnline?'Order on WhatsApp':'📴 Save order draft — send when online'}</button></p>`}
   <p><a class="small ghost" href="#/vendor/${v.id}">Continue shopping</a>
   <a class="small ghost" href="#/track">Track order</a>
   <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
 }
 function renderTrack(){
-  app.innerHTML=`<h1>Track your order</h1><div class="panel"><p class="muted">Enter the reference, your mobile number and the tracking code shown when you ordered. Signed-in customers can also see status in Profile → My orders.</p>
+  const snapT=offSnapshot(); const privT=offPrivateData();
+  const lastOrders=privT&&privT.orders&&Array.isArray(privT.orders.orders)?privT.orders.orders.slice(0,5):[];
+  const trackSnap=!offOnline?`<div class="panel"><h3>Last saved order status</h3>${snapT.track?`<p><b>${esc(snapT.track.reference||'')}</b> — ${esc(snapT.track.vendor_name||'')} — <b>${esc(statusLabel(snapT.track))}</b></p>`:''}${lastOrders.length?lastOrders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No saved orders on this device yet.</p>'}<p class="muted">Last updated: ${esc(offStamp((privT&&privT.at)||snapT.track_at||snapT.at||0))}. ${esc(offStaleNote((privT&&privT.at)||snapT.at||0))} Live tracking needs internet.</p></div>`:'';
+  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Enter the reference, your mobile number and the tracking code shown when you ordered. Signed-in customers can also see status in Profile → My orders.</p>
   <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" required>
   <label>Mobile number used for the order</label><input name="phone" required placeholder="03xxxxxxxxx">
   <label>Tracking code</label><input name="tracking_code" required>
@@ -1067,7 +1498,7 @@ window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const b
 // Full legal pages also live as standalone URLs for app stores:
 // /privacy.html, /terms.html, /delete-account.html (same date/content).
 function renderPrivacy(){ renderStatic('Privacy Policy',`
-<p class="muted">Last updated: 2026-12-29 · Full page: <a href="/privacy.html">privacy.html</a></p>
+<p class="muted">Last updated: 2026-12-30 · Full page: <a href="/privacy.html">privacy.html</a></p>
 <p>Zaiqa does not sell your personal data and has no advertising or third-party analytics trackers.</p>
 <p>Zaiqa is operated by <b>Muhammad Hashir</b>, Pakistan. Privacy/support: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> or the <a href="#/contact">Contact form</a> (we aim to reply within 7 days).</p>
 <h3>What we collect and why</h3>
@@ -1075,17 +1506,17 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <li><b>Account:</b> name, email, optional contact number you add in Settings, role, status and your theme/language/location/notifications preferences. Passwords and emailed codes/tokens are stored only as salted hashes, never in plain text.</li>
 <li><b>Sessions:</b> hashed session token in an HttpOnly cookie, up to 7 days, revoked on logout, password change/reset, suspension or account deletion.</li>
 <li><b>Orders:</b> name, mobile, delivery address, instructions, dishes, totals and payment method are recorded, then sent to the restaurant as a WhatsApp message for confirmation. Zaiqa takes no online payment. Guest orders are not linked to your account; orders placed while signed in are linked so they appear in My orders.</li>
-<li><b>Contact / newsletter:</b> name, email, subject and message; newsletter email only if you subscribe.</li>
+<li><b>Contact / newsletter:</b> name, email, subject and message; newsletter email only if you subscribe and tap the emailed confirmation link (double opt-in; links expire in 48 hours, tokens stored hashed).</li>
 <li><b>Saved places, reviews, flags, listing reports, notifications:</b> linked to your account where you were signed in; reviews show publicly without your name.</li>
 <li><b>Restaurant data:</b> business details, menu, hours, halal status, gallery photos, certificates and subscription payment references/proofs managers submit. Proofs/certificates are private (owner + uploader only).</li>
 <li><b>Abuse prevention:</b> a one-way hash of your IP address with action type/time for rate-limiting, pruned after about 24 hours — not your raw IP.</li>
-<li><b>On your device:</b> cart, chosen city and theme/language/location/notifications preferences in localStorage; clear browser/app data to remove them. No advertising cookies.</li>
+<li><b>On your device:</b> cart, chosen city, theme/language/location/notifications preferences, an offline copy (restaurants/menus/plans for guests; your own profile, saved places, last orders and dashboard snapshot when signed in) and any offline drafts waiting to sync, in localStorage. The offline copy is cleared on logout/account deletion; clear browser/app data to remove everything. No advertising cookies.</li>
 </ul>
 <p>Zaiqa does not collect precise device location, contacts, camera or microphone data, and asks for no camera/location/notification permission. A delivery address is only what you type.</p>
 <h3>Sharing</h3>
-<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). We may disclose data if required by law. We never sell it or share it for advertising.</p>
+<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). Restaurant maps do not load automatically: tapping “Show map” loads Google Maps, which receives your IP/browser details and the restaurant area under Google's policy; Zaiqa sends Google no account, cart or order details. We may disclose data if required by law. We never sell it or share it for advertising.</p>
 <h3>Security and retention</h3>
-<p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. Order records and contact messages are kept up to 12 months, manager payment proofs/certificates up to 2 years after the plan ends (or until the manager deletes their account), audit entries up to 24 months, and backups rotate out within 30 days — full detail on the <a href="/privacy.html">privacy page</a>.</p>
+<p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. Order records and contact messages are kept up to 12 months, unconfirmed newsletter signups are deleted when their 48-hour link expires, unattached uploads are deleted after 7 days, manager payment proofs/certificates up to 2 years after the plan ends (or until the manager deletes their account), audit entries up to 24 months, and backups rotate out within 30 days. Periods are maximums, removed in periodic operator reviews or sooner on request — full detail on the <a href="/privacy.html">privacy page</a>.</p>
 <h3>Delete your account</h3>
 <p>Customers, staff and managers: <b>Profile → Delete my account</b> with password + typing DELETE. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. A manager's listings are unassigned and taken offline (not deleted, not left public) with staff access removed, and their payments/certificates are deleted. Guest order records are not linked to accounts; signed-in orders are linked for My orders but not auto-deleted, and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. See <a href="/delete-account.html">account deletion</a>.</p>
 <h3>Your rights</h3>
@@ -1107,7 +1538,7 @@ function renderTerms(){ renderStatic('Terms of Use',`
 <h3>Fair use and liability</h3>
 <p>Do not scrape, overload, attack or misuse the service or access others' accounts/private files. Zaiqa is provided “as is” without guarantee that a restaurant is open or details are error-free; confirm important details with the restaurant. To the extent allowed by law, Zaiqa is not liable for restaurants' food, delivery or payment handling.</p>`); }
 function renderContact(){
-  app.innerHTML=`<h1>Contact Zaiqa</h1><div class="panel"><p>Support email: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> — or send the form below and we aim to reply within 7 days.</p><form onsubmit="sendContact(event)">
+  app.innerHTML=`<h1>Contact Zaiqa</h1>${offlinePanel()}<div class="panel"><p>Support email: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> — or send the form below and we aim to reply within 7 days.</p><form onsubmit="sendContact(event)">
   <label>Name</label><input name="name" required><label>Email</label><input name="email" type="email" required>
   <label>Subject</label><input name="subject" required><label>Message (10+ characters)</label><textarea name="message" rows="4" required></textarea>
   <button class="btn" style="margin-top:10px">Send message</button><span id="cMsg" class="muted"></span></form></div>`;
@@ -1140,8 +1571,8 @@ function signedInNotice(){
 }
 async function renderLogin(){
   const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({}));
-  const codeCopy=health.email_configured?'We\'ll email you a login code to finish signing in.':'Sign in with your email and password.';
-  app.innerHTML=`<h1>Log in</h1>${signedInNotice()}<div class="panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
+  const codeCopy=!offOnline?'📴 You are offline — login needs internet. If you signed in on this device before, your saved profile opens from Profile. Guests can browse saved restaurants, menus and plans meanwhile.':health.email_codes_available?'We\'ll email you a login code to finish signing in.':'Sign in with your email and password.';
+  app.innerHTML=`<h1>Log in</h1>${offlinePanel()}${signedInNotice()}<div class="panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
   <label>Email</label><input name="identifier" type="email" required placeholder="you@example.com">
   <label>Password</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
@@ -1202,7 +1633,7 @@ window.doLoginVerify=async(e,email)=>{ e.preventDefault();
   try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value}); csrfToken=j.csrf_token||csrfToken;
     location.hash='#/account';
   }catch(err){ alert(err.message); } };
-async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_configured;
+async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_codes_available;
   app.innerHTML=`<h1>Forgot password</h1><div class="panel"><form onsubmit="doForgot(event)">
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
   <button class="btn" style="margin-top:10px">Email me a reset link</button><span id="fpMsg" class="muted"></span></form>
@@ -1229,8 +1660,8 @@ window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelec
     document.getElementById('rpMsg').innerHTML=' ✓ '+esc(j.note||'Password reset.')+' <a href="#/login">Log in</a>'; f.reset();
   }catch(err){ document.getElementById('rpMsg').textContent=' ✗ '+err.message; }
   finally{ btn.disabled=false; } };
-async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_configured;
-  app.innerHTML=`<h1>Register</h1>${signedInNotice()}
+async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_codes_available;
+  app.innerHTML=`<h1>Register</h1>${offlinePanel()}${signedInNotice()}${offOnline?'':'<p class="err">📴 Register needs internet and an emailed code. Guests can browse saved restaurants, menus and plans offline meanwhile.</p>'}
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="regChoice('manager')">I own a restaurant</button></p>
@@ -1315,7 +1746,7 @@ let dashAdmin = 'overview', dashMgr = 'overview';
 let adminData = null, adminMy = 0, mgrData = null, mgrMy = 0, mgrPlans = null;
 
 function dashShell(title, sub, items, active, goFn, content){
-  return `<div class="dash-wrap"><div class="dash-head"><h1>${esc(title)}</h1><p class="muted">${esc(sub)}</p></div>
+  return `<div class="dash-wrap">${offlinePanel()}<div class="dash-head"><h1>${esc(title)}</h1><p class="muted">${esc(sub)}</p></div>
   <div class="dash"><aside class="dash-side" role="tablist" aria-label="Dashboard sections">${items.map(it=>`<button type="button" role="tab" aria-selected="${it[0]===active}" ${it[0]===active?'aria-current="page"':''} class="${it[0]===active?'active':''}" onclick="${goFn}('${it[0]}')"><span class="dot"></span><span class="dash-tab-label">${esc(it[1])}</span>${it[2]?` <span class="side-count">${it[2]}</span>`:''}</button>`).join('')}</aside>
   <div class="dash-main">${content}</div></div></div>`;
 }
@@ -1329,8 +1760,8 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }
     const chosenS=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const sv=normalizeVendor((j0.vendors||[]).find(v=>Number(v.id)===chosenS)||(j0.vendors||[])[0]);
     if(!sv){ paint(my, '<p>No vendor assigned to your staff account yet. Ask your manager.</p>'); return; }
-    const ordJ=await api('GET','/api/manager/order-intents').catch(()=>({order_intents:[]}));
-    const myOrders=(ordJ.order_intents||[]).filter(o=>Number(o.vendor_id)===Number(sv.id));
+    const ordJ=await api('GET','/api/manager/order-intents?vendor_id='+sv.id+'&limit=100').catch(()=>({order_intents:[]}));
+    const myOrders=ordJ.order_intents||[];
     const nextOf={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'};
     const ordersHtml=`<div class="panel"><h3>Orders — ${esc(sv.name)}</h3><p class="muted">Update each order as it moves. The customer sees the new status in My orders / Track order.</p>${myOrders.length?myOrders.map(o=>`<p><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> ${nextOf[o.status]?`<button class="small" onclick="orderNext(${o.id},'${nextOf[o.status]}')">Mark ${nextOf[o.status].replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="orderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join(''):'<p class="muted">No orders yet. New WhatsApp orders will appear here.</p>'}</div>`;
     const menuHtml = `<div class="panel"><h3>Menu availability — ${esc(sv.name)}</h3><p class="muted">Staff can change dish availability and order status for the assigned restaurant only.</p>${sv.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" aria-pressed="${m.available}" onclick="staffToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button></span></div>`).join('')}</div>`;
@@ -1345,8 +1776,8 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
   const chosen=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const mv=normalizeVendor((jv.vendors||[]).find(v=>Number(v.id)===chosen)||(jv.vendors||[])[0]); if(mv) mv._all=(jv.vendors||[]).map(x=>({id:x.id,name:x.name}));
   const j={vendor:mv};
   if(mv){
-    const ordJ=await api('GET','/api/manager/order-intents').catch(()=>({order_intents:[]}));
-    mv.orders=(ordJ.order_intents||[]).filter(x=>Number(x.vendor_id)===Number(mv.id));
+    const ordJ=await api('GET','/api/manager/order-intents?vendor_id='+mv.id+'&limit=100').catch(()=>({order_intents:[]}));
+    mv.orders=ordJ.order_intents||[];
     const [payJ,certJ]=await Promise.all([
       api('GET','/api/manager/payments').catch(()=>({payments:[]})),
       api('GET','/api/manager/certificates').catch(()=>({certificates:[]}))]);
@@ -1424,7 +1855,7 @@ function paintManager(){
   <label>Dish photo (PNG/JPEG/WebP, under 5 MB, optional)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
   <label><input type="checkbox" name="available" style="width:auto" checked> Available now</label>
   <button class="btn" style="margin-top:10px">Add item</button><span id="menuMsg" class="muted"></span></form>
-  <h4>Menu</h4>${v.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" aria-pressed="${m.available}" onclick="mgrToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button> <button class="small danger" onclick="mgrDelete(${m.id})">Delete</button></span></div>`).join('')}</div>`,
+  <h4>Menu</h4><p class="muted">Edit fixes a dish name, price, category or description in place — no need to delete and re-add it.</p>${v.menu.length?v.menu.map(m=>`<div class="menu-item"><span><b>${esc(m.name)}</b> — PKR ${m.price_pkr}${m.category?(' · '+esc(m.category)):''}${m.description?('<br><span class="muted">'+esc(m.description)+'</span>'):''}</span><span>${m.available?'Available':'Unavailable'} <button class="small" type="button" onclick="mgrEdit(${m.id})">Edit</button> <button class="small" aria-pressed="${m.available}" onclick="mgrToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button> <button class="small danger" onclick="mgrDelete(${m.id})">Delete</button></span></div>`).join(''):'<p class="muted">No dishes yet — add your first dish above.</p>'}</div>`,
   payments:`<div class="panel"><h3>Subscription payment</h3><form onsubmit="payPlan(event,${v.id})">
     <div class="row"><div><label>Plan</label><select name="plan" ${hasPlans?'':'disabled'}>${hasPlans?Object.keys(plansJ.plans).map(n=>`<option>${esc(n)}</option>`).join(''):'<option>No plans published</option>'}</select></div>
     <div><label>Method</label><select name="method" ${plansJ&&plansJ.methods&&plansJ.methods.length?'':'disabled'}>${(plansJ&&plansJ.methods||[]).map(m=>`<option>${esc(m)}</option>`).join('')||'<option>No methods published</option>'}</select></div>
@@ -1492,6 +1923,24 @@ function paintManager(){
       await api('POST','/api/manager/vendors/'+v.id+'/menu',body); renderManager(); }
     catch(err){ const m=document.getElementById('menuMsg'); if(m) m.textContent=' ✗ '+err.message; else alert(err.message); } };
   window.mgrToggle=async(id,avail)=>{ await api('PATCH','/api/manager/vendors/'+v.id+'/menu',{menu_item_id:id,available:!!avail}); renderManager(); };
+  window.mgrEdit=async(id)=>{
+    const m=(v.menu||[]).find(x=>Number(x.id)===Number(id)); if(!m) return;
+    const vals=await openFormModal('Edit dish', [
+      {key:'name', label:'Dish name', type:'text', required:true, value:m.name},
+      {key:'price_pkr', label:'Price (PKR)', type:'text', required:true, value:String(m.price_pkr)},
+      {key:'category', label:'Category (e.g. Karahi)', type:'text', value:m.category||''},
+      {key:'description', label:'Description', type:'textarea', value:m.description||''},
+      {key:'available', label:'Availability', type:'select', value:m.available?'1':'0',
+       options:[{value:'1',label:'Available now'},{value:'0',label:'Unavailable'}]},
+    ], 'Save dish');
+    if(!vals) return;
+    const price=Number(vals.price_pkr);
+    if(!Number.isInteger(price)||price<0){ alert('Price must be a whole number of PKR (0 or more).'); return; }
+    try{ await api('PATCH','/api/manager/vendors/'+v.id+'/menu',{menu_item_id:id,
+        name:vals.name,price_pkr:price,category:vals.category,
+        description:vals.description,available:vals.available==='1'});
+      showToast('Dish updated ✓'); renderManager(); }
+    catch(err){ alert(err.message); } };
   window.mgrDelete=async(id)=>{ const vals=await openFormModal('Delete this dish from the menu?', [], 'Delete'); if(!vals) return; await api('DELETE','/api/manager/vendors/'+v.id+'/menu',{menu_item_id:id}); renderManager(); };
   window.addCert=async(e,id)=>{ e.preventDefault(); const f=e.target;
     try{ const body={cert_type:f.cert_type.value,vendor_id:id};

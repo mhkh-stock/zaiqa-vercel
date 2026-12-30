@@ -63,10 +63,10 @@ npm run build   # verify files/syntax/no secrets (Vercel build command)
    migration once against it: `DATABASE_URL=... node scripts/migrate.mjs`
    (seeds plans + 2 SAMPLE vendors; no accounts). Until this is done the
    site shell loads but listings/accounts return 503 — by design, and
-   `/health` shows `db_configured:false` if the variable is missing.
+   public `/health` stays minimal (operator flags are owner-session only).
 4. Set `ADMIN_EMAIL` + generated `ADMIN_SETUP_TOKEN` in Vercel, redeploy, open `/#/admin-setup` and set the admin password there; then delete the token env and redeploy. Brevo vars enable email OTP/reset.
    Safe to deploy before this: admin/OTP fail closed.
-5. Verify live: `/health` flags, homepage + SAMPLE labels, dish search,
+5. Verify live: `/health` ok, homepage + SAMPLE labels, dish search,
    vendor page hours/open-now, register (OTP email arrives) or honest
    503 without Brevo, owner sign-in + OTP, manager setup, payment submit
    → approve → approve again = 409, order intent totals + WhatsApp link, SAMPLE order blocked, mobile layout.
@@ -448,6 +448,60 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
 ## v1.4.14 (2026-12-29) Direct WhatsApp + centred map
 - Menu shows a visible Direct WhatsApp order button (and per-dish WhatsApp order); sample/closed/no-delivery states are honestly disabled.
 - Restaurant page opens with Google Map centred on the restaurant; sample listings show city area only, labelled not a real location.
+
+## v1.4.20 (2026-12-30) Round-2 P2 audit fixes + offline requirements
+- Offline by role: a new/guest user offline sees the saved home,
+  restaurants, menus, plans, download/help, searches the saved copy
+  and keeps a local cart draft; login/register/payment need internet
+  and an order can only be saved as a queued draft. A permanent
+  signed-in customer offline sees their saved profile, saved places,
+  cart and last orders/track snapshot, can edit the cart and queue an
+  order intent that syncs on reconnect (never shown as placed before
+  the server records it). Manager/staff/admin offline see their own
+  dashboard snapshot; menu/detail/hours edits queue as drafts, while
+  approvals, payments and order-status changes are blocked offline.
+  Everything saved shows a last-updated stamp and a stale warning;
+  snapshots clear on logout/account deletion. The service worker
+  caches only public API copies, never private account/dashboard data.
+- Manager orders/reports/update-requests are queried per vendor (with
+  `vendor_id`/`limit`/`before_id` pagination on orders) instead of
+  "latest 200 platform-wide then filter", which at scale pushed a
+  manager's own orders out of the window.
+- Upload orphans: blob rolled back if the metadata insert fails;
+  unattached own uploads older than 7 days are pruned on new upload;
+  `DELETE /api/uploads` removes an unattached file (409 while still
+  referenced); deleting a dish or replacing its photo cleans the old
+  upload when nothing else references it.
+- Cache: every API JSON response is `Cache-Control: no-store` (+ Vary
+  Cookie/Authorization), and Vercel headers set no-store on `/api/*`,
+  `/health` and `/version.json` — auth/manager/admin payloads with
+  personal data are never shared-cacheable.
+- HEAD works on the API (GET headers, empty body, Content-Length),
+  including `/health` and `/api/version`.
+- Health leak closed: public `/health` returns only ok/app/ordering/
+  email_codes_available; admin-setup/db/dev-code flags are owner-only.
+- Newsletter double opt-in: subscribe/unsubscribe need the emailed
+  48-hour token (hashed at rest, hash-fragment link) or the signed-in
+  owner of the address — nobody can subscribe/unsubscribe someone
+  else. Pending/unsubscribe flows have confirm pages in the app.
+- Menu edit UI: managers edit dish name/price/category/description/
+  availability in place (PATCH API already existed); no delete+re-add.
+- Search: live-as-you-type on home (350ms debounce), clear × in the
+  pill, and state in the URL (`#/?q=&city=&cat=&open=1&sort=`) so
+  results are shareable and survive back/forward and update restarts.
+- Soft-404 closed: the SPA catch-all rewrite is gone (hash routing
+  needs no server fallback); unknown paths serve `public/404.html`
+  with a real 404, unknown hash routes show a proper not-found page
+  with noindex.
+- OG/Twitter image is a real 1200x630 PNG (`og-image.png`, generated
+  at build from base64 like the PWA icons) — SVG og:images do not
+  render on WhatsApp/Facebook/Twitter.
+- Privacy: Google Maps disclosure + click-to-load map (no Google
+  request until "Show map" is tapped); retention specifics for
+  pending newsletter signups, unattached uploads, and periodic-review
+  maximums, in both `/privacy.html` and the in-app policy.
+- Migration `20261230120000_v1420_p2.sql` (newsletter token columns;
+  per-vendor indexes for orders/reports/requests/uploads).
 
 ## v1.4.19 (2026-12-30) P1 fixes
 - Plan clock pause: payment/assign-plan days for a not-yet-approved (or

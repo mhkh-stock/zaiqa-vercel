@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.19",
+  "version": "1.4.20",
   "buildDate": "2026-12-30",
-  "notes": "Plan days start only after approval, staff list and revoke, verify/resend for unverified accounts, cart warnings, safer orders, reviews and uploads."
+  "notes": "Live search in the URL, menu editing, confirmed newsletter signup, click-to-load map, and privacy/security hardening."
 }

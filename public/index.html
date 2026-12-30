@@ -24,12 +24,15 @@
 <meta property="og:title" content="Zaiqa — Taste Pakistan">
 <meta property="og:description" content="Browse approved restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, PKR prices, hours and honest halal status.">
 <meta property="og:url" content="https://zaiqa-vercel.vercel.app/">
-<meta property="og:image" content="https://zaiqa-vercel.vercel.app/og-image.svg">
+<meta property="og:image" content="https://zaiqa-vercel.vercel.app/og-image.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Zaiqa — Taste Pakistan, food directory for Pakistan">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Zaiqa — Taste Pakistan">
 <meta name="twitter:description" content="Pakistan's food directory: restaurants, karahi, BBQ and sweets by city — menus, PKR prices, hours, honest halal status.">
-<meta name="twitter:image" content="https://zaiqa-vercel.vercel.app/og-image.svg">
+<meta name="twitter:image" content="https://zaiqa-vercel.vercel.app/og-image.png">
 <meta name="twitter:image:alt" content="Zaiqa — Taste Pakistan">
 <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
 <link rel="dns-prefetch" href="https://images.unsplash.com">
@@ -88,7 +91,8 @@
   <div class="search-wrap">
     <div class="search-pill">
       <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="topSearch" placeholder="Search restaurants or dishes" aria-label="Search restaurants or dishes">
+      <input id="topSearch" placeholder="Search restaurants or dishes" aria-label="Search restaurants or dishes" autocomplete="off">
+      <button class="search-clear" id="searchClear" type="button" aria-label="Clear search" hidden>×</button>
       <button class="search-go" type="button" onclick="applyFilters()">Search</button>
     </div>
   </div>

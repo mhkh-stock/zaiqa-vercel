@@ -28,6 +28,7 @@ const required = [
   'public/screenshot-vendor.svg',
   'public/screenshot-wide.svg',
   'public/privacy.html',
+  'public/404.html',
   'public/terms.html',
   'public/delete-account.html',
   'docs/STORE-READINESS.md',

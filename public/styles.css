@@ -577,3 +577,16 @@ html{scroll-padding-top:calc(var(--header-h) + 10px)}
 .map-live.status-closed .status-dot{background:#d32f2f;animation:none}
 .map-live.status-unknown .status-dot{background:#9aa79a;animation:none}
 .zq-update-banner{max-width:calc(100vw - 24px);margin:0 auto}
+
+/* v1.4.20 search clear + click-to-load map consent */
+.search-clear{border:0;background:transparent;font-size:20px;line-height:1;cursor:pointer;color:var(--muted);padding:6px 8px;border-radius:999px}
+.search-clear:hover{color:var(--ink)}
+.map-consent{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px;background:var(--mint);color:var(--green-deep)}
+.map-consent p{max-width:420px;margin:0}
+
+/* v1.4.20 offline requirements: guest vs permanent user */
+#offlineBanner{max-width:1180px;margin:10px auto 0;padding:12px 16px;border-radius:14px;background:#fff8e1;color:#5d4037;border:2px solid #ffca28;font-size:14px;line-height:1.5}
+#offlineBanner[hidden]{display:none}
+.offline-panel{border:2px solid #ffca28;background:#fffdf5}
+body.is-offline button:disabled{opacity:.55;cursor:not-allowed}
+@media(prefers-color-scheme:dark){#offlineBanner{background:#3e2723;color:#ffe0b2}.offline-panel{background:var(--card)}}

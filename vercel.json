@@ -7,10 +7,6 @@
   {
    "source": "/health",
    "destination": "/api/health"
-  },
-  {
-   "source": "/((?!api(?:/|$)|health$|\\.well-known(?:/|$)|.*\\.[A-Za-z0-9]+$).*)",
-   "destination": "/index.html"
   }
  ],
  "headers": [
@@ -28,6 +24,33 @@
     {
      "key": "Referrer-Policy",
      "value": "no-referrer"
+    }
+   ]
+  },
+  {
+   "source": "/api/(.*)",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "no-store"
+    }
+   ]
+  },
+  {
+   "source": "/health",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "no-store"
+    }
+   ]
+  },
+  {
+   "source": "/version.json",
+   "headers": [
+    {
+     "key": "Cache-Control",
+     "value": "no-store"
     }
    ]
   },

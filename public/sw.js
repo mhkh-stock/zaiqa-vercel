@@ -1,16 +1,23 @@
-// Zaiqa service worker — real-app update + offline shell (v1.4.19).
-// Shell/static: cache-first with background refresh. API: network-first
-// (never serve stale prices/orders; /api/version is never cached).
+// Zaiqa service worker — real-app update + offline shell (v1.4.20).
+// Shell/static: cache-first with background refresh.
+// Public API (restaurants/menus/categories/plans): network-first, then
+// the last saved copy offline, stamped so the app can warn it is stale.
+// Private API (account/orders/dashboard/auth): NEVER cached here — the
+// app keeps a role-scoped snapshot on the device and clears it on
+// logout; /api/version is never cached (update checks must be live).
 // A new worker WAITS until the user presses Update in the app, which
 // posts SKIP_WAITING; the page then does a small restart (reload) with
 // the hash route + cart (localStorage) preserved — like a real app.
 'use strict';
-var VERSION = '1.4.19';
+var VERSION = '1.4.20';
 var CACHE = 'zaiqa-v' + VERSION;
+var PUBLIC_CACHE = 'zaiqa-public-v' + VERSION;
 var SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/update.js',
   '/version.json', '/favicon.svg', '/icon.svg', '/icon-192.svg', '/icon-512.svg',
-  '/icon-maskable.svg', '/bg.svg', '/site.webmanifest', '/placeholder.svg',
-  '/privacy.html', '/terms.html', '/delete-account.html'];
+  '/icon-maskable.svg', '/icon-192.png', '/icon-512.png', '/icon-maskable.png',
+  '/apple-touch-icon.png', '/bg.svg', '/site.webmanifest', '/placeholder.svg',
+  '/privacy.html', '/terms.html', '/delete-account.html', '/404.html'];
+var PUBLIC_API = [/^\/api\/vendors$/, /^\/api\/vendors\/\d+$/, /^\/api\/categories$/, /^\/api\/plans$/];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
@@ -26,7 +33,7 @@ self.addEventListener('activate', function (event) {
     caches.keys()
       .then(function (keys) {
         return Promise.all(keys.map(function (k) {
-          return k === CACHE ? null : caches.delete(k);
+          return (k === CACHE || k === PUBLIC_CACHE) ? null : caches.delete(k);
         }));
       })
       .then(function () { return self.clients.claim(); })
@@ -40,20 +47,52 @@ self.addEventListener('message', function (event) {
   }
 });
 
+function offlineJson(message) {
+  return new Response(JSON.stringify({ error: message, offline: true }),
+    { status: 503, headers: { 'Content-Type': 'application/json', 'X-Zaiqa-Offline': '1' } });
+}
+
 self.addEventListener('fetch', function (event) {
   var req = event.request;
-  if (req.method !== 'GET') return;
+  if (req.method !== 'GET') return; // mutations: app queues drafts itself
   var url;
   try { url = new URL(req.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return; // images etc: browser default
 
-  // API + version: network-first, never cached (update checks must be live).
+  var isPublicApi = PUBLIC_API.some(function (re) { return re.test(url.pathname); });
+  if (isPublicApi) {
+    // Network-first; offline serves the last saved public copy with a
+    // stamp header. Search queries fall back to the unfiltered saved
+    // list and the app filters it locally (cached search).
+    event.respondWith(
+      fetch(req).then(function (res) {
+        if (res && res.ok) {
+          var copy = res.clone();
+          caches.open(PUBLIC_CACHE).then(function (c) { c.put(req, copy); });
+        }
+        return res;
+      }).catch(function () {
+        return caches.open(PUBLIC_CACHE).then(function (cache) {
+          return cache.match(req, { ignoreSearch: true }).then(function (hit) {
+            if (!hit) return offlineJson('You are offline and this was not saved on this device yet. Connect once to save it.');
+            var headers = new Headers(hit.headers);
+            headers.set('X-Zaiqa-Offline', '1');
+            return hit.blob().then(function (body) {
+              return new Response(body, { status: 200, headers: headers });
+            });
+          });
+        });
+      })
+    );
+    return;
+  }
+
+  // Private API + version: network only, never cached in the worker.
   if (url.pathname.indexOf('/api/') === 0 || url.pathname === '/health' ||
       url.pathname === '/version.json' || url.pathname === '/sw.js') {
     event.respondWith(
       fetch(req).catch(function () {
-        return new Response(JSON.stringify({ error: 'You are offline. Check your connection and try again.' }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } });
+        return offlineJson('You are offline. Check your connection and try again.');
       })
     );
     return;
