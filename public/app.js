@@ -29,10 +29,28 @@ try{ prefs.theme=localStorage.getItem('zaiqa-theme')||'system';
   prefs.language=localStorage.getItem('zaiqa-language')||'en';
   prefs.location=localStorage.getItem('zaiqa-location')!=='off';
   prefs.notifications=localStorage.getItem('zaiqa-notifications')!=='off'; }catch(e){}
-function applyTheme(){ const dark=prefs.theme==='dark'||(prefs.theme==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+function applyTheme(){ if(!['light','dark','system'].includes(prefs.theme)) prefs.theme='system';
+  const dark=prefs.theme==='dark'||(prefs.theme==='system'&&window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme=dark?'dark':'light';
   document.documentElement.dataset.themePref=prefs.theme;
-  const m=document.querySelector('meta[name="theme-color"]'); if(m)m.setAttribute('content',dark?'#12251a':'#2e7d32'); }
+  const m=document.querySelector('meta[name="theme-color"]'); if(m)m.setAttribute('content',dark?'#12251a':'#2e7d32');
+  paintThemeBtn(); }
+function paintThemeBtn(){ const btn=document.getElementById('themeBtn'); if(!btn) return;
+  const label={light:'Light',dark:'Dark',system:'System'}[prefs.theme]||'System';
+  btn.setAttribute('aria-label','Theme: '+label+'. Change theme'); btn.title='Theme: '+label;
+  document.querySelectorAll('[data-theme-choice]').forEach(row=>{
+    const on=row.dataset.themeChoice===prefs.theme;
+    row.classList.toggle('selected',on); row.setAttribute('aria-checked',on?'true':'false');
+    const chk=row.querySelector('.theme-check'); if(chk) chk.textContent=on?'✓':''; });
+  const sel=document.querySelector('select[name="theme_preference"]'); if(sel&&sel.value!==prefs.theme) sel.value=prefs.theme; }
+function closeThemeMenu(focusBack){ const menu=document.getElementById('themeMenu');
+  if(menu) menu.hidden=true;
+  const btn=document.getElementById('themeBtn');
+  if(btn){ btn.setAttribute('aria-expanded','false'); if(focusBack) btn.focus(); } }
+window.setTheme=(value)=>{ if(!['light','dark','system'].includes(value)) return;
+  prefs.theme=value; savePrefsLocal(); applyTheme(); closeThemeMenu(true);
+  if(me&&meServerVerified){ me.theme_preference=value;
+    api('PATCH','/api/auth/profile',{theme_preference:value}).catch(()=>{ /* device choice stays saved; account sync retries next Settings save */ }); } };
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
 const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈرز',search:'تلاش',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'پلان اور قیمتیں',download:'ایپ انسٹال کریں'};
 const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Search',login:'Login',register:'Register',profile:'Profile',offers:'Plans & pricing',download:'Download app'};
@@ -584,6 +602,28 @@ async function updateBellDot(){
 document.getElementById('bellBtn').onclick = ()=>{
   location.hash = me ? '#/account' : '#/login';
 };
+// Header theme button (v1.4.36): one icon position before Account on
+// PC + phone; menu Light / Dark / System, same saved preference as
+// Profile Settings (device localStorage + account when signed in).
+document.getElementById('themeBtn')?.addEventListener('click',e=>{
+  e.stopPropagation();
+  const menu=document.getElementById('themeMenu'); if(!menu) return;
+  const city=document.getElementById('cityMenu'); if(city) city.hidden=true;
+  document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false');
+  menu.hidden=!menu.hidden;
+  e.currentTarget.setAttribute('aria-expanded',menu.hidden?'false':'true');
+  if(!menu.hidden){ paintThemeBtn(); menu.querySelector('.theme-row.selected')?.focus(); }
+});
+document.querySelectorAll('[data-theme-choice]').forEach(row=>
+  row.addEventListener('click',()=>window.setTheme(row.dataset.themeChoice)));
+document.addEventListener('click',e=>{
+  const menu=document.getElementById('themeMenu');
+  if(menu&&!menu.hidden&&!e.target.closest('#themeMenu')&&!e.target.closest('#themeBtn')) closeThemeMenu(false);
+});
+document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
+  const menu=document.getElementById('themeMenu');
+  if(menu&&!menu.hidden) closeThemeMenu(true); });
+paintThemeBtn();
 // Phone bottom-nav Search: one search position — the header search box.
 document.getElementById('bnavSearch')?.addEventListener('click',()=>{
   if(location.hash && location.hash!=='#/' && !location.hash.startsWith('#/?')) location.hash='#/';

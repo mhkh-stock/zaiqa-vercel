@@ -973,3 +973,44 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
  .filter-bar>*:last-child:nth-child(odd){grid-column:1/-1}
  #resultCount{flex-basis:150px;font-size:14px}
 }
+
+/* ---------- v1.4.36 header theme button: Light / Dark / System ----------
+   One icon position in the header before Account (PC + phone, no
+   duplicate clutter): icon shows the saved choice (sun/moon/system),
+   menu lists Light, Dark, System with a check on the current one.
+   Same preference as Profile Settings; persists on device and in
+   the account when signed in. */
+.theme-wrap{position:relative;flex:0 0 auto}
+.theme-btn{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:#fff;cursor:pointer;
+  font-family:inherit;transition:background .15s ease}
+.theme-btn:hover{background:rgba(255,255,255,.26)}
+.theme-btn:focus-visible{outline:3px solid #ffd54f;outline-offset:2px}
+.theme-btn[aria-expanded="true"]{background:#fff;color:#0d4a28}
+.theme-ico{display:none;flex:none}
+html[data-theme-pref="light"] .theme-ico-light{display:block}
+html[data-theme-pref="dark"] .theme-ico-dark{display:block}
+html[data-theme-pref="system"] .theme-ico-system,
+html:not([data-theme-pref]) .theme-ico-system{display:block}
+.theme-menu{position:absolute;top:calc(100% + 10px);inset-inline-end:0;z-index:90;
+  width:min(252px,calc(100vw - 24px));background:var(--card);color:var(--ink);
+  border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 44px rgba(0,0,0,.28);padding:8px}
+.theme-menu-head{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);padding:8px 10px 6px}
+.theme-row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:none;border:0;border-radius:12px;padding:10px;min-height:52px;cursor:pointer;
+  color:var(--ink);font-family:inherit}
+.theme-row:hover{background:var(--mint)}
+.theme-row:focus-visible{outline:3px solid var(--green);outline-offset:-3px}
+.theme-row.selected{background:var(--mint)}
+.theme-row svg{flex:none;color:var(--green-dark)}
+:root[data-theme="dark"] .theme-row svg{color:#8fd3a5}
+.theme-row-main{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.25}
+.theme-row-name{font-size:15px;font-weight:600}
+.theme-row-sub{font-size:12.5px;font-weight:400;color:var(--muted)}
+.theme-check{flex:none;width:18px;text-align:center;color:var(--green-dark);font-weight:700}
+:root[data-theme="dark"] .theme-check{color:#8fd3a5}
+@media(max-width:640px){
+  .header-right{gap:6px}
+  .theme-btn{width:44px;height:44px}
+}

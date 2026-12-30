@@ -632,6 +632,16 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.36 (2026-12-30) Header theme button
+- Professional theme option in one proper position: an icon button in
+  the header before Account, on PC and phone (no duplicate clutter).
+  The icon shows the saved choice (sun = Light, moon = Dark,
+  half-circle = System); tapping opens a clean menu with Light,
+  Dark and System (match device), check on the current one,
+  Esc/outside-tap closes. Same preference as Profile Settings:
+  saved on the device for guests and in the account when signed in,
+  applied before first paint so there is no flash.
+
 ## v1.4.35 (2026-12-30) Phone filter buttons clean grid
 - Screenshot fix: Clear filters / All Pakistan / Open now only /
   Nearest (GPS) now sit in proper sequence in a clean 2-column

@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.35",
+  "version": "1.4.36",
   "buildDate": "2026-12-30",
-  "notes": "Phone filter buttons now sit in a clean equal grid — Clear filters, All Pakistan, Open now and sort in proper sequence."
+  "notes": "Theme button in the header: tap the sun/moon icon and choose Light, Dark or System. Your choice is saved."
 }
