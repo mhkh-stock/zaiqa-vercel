@@ -907,3 +907,49 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
   .ai-add{flex:1 1 100%}
 }
 @media (prefers-reduced-motion:reduce){.ai-panel,.ai-add{transition:none}}
+
+/* ---------- v1.4.34 map panel: matching dark-green theme ----------
+   Screenshot fix: white pills inherited light dark-theme text
+   (white-on-white), the back circle looked blank, and the centre
+   pin overlapped the consent buttons before the map loaded.
+   Panel is now deep green like the header/hero in both themes,
+   pills/back are dark glass with light readable text, the pin
+   shows only once the real map is loaded, and buttons keep a
+   clear sequence: Show map (primary) then route (secondary). */
+.map-wrap{background:linear-gradient(150deg,#0b3d22 0%,#0d4a28 55%,#14532d 100%);border:1px solid rgba(255,255,255,.10)}
+.map-consent{background:linear-gradient(150deg,#0b3d22 0%,#0d4a28 55%,#14532d 100%);color:#eef5ec;padding:30px 24px 88px;gap:14px}
+.map-consent p{color:#eef5ec;line-height:1.55}
+.map-consent p b{color:#fff;font-weight:600}
+.map-consent .muted,.map-consent .gps-route-note{color:rgba(238,245,236,.82)}
+.map-consent-actions{align-items:stretch}
+.map-consent-actions .btn{min-height:50px;padding:13px 22px;border-radius:999px;font-weight:600}
+.map-consent-actions .btn:not(.ghost-btn){background:#1e8a4c;color:#fff;border:2px solid #1e8a4c;box-shadow:0 8px 20px rgba(0,0,0,.28)}
+.map-consent-actions .btn:not(.ghost-btn):hover{background:#23a057;border-color:#23a057}
+.map-consent-actions .ghost-btn{background:rgba(255,255,255,.08);color:#eef5ec;border:2px solid rgba(255,255,255,.45)}
+.map-consent-actions .ghost-btn:hover{background:rgba(255,255,255,.16);color:#fff}
+.map-consent-actions .btn:focus-visible,.map-back:focus-visible{outline:3px solid #ffd54f;outline-offset:2px}
+.map-loading{color:#eef5ec;background:linear-gradient(150deg,#0b3d22,#14532d)}
+.map-failed-note{background:rgba(58,18,18,.92);color:#ffd9d4;border:1px solid rgba(255,180,171,.45);backdrop-filter:blur(6px)}
+/* Pin only over the loaded map — never over the consent panel */
+.map-center-pin{display:none}
+.map-wrap.map-loaded .map-center-pin{display:block}
+/* Overlay sequence: back | restaurant name (centred) | status */
+.map-overlay{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;bottom:14px;left:14px;right:14px}
+.map-back{background:rgba(6,31,18,.85);color:#fff;border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(6px);box-shadow:0 6px 18px rgba(0,0,0,.35);font-size:19px;line-height:1}
+.map-back:hover{background:rgba(13,74,40,.95)}
+.map-pill{justify-self:center;background:rgba(6,31,18,.85);color:#f2f7f2;border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px);box-shadow:0 6px 18px rgba(0,0,0,.35);font-weight:500}
+.map-live{background:rgba(6,31,18,.85);color:#c9e7d2;border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(6px);box-shadow:0 6px 18px rgba(0,0,0,.35);font-weight:500}
+.map-live.status-open{color:#9fe8b1}
+.map-live.status-closed{color:#ffb4ab}
+.map-live.status-unknown{color:#c9d6cb}
+.map-live.status-open .status-dot{background:#4ade80}
+.map-live.status-closed .status-dot{background:#f87171}
+.map-live.status-unknown .status-dot{background:#a9b8a6}
+@media(max-width:640px){
+ .map-consent{padding:26px 18px 92px}
+ .map-consent-actions{flex-direction:column;width:min(100%,360px)}
+ .map-consent-actions .btn{flex:none;width:100%}
+ .map-overlay{gap:8px;left:10px;right:10px;bottom:12px}
+ .map-pill{font-size:12.5px;padding:8px 12px}
+ .map-live{font-size:12px;padding:8px 10px}
+}

@@ -632,6 +632,15 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.34 (2026-12-30) Map panel colour fix
+- Screenshot fix: the vendor map consent panel now matches the dark
+  green header/hero theme in both light and dark mode. Restaurant
+  name and open/closed pills are dark glass with light readable text
+  (were white-on-white in dark theme), the back circle shows its
+  arrow, and the centre pin appears only over the loaded map — never
+  over the Show map / Show route buttons. Buttons keep sequence:
+  Show map primary, route secondary; stacked full-width on phone.
+
 ## v1.4.33 (2026-12-30) Smart-search chips clean row
 - Phone fix from Hashir's screenshot: “Try smart search” label now sits on its own line and the example chips form one clean swipeable row (no messy uneven wrap, no awkward gaps) at 360/390px; chips keep 44px tap height.
 
