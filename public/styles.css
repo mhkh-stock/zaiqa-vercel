@@ -1059,3 +1059,34 @@ footer.footer .muted{margin-left:auto}
  .hero-key-actions{gap:8px}
  .hero-action{font-size:13.5px;padding:11px 8px;gap:6px}
 }
+
+/* ---------- v1.4.40 role home: badge, quick sequence, dash foot ----------
+   After login each role lands on its own home with only its tools in
+   sequence; badge + name say whose account this is, Log out is last. */
+.role-badge{display:inline-flex;align-items:center;vertical-align:middle;margin-inline-start:8px;
+  padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.04em;
+  text-transform:uppercase;background:var(--mint);color:var(--green-deep);border:1px solid var(--green)}
+.role-badge.role-owner{background:#fff3d6;color:#7a5200;border-color:#ffb703}
+.role-badge.role-manager{background:#e7f5ec;color:#0b3d22}
+.role-badge.role-staff{background:#eef2ff;color:#2b3a8f;border-color:#9db0e8}
+.role-badge.role-customer{background:var(--mint);color:var(--green-deep)}
+:root[data-theme="dark"] .role-badge{background:#1b261e;color:#8fd3a5}
+:root[data-theme="dark"] .role-badge.role-owner{background:#3a2d10;color:#ffd54f}
+:root[data-theme="dark"] .role-badge.role-staff{background:#1c2340;color:#b9c6ff}
+.role-identity h3{margin-bottom:4px}
+.role-quick{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 2px}
+.role-quick .btn{min-height:44px}
+.dash-head h1{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.dash-side-foot{display:flex;flex-direction:column;gap:2px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.dash-side-foot a,.dash-side-foot .dash-logout{display:flex;align-items:center;min-height:44px;
+  padding:9px 12px;border-radius:13px;font-size:14px;font-weight:600;color:var(--ink);
+  background:none;border:0;text-align:left;font-family:inherit;cursor:pointer;width:100%}
+.dash-side-foot a:hover,.dash-side-foot .dash-logout:hover{background:var(--mint);text-decoration:none}
+.dash-side-foot .dash-logout{color:#b3261e}
+:root[data-theme="dark"] .dash-side-foot .dash-logout{color:#ff9d94}
+@media(max-width:900px){
+  .dash-side-foot{flex-direction:row;flex:0 0 auto;margin-top:0;padding-top:0;padding-inline-start:10px;
+    border-top:0;border-inline-start:1px solid var(--line)}
+  .dash-side-foot a,.dash-side-foot .dash-logout{width:auto;white-space:nowrap}
+  .role-quick .btn{flex:1 1 42%;justify-content:center;text-align:center}
+}

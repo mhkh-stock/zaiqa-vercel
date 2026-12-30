@@ -54,6 +54,22 @@ window.setTheme=(value)=>{ if(!['light','dark','system'].includes(value)) return
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
 const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈرز',search:'تلاش',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'ریسٹورنٹس کے لیے',download:'ایپ انسٹال کریں'};
 const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Search',login:'Login',register:'Register',profile:'Profile',offers:'For restaurants',download:'Download app'};
+// ---- Role home (v1.4.40): after login each account lands on its own
+// home — customer account, manager dashboard, staff dashboard or
+// admin dashboard — with only that role's tools in sequence. The
+// server sends the same home in user.home; role UI still needs the
+// live server-verified session (refreshMe), never a saved copy.
+const ROLE_LABELS={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'};
+function roleLabelOf(user){ const r=typeof user==='string'?user:(user&&user.role); return ROLE_LABELS[r]||r||'Guest'; }
+function roleHomeHash(user){ if(user&&typeof user==='object'&&user.home) return user.home;
+  const r=typeof user==='string'?user:(user&&user.role);
+  return r==='owner'?'#/admin':(r==='manager'||r==='staff')?'#/manager':'#/account'; }
+function roleHomeLabel(user){ const r=typeof user==='string'?user:(user&&user.role);
+  return r==='owner'?'Admin dashboard':r==='manager'?'Manager dashboard':r==='staff'?'Staff dashboard':'My account'; }
+function roleBadgeHtml(user){ const u=user||me; if(!u) return '';
+  return `<span class="role-badge role-${esc(u.role)}">${esc(roleLabelOf(u))}</span>`; }
+function wrongRolePanel(areaLabel){
+  return `<h1>${esc(areaLabel)}</h1><div class="panel"><p>You are signed in as <b>${esc(me.name)}</b> ${roleBadgeHtml()} — this area is not part of your ${esc(roleLabelOf(me).toLowerCase())} account, so it stays hidden.</p><p><a class="btn" href="${roleHomeHash(me)}">Go to ${esc(roleHomeLabel(me))}</a> <a class="btn" href="#/account" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Profile &amp; settings</a></p></div>`; }
 function applyLanguage(){ const ur=prefs.language==='ur';
   document.documentElement.lang=ur?'ur':'en'; document.documentElement.dir=ur?'rtl':'ltr';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const k=a.dataset.bnav; const dict=ur?NAV_UR:NAV_EN; if(!dict[k])return;
@@ -600,7 +616,7 @@ async function updateBellDot(){
   }catch(e){ /* bell dot is best-effort only */ }
 }
 document.getElementById('bellBtn').onclick = ()=>{
-  location.hash = me ? '#/account' : '#/login';
+  location.hash = me ? roleHomeHash(me) : '#/login';
 };
 // Header theme button (v1.4.36): one icon position before Account on
 // PC + phone; menu Light / Dark / System, same saved preference as
@@ -773,8 +789,18 @@ async function render(){
   // nav or footer — the matching dashboard link lives inside Profile.
   document.querySelectorAll('[data-guest-only]').forEach(n=>n.style.display=me?'none':'');
   document.querySelectorAll('[data-user-only]').forEach(n=>n.style.display=me?'':'none');
-  const al=document.getElementById('accountLabel'); if(al)al.textContent=me?'Profile':'Login';
   applyLanguage();
+  // Role-shaped navigation: the account button names your role and
+  // opens your role home; team roles never see customer/restaurant-
+  // signup clutter (Saved, Cart, Orders, For restaurants).
+  const teamRole=me&&me.role!=='customer';
+  const al=document.getElementById('accountLabel');
+  if(al)al.textContent=!me?'Login':me.role==='customer'?'Profile':roleLabelOf(me);
+  const bell=document.getElementById('bellBtn');
+  if(bell){ const bl=!me?'Login':roleHomeLabel(me); bell.title=bl; bell.setAttribute('aria-label',bl); }
+  document.querySelectorAll('[data-bnav="profile"]').forEach(n=>{ n.setAttribute('href',me?roleHomeHash(me):'#/login');
+    const lbl=n.querySelector('span:last-child'); if(lbl&&me) lbl.textContent=me.role==='customer'?'Profile':roleLabelOf(me); });
+  document.querySelectorAll('[data-bnav="offers"]').forEach(n=>n.style.display=teamRole?'none':'');
   document.querySelectorAll('[data-bnav="saved"]').forEach(n=>n.style.display=(!me||me.role==='customer')?'':'none');
   // Cart + Track order are for the public / customers; keep them visible
   // in header + bottom nav for those users, hidden for team roles.
@@ -790,6 +816,11 @@ async function render(){
   // A search belongs to the home page: entering a vendor page drops it,
   // so a stale query can never override the vendor route.
   if(route==='vendor'){ state.q=''; const s=document.getElementById('topSearch'); if(s) s.value=''; }
+  // Dashboard section deep links (#/manager?tab=orders) so each role
+  // home can offer its tools in proper sequence with easy access.
+  const tabParam=new URLSearchParams(hashQuery).get('tab');
+  if(tabParam&&route==='manager'&&['overview','orders','menu','payments','ai','details','hours','gallery','requests','certificates','reviews','reports','staff'].includes(tabParam)) dashMgr=tabParam;
+  if(tabParam&&route==='admin'&&['overview','approvals','vendors','managers','plans','payments','locations','ai','reports','orders','reviews','messages','audit'].includes(tabParam)) dashAdmin=tabParam;
   try{
     if(route==='' ) return await renderHome(my);
     if(route==='vendor') return await renderVendor(param, my);
@@ -1484,7 +1515,7 @@ window.shareVendor=async(id)=>{ const url=location.origin+'/#/vendor/'+id;
   catch(e){ await openFormModal('Copy this link', [{key:'url', label:'Link', type:'text', value:url}], 'Done'); } };
 async function renderSaved(my){ my = my ?? ++renderSeq;
   if(!me){ app.innerHTML='<p>Please <a href="#/login">log in</a> as a customer to save places.</p>'; return; }
-  if(me.role!=='customer'){ app.innerHTML='<p>Saved places are for customer accounts. <a href="#/account">Go to your profile</a></p>'; return; }
+  if(me.role!=='customer'){ app.innerHTML=wrongRolePanel('Saved places'); return; }
   const j=await api('GET','/api/saved');
   const list=(j.vendors||[]).map(normalizeVendor);
   const details=list.map(v=>({priceText:v.price_from_pkr==null?'Prices on menu page':('PKR '+v.price_from_pkr+(v.price_to_pkr&&v.price_to_pkr!==v.price_from_pkr?(' – '+v.price_to_pkr):''))}));
@@ -1674,8 +1705,9 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   const methods = plansJ&&Array.isArray(plansJ.methods) ? plansJ.methods : [];
   const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT IN THE DIRECTORY',Featured:'TOP SPOT IN THE DIRECTORY'};
   const cta=!me?{href:'#/register',label:'Register restaurant'}
-    :me.role==='manager'?{href:'#/account',label:'Choose in Profile'}
-    :{href:'#/register',label:'Register restaurant'};
+    :me.role==='manager'?{href:'#/manager?tab=payments',label:'Plan & payments'}
+    :me.role==='customer'?{href:'#/register',label:'Register restaurant'}
+    :{href:roleHomeHash(me),label:roleHomeLabel(me)};
   paint(my, `<h1>Plans &amp; pricing</h1>${offlinePanel()}
   <p class="muted">Live prices for restaurants${offOnline?'':' — offline, showing the saved copy from this device'}. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
   <div class="deals-row">${Object.entries(plans).map(([n,pl])=>dealCard(n,pl.price,pl.days,dealTaglines[n]||n,pl.description,cta)).join('')}</div>
@@ -1684,7 +1716,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
     <li><b>1 · Register — “I own a restaurant”</b><span>Same easy Register as customers: name, email, password + emailed code. Then add your restaurant from your Profile.</span></li>
     <li><b>2 · Choose a plan &amp; pay</b><span>${esc(methods.join(' · '))} — submit the payment reference/proof from your dashboard.</span></li>
     <li><b>3 · We approve</b><span>Admin verifies payment and approves your restaurant; your plan starts and your listing goes public.</span></li>
-  </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/account">Open your Profile</a>':'<a class="btn" href="#/register?role=manager">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Login</a>'}</p></div>`);
+  </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/manager?tab=payments">Plan &amp; payments</a> <a class="btn" href="#/manager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Manager dashboard</a>':'<a class="btn" href="#/register?role=manager">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Login</a>'}</p></div>`);
 }
 function renderAccount(){
   if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in to see your own account, orders, saved places and settings.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
@@ -1696,20 +1728,30 @@ function renderAccount(){
   <button class="btn" style="margin-top:10px;background:#c62828">Delete my account permanently</button><span id="delMsg" class="muted"></span></form></div>`
     : `<div class="panel danger-zone" style="margin-top:16px"><h3>Danger zone — Delete my account</h3>
   <p class="muted">The owner account is controlled by server configuration and cannot be deleted in the app. See <a href="/delete-account.html">account deletion</a>.</p></div>`;
-  const roleLabel={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
+  const roleLabel=roleLabelOf(me);
   const dashLink=me.role==='owner'?'<a class="btn" href="#/admin">Admin dashboard</a>'
-    :me.role==='manager'?'<a class="btn" href="#/manager">Restaurant dashboard</a>'
+    :me.role==='manager'?'<a class="btn" href="#/manager">Manager dashboard</a>'
     :me.role==='staff'?'<a class="btn" href="#/manager">Staff dashboard</a>':'';
+  // Quick sequence per role: only this role's tools, in working order,
+  // Settings near the end and Log out last in the page sequence below.
+  const ghost='style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)"';
+  const quick=me.role==='customer'
+    ?`<a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/saved" ${ghost}>Saved places</a> <a class="btn" href="#/cart" ${ghost}>Cart</a> <a class="btn" href="#/track" ${ghost}>Track order</a>`
+    :me.role==='manager'
+    ?`${dashLink} <a class="btn" href="#/manager?tab=orders" ${ghost}>Orders</a> <a class="btn" href="#/manager?tab=menu" ${ghost}>Menu</a> <a class="btn" href="#/manager?tab=payments" ${ghost}>Plan &amp; payments</a> <a class="btn" href="#/manager?tab=ai" ${ghost}>AI insights</a>`
+    :me.role==='staff'
+    ?`${dashLink} <a class="btn" href="#/manager?tab=orders" ${ghost}>Orders</a> <a class="btn" href="#/manager?tab=menu" ${ghost}>Menu availability</a>`
+    :`${dashLink} <a class="btn" href="#/admin?tab=approvals" ${ghost}>Approvals</a> <a class="btn" href="#/admin?tab=vendors" ${ghost}>Restaurants</a> <a class="btn" href="#/admin?tab=payments" ${ghost}>Payments</a> <a class="btn" href="#/admin?tab=ai" ${ghost}>AI risk</a>`;
+  const pageTitle=me.role==='customer'?'My account':roleLabel+' profile';
   const sel=(v,cur)=>v===cur?' selected':'';
-  app.innerHTML=`<h1>Profile</h1>${offlinePanel()}
-  <div class="panel"><h3>${esc(me.name)}</h3>
+  app.innerHTML=`<h1>${pageTitle}</h1>${offlinePanel()}
+  <div class="panel role-identity"><h3>${esc(me.name)} ${roleBadgeHtml()}</h3>
   <p class="muted">${esc(roleLabel)} account · ${esc(me.email||'')}${me.phone?' · '+esc(me.phone):''}</p>
-  <p>${dashLink} ${me.role==='customer'?'<a class="btn" href="#/saved">Saved places</a> <a class="btn" href="#/track">Track order</a>':''}</p></div>
+  <p class="role-quick">${quick}</p></div>
   ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public<br>۱ ریسٹورنٹ شامل کریں · ۲ پلان منتخب کریں · ۳ ایڈمن کو ادائیگی کریں · ۴ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
   ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
   <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
-  ${downloadPanel()}
-  <div class="panel" style="margin-top:16px"><h3>Settings</h3>
+  <div class="panel" id="accountSettings" style="margin-top:16px"><h3>Settings</h3>
   <form onsubmit="doProfile(event)">
   <label>Your name</label><input name="name" value="${esc(me.name)}" required autocomplete="name">
   <label>Contact number</label><input name="phone" value="${esc(me.phone||'')}" placeholder="0300-1234567 or +923001234567" autocomplete="tel" inputmode="tel">
@@ -1740,6 +1782,7 @@ function renderAccount(){
   <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted" aria-live="polite"></span></form></div>
   <div class="panel" style="margin-top:16px"><h3>Privacy &amp; terms</h3>
   <p><a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="#/contact">Contact Zaiqa</a></p></div>
+  ${downloadPanel()}
   <div class="panel" style="margin-top:16px"><h3>Log out</h3><p class="muted">Signed in as ${esc(me.name)} (${esc(me.email||'')}).</p>
   <p><button class="btn" type="button" onclick="logout()">Log out</button></p></div>
   ${deleteBox}`;
@@ -1749,7 +1792,7 @@ async function loadOnboarding(){ const box=document.getElementById('mgrOnboardin
   try{ const j=await api('GET','/api/manager/onboarding');
     const icon={done:'✓',current:'→',waiting:'…',todo:'○'};
     box.innerHTML='<ol style="margin:8px 0;padding-left:20px">'+j.steps.map(st=>'<li><b>'+icon[st.status]+' '+esc(st.label_en)+' / '+esc(st.label_ur)+'</b> — '+esc(st.status)+'<br><span class="muted">'+esc(st.hint_en)+'<br>'+esc(st.hint_ur)+'</span></li>').join('')+'</ol>'
-      +(j.is_public?'<p class="ok">Your restaurant is public ✓</p>':'<p><a class="btn" href="#/manager">Open Restaurant dashboard</a></p>');
+      +(j.is_public?'<p class="ok">Your restaurant is public ✓</p>':'<p><a class="btn" href="#/manager">Open Manager dashboard</a></p>');
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!box) return;
   try{ const j=await api('GET','/api/notifications');
@@ -1800,6 +1843,7 @@ window.cartPageQty=(id,delta)=>{ captureCartForm(); cartAdd(id,delta); renderCar
 window.cartPageRemove=(id)=>{ captureCartForm(); cartRemove(id); renderCartPage(); };
 window.cartPageClear=()=>{ window.__cartForm={}; cartClear(); renderCartPage(); };
 async function renderCartPage(my){ my = my ?? ++renderSeq;
+  if(me&&me.role!=='customer'){ paint(my, wrongRolePanel('Your cart')); return; }
   const n=Object.values(cart).reduce((a,b)=>a+b,0);
   if(!n || !cartVendorId){
     paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
@@ -1858,6 +1902,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   loadAiCart(v);
 }
 function renderTrack(){
+  if(me&&me.role!=='customer'){ app.innerHTML=wrongRolePanel('Track order'); return; }
   const snapT=offSnapshot(); const privT=offPrivateData();
   const lastOrders=privT&&privT.orders&&Array.isArray(privT.orders.orders)?privT.orders.orders.slice(0,5):[];
   const trackSnap=!offOnline?`<div class="panel"><h3>Last saved order status</h3>${snapT.track?`<p><b>${esc(snapT.track.reference||'')}</b> — ${esc(snapT.track.vendor_name||'')} — <b>${esc(statusLabel(snapT.track))}</b></p>`:''}${lastOrders.length?lastOrders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No saved orders on this device yet.</p>'}<p class="muted">Last updated: ${esc(offStamp((privT&&privT.at)||snapT.track_at||snapT.at||0))}. ${esc(offStaleNote((privT&&privT.at)||snapT.at||0))} Live tracking needs internet.</p></div>`:'';
@@ -1873,7 +1918,8 @@ function renderTrack(){
 }
 function renderStaff(){
   if(me && me.role==='staff'){ location.hash='#/manager'; return; }
-  app.innerHTML=`<h1>Staff sign-in</h1><div class="panel"><p>Your manager sets up your staff account and emails you a setup code. You can manage the menu for your restaurant.</p><p>${me?'You are signed in with a different account.':'Please <a href="#/login">log in</a> with your staff email and password, or activate your setup code on the <a href="#/register">Register page</a>.'}</p><p><a class="btn" href="#/login">Staff log in</a></p></div>`;
+  if(me){ app.innerHTML=wrongRolePanel('Staff dashboard'); return; }
+  app.innerHTML=`<h1>Staff sign-in</h1><div class="panel"><p>Your manager sets up your staff account and emails you a setup code. After login you land on your Staff dashboard — orders and dish availability for your restaurant only.</p><p>Please <a href="#/login">log in</a> with your staff email and password, or activate your setup code on the <a href="#/register">Register page</a>.</p><p><a class="btn" href="#/login">Staff log in</a></p></div>`;
 }
 function renderStatic(title, html){ const legal=/Privacy|Terms/.test(title); app.innerHTML=legal?`<div class="legal-page"><h1>${title}</h1><div class="panel legal-panel">${html}</div></div>`:`<h1>${title}</h1><div class="panel">${html}</div>`; }
 window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
@@ -1950,13 +1996,13 @@ function renderAdminSetup(){
   window.doAdminSetup=async(e)=>{ e.preventDefault(); const f=e.target,msg=document.getElementById('asMsg');
     if(f.password.value!==f.confirm.value){ msg.textContent=' ✗ Passwords do not match.'; return; }
     try{ const j=await api('POST','/api/auth/admin-setup',{email:f.email.value,token:f.token.value,password:f.password.value});
-      csrfToken=j.csrf_token||csrfToken; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash='#/account'; }
+      csrfToken=j.csrf_token||csrfToken; me=j.user||me; msg.textContent=' ✓ '+(j.note||'Admin password set.'); location.hash=roleHomeHash(j.user||'owner'); }
     catch(err){ msg.textContent=' ✗ '+err.message; } };
 }
 function signedInNotice(){
   if(!me) return '';
   const role={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
-  return `<div class="ok signed-in-notice" role="status">You are already signed in as <b>${esc(me.name)}</b> (${esc(role)}${me.email?' · '+esc(me.email):''}). <a href="#/account">Go to your Profile</a> — or log out below to use a different account. <button class="small" type="button" onclick="logout()">Log out</button></div>`;
+  return `<div class="ok signed-in-notice" role="status">You are already signed in as <b>${esc(me.name)}</b> (${esc(role)}${me.email?' · '+esc(me.email):''}). <a href="${roleHomeHash(me)}">Go to ${esc(roleHomeLabel(me))}</a> — or log out below to use a different account. <button class="small" type="button" onclick="logout()">Log out</button></div>`;
 }
 let loginCreds=null;
 async function renderLogin(){
@@ -1982,7 +2028,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
       <p class="muted"><a href="#" onclick="doLoginResend();return false">Code did not arrive? Send a new one</a></p>`;
       return;
     }
-    csrfToken=j.csrf_token||csrfToken; document.getElementById('lMsg').textContent=' ✓ Logged in as '+j.user.role; location.hash='#/account'; // one simple Login for all — Profile shows your own dashboard
+    csrfToken=j.csrf_token||csrfToken; me=j.user; document.getElementById('lMsg').textContent=' ✓ Logged in as '+roleLabelOf(j.user); location.hash=roleHomeHash(j.user); // one simple Login for all — each role lands on its own home
   }catch(err){ document.getElementById('lMsg').textContent=' ✗ '+err.message;
     const email=loginCreds?loginCreds.email:'';
     if(/setup code/i.test(err.message)){
@@ -2008,8 +2054,8 @@ window.doResendCode=async(email)=>{
 };
 window.doLoginVerifyEmail=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value});
-    csrfToken=j.csrf_token||csrfToken; document.getElementById('lvMsg').textContent=' ✓ Verified — you are signed in.';
-    location.hash='#/account'; render();
+    csrfToken=j.csrf_token||csrfToken; me=j.user; document.getElementById('lvMsg').textContent=' ✓ Verified — you are signed in.';
+    location.hash=roleHomeHash(j.user); render();
   }catch(err){ document.getElementById('lvMsg').textContent=' ✗ '+err.message; } };
 window.doLoginResend=async()=>{
   try{ const j=await api('POST','/api/auth/login',loginCreds||{});
@@ -2021,8 +2067,8 @@ window.doLoginResend=async()=>{
 };
 window.doLoginVerify=async(e,email)=>{ e.preventDefault();
   const msg=document.getElementById('lcMsg'); if(msg) msg.textContent='';
-  try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value.trim()}); csrfToken=j.csrf_token||csrfToken; loginCreds=null;
-    location.hash='#/account';
+  try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value.trim()}); csrfToken=j.csrf_token||csrfToken; loginCreds=null; me=j.user;
+    location.hash=roleHomeHash(j.user);
   }catch(err){ const friendly=/invalid or expired code/i.test(err.message)
       ? 'That code is invalid or expired — check the newest email, or send a new code below.'
       : err.message;
@@ -2059,7 +2105,7 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="regChoice('manager')">I own a restaurant</button></p>
-  <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Profile shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
+  <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
   <p class="muted">Restaurant owner? First see <a href="#/offers">Plans &amp; pricing</a> (live prices, no account needed).</p>
   <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="${wantManager?'manager':'customer'}">
   ${paused?'<p class="err">New registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code — same easy steps for customers and restaurant owners.</p>'}
@@ -2080,14 +2126,14 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <label>Your new password (8+ characters)</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Activate my account</button><span id="msMsg" class="muted"></span></form>
   <p class="muted">Setup code expired or never arrived? <a href="#" onclick="doResendSetupCode(this);return false">Send a new setup code</a></p></div>
-  <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. Your Profile shows only your own dashboard.</p>`;
+  <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. After login you land on your own home — only your role's tools, in order.</p>`;
   if(wantManager) regChoice('manager');
 }
 window.regChoice=(role)=>{
   document.getElementById('regRole').value=role;
   document.getElementById('regSubmit').textContent=role==='manager'?'Register — I own a restaurant':'Register — Order food';
   document.getElementById('regChoiceHelp').textContent=role==='manager'
-    ?'Restaurant owner account — after the emailed code, your Profile shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public. (۱ ریسٹورنٹ شامل کریں · ۲ پلان · ۳ ادائیگی · ۴ منظوری)'
+    ?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public. (۱ ریسٹورنٹ شامل کریں · ۲ پلان · ۳ ادائیگی · ۴ منظوری)'
     :'Customer account — order food, save places, track orders.';
   const c=document.getElementById('regChoiceCustomer'),m=document.getElementById('regChoiceManager');
   if(c&&m){ const on='background:var(--green);color:#fff;border:2px solid var(--green)',off='background:var(--card);color:var(--green-dark);border:2px solid var(--green)';
@@ -2129,7 +2175,7 @@ window.doRequestCode=async()=>{
   }catch(err){ alert(err.message); }
 };
 window.doVerify=async(e)=>{ e.preventDefault(); const f=e.target;
-  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value}); csrfToken=j.csrf_token||csrfToken; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; location.hash='#/account'; render(); }
+  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value}); csrfToken=j.csrf_token||csrfToken; me=j.user; document.getElementById('vMsg').textContent=' ✓ Verified — you are signed in.'; location.hash=roleHomeHash(j.user); render(); }
   catch(err){ document.getElementById('vMsg').textContent=' ✗ '+err.message; } };
 // ---- Dashboards v2 (2026-11-20): glass sidebar shell ---------------------
 // Every account dashboard (admin / manager / staff) now opens as a sidebar
@@ -2141,32 +2187,37 @@ let dashAdmin = 'overview', dashMgr = 'overview';
 let adminData = null, adminMy = 0, mgrData = null, mgrMy = 0, mgrPlans = null;
 
 function dashShell(title, sub, items, active, goFn, content){
-  return `<div class="dash-wrap">${offlinePanel()}<div class="dash-head"><h1>${esc(title)}</h1><p class="muted">${esc(sub)}</p></div>
-  <div class="dash"><aside class="dash-side" role="tablist" aria-label="Dashboard sections">${items.map(it=>`<button type="button" role="tab" aria-selected="${it[0]===active}" ${it[0]===active?'aria-current="page"':''} class="${it[0]===active?'active':''}" onclick="${goFn}('${it[0]}')"><span class="dot"></span><span class="dash-tab-label">${esc(it[1])}</span>${it[2]?` <span class="side-count">${it[2]}</span>`:''}</button>`).join('')}</aside>
+  const publicLabel=me&&me.role==='manager'?'View as customer':'View public site';
+  const sideFoot=`<div class="dash-side-foot">
+    <a href="#/account">Profile &amp; settings</a>
+    ${me&&me.role!=='staff'?`<a href="#/">${publicLabel}</a>`:''}
+    <button type="button" class="dash-logout" onclick="logout()">Log out</button></div>`;
+  return `<div class="dash-wrap">${offlinePanel()}<div class="dash-head"><h1>${esc(title)} ${roleBadgeHtml()}</h1><p class="muted">${me?esc(me.name)+' · ':''}${esc(sub)}</p></div>
+  <div class="dash"><aside class="dash-side" role="tablist" aria-label="Dashboard sections">${items.map(it=>`<button type="button" role="tab" aria-selected="${it[0]===active}" ${it[0]===active?'aria-current="page"':''} class="${it[0]===active?'active':''}" onclick="${goFn}('${it[0]}')"><span class="dot"></span><span class="dash-tab-label">${esc(it[1])}</span>${it[2]?` <span class="side-count">${it[2]}</span>`:''}</button>`).join('')}${sideFoot}</aside>
   <div class="dash-main">${content}</div></div></div>`;
 }
 window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
 window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
-  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). Your Profile will show your restaurant dashboard and next steps.</p><p>New restaurant owner? <a href="#/register?role=manager">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
+  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). You will land on your Manager dashboard with your next steps.</p><p>New restaurant owner? <a href="#/register?role=manager">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }
     const chosenS=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const sv=normalizeVendor((j0.vendors||[]).find(v=>Number(v.id)===chosenS)||(j0.vendors||[])[0]);
-    if(!sv){ paint(my, '<p>No vendor assigned to your staff account yet. Ask your manager.</p>'); return; }
+    if(!sv){ paint(my, `<h1>Staff dashboard ${roleBadgeHtml()}</h1><div class="panel"><p>No restaurant assigned to your staff account yet. Ask your manager to assign you, then log in again.</p><p><a class="btn" href="#/account">Profile &amp; settings</a> <button class="btn" type="button" onclick="logout()" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Log out</button></p></div>`); return; }
     const ordJ=await api('GET','/api/manager/order-intents?vendor_id='+sv.id+'&limit=100').catch(()=>({order_intents:[]}));
     const myOrders=ordJ.order_intents||[];
     const nextOf={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'};
     const ordersHtml=`<div class="panel"><h3>Orders — ${esc(sv.name)}</h3><p class="muted">Update each order as it moves. The customer sees the new status in My orders / Track order.</p>${myOrders.length?myOrders.map(o=>`<p><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> ${nextOf[o.status]?`<button class="small primary" onclick="orderNext(${o.id},'${nextOf[o.status]}')">Mark ${nextOf[o.status].replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="orderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join(''):'<p class="muted">No orders yet. New WhatsApp orders will appear here.</p>'}</div>`;
     const menuHtml = `<div class="panel"><h3>Menu availability — ${esc(sv.name)}</h3><p class="muted">Staff can change dish availability and order status for the assigned restaurant only.</p>${sv.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span class="dash-row-actions">${statusBadge(m.available?'active':'hidden')}<button class="small ghost" aria-pressed="${m.available}" onclick="staffToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button></span></div>`).join('')}</div>`;
-    paint(my, dashShell('Staff', sv.name, [['orders','Orders',myOrders.length],['menu','Menu availability',sv.menu.length]], dashMgr==='menu'?'menu':'orders', 'dashStaffGo', dashMgr==='menu'?menuHtml:ordersHtml));
+    paint(my, dashShell('Staff dashboard', sv.name+' — orders and dish availability only', [['orders','Orders',myOrders.length],['menu','Menu availability',sv.menu.length]], dashMgr==='menu'?'menu':'orders', 'dashStaffGo', dashMgr==='menu'?menuHtml:ordersHtml));
     window.dashStaffGo = (k)=>{ dashMgr=k; renderManager(); };
     window.staffToggle=async(id,avail)=>{ await api('PATCH','/api/manager/vendors/'+sv.id+'/menu',{menu_item_id:id,available:!!avail}); renderManager(); };
     window.orderNext=async(id,st)=>{ try{ await api('PATCH','/api/manager/order-intents/'+id,{status:st}); renderManager(); }catch(e){ alert(e.message); } };
     return;
   }
-  if(me.role!=='manager'){ paint(my, '<p>This panel is for managers. Admins use <a href="#/admin">Admin</a>.</p>'); return; }
+  if(me.role!=='manager'){ paint(my, wrongRolePanel('Manager dashboard')); return; }
   const jv=await api('GET','/api/manager/vendors');
   const chosen=Number(sessionStorage.getItem('zaiqa-mgr-vendor')||0); const mv=normalizeVendor((jv.vendors||[]).find(v=>Number(v.id)===chosen)||(jv.vendors||[])[0]); if(mv) mv._all=(jv.vendors||[]).map(x=>({id:x.id,name:x.name}));
   const j={vendor:mv};
@@ -2185,7 +2236,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     mv.ai=await api('GET','/api/manager/ai?vendor_id='+mv.id).catch(()=>null);
   }
   if(!j.vendor){ await fetchLocations(true);
-    paint(my, `<h1>Restaurant dashboard</h1><p class="muted">No vendor assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your restaurant</h3><form onsubmit="submitVendor(event)">
+    paint(my, `<h1>Manager dashboard ${roleBadgeHtml()}</h1><p class="muted">${esc(me.name)} · No restaurant assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your restaurant</h3><form onsubmit="submitVendor(event)">
     <label>Business name</label><input name="name" required>
     <div class="row"><div><label>Category</label><select name="category"><option>Desi</option><option>BBQ</option><option>Karahi</option><option>Fast Food</option><option>Sweets</option><option>Chinese</option><option>Bakery</option><option>Beverages</option></select></div>
     <div><label>Location (city)</label><select name="city" required>${cityOptionsHtml('')}</select></div></div>
@@ -2315,8 +2366,8 @@ function paintManager(){
   <div class="panel"><h3>Add staff (orders + dish availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page. Code expired? They can request a new setup code there.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can update order status and dish availability for your restaurant only — no prices, payments or settings.</p></div>`,
   };
-  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['gallery','Gallery'],['details','My details'],['hours','Opening hours'],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['ai','AI insights'],['staff','Staff']];
-  paint(my, dashShell('Restaurant dashboard', v.name, items, dashMgr in secs ? dashMgr : 'overview', 'dashMgrGo', secs[dashMgr in secs ? dashMgr : 'overview']));
+  const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['payments','Plan & payments',pendingPay||null],['ai','AI insights'],['details','Restaurant details'],['hours','Opening hours'],['gallery','Gallery'],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
+  paint(my, dashShell('Manager dashboard', v.name+' — '+(v.is_public?'public':v.status), items, dashMgr in secs ? dashMgr : 'overview', 'dashMgrGo', secs[dashMgr in secs ? dashMgr : 'overview']));
   animateCounters();
   window.mgrOrderNext=async(id,st)=>{ try{ await api('PATCH','/api/manager/order-intents/'+id,{status:st}); renderManager(); }catch(e){ alert(e.message); } };
   window.editDetails=async(e,id)=>{ e.preventDefault(); const f=e.target;
@@ -2393,7 +2444,7 @@ function paintManager(){
 }
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
-  if(me.role!=='owner'){ app.innerHTML='<div class="err">This area is for the Zaiqa team only.</div>'; return; }
+  if(me.role!=='owner'){ app.innerHTML=wrongRolePanel('Admin dashboard'); return; }
   const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, locationsJ, auditJ, ordersJ, aiJ] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),
     api('GET','/api/admin/update-requests'), api('GET','/api/admin/reviews'),
@@ -2504,8 +2555,8 @@ function paintAdmin(){
   </div>`,
   audit:`<div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div><div class="panel"><h3>Backup export</h3><p class="muted">Download a JSON backup (no passwords/codes/sessions).</p><p><button class="btn" onclick="adminExport()">Download export</button></p></div>`,
   };
-  const items=[['overview','Overview'],['vendors','Vendors',pendingVendors||null],['approvals','Approvals',pendingApprovals||null],['plans','Plans'],['locations','Locations'],['payments','Payments',pendingPays||null],['orders','Orders'],['reports','Reports',pendingReports||null],['reviews','Reviews'],['messages','Messages'],['managers','Accounts'],['ai','AI risk'],['audit','Audit log']];
-  paint(my, dashShell('Admin Dashboard', 'Zaiqa team overview.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));
+  const items=[['overview','Overview'],['approvals','Approvals',pendingApprovals||null],['vendors','Restaurants',pendingVendors||null],['managers','Accounts'],['plans','Plans'],['payments','Payments',pendingPays||null],['locations','Locations'],['ai','AI risk'],['reports','Reports',pendingReports||null],['orders','Orders'],['reviews','Reviews'],['messages','Messages'],['audit','Audit log']];
+  paint(my, dashShell('Admin dashboard', 'Zaiqa team overview — approvals first, then restaurants, accounts, plans and payments.', items, dashAdmin in secs ? dashAdmin : 'overview', 'dashGo', secs[dashAdmin in secs ? dashAdmin : 'overview']));
   animateCounters();
   window.adminVendor=async(id,act)=>{ await api('POST',`/api/admin/vendors/${id}/${act}`,{}); renderAdmin(); };
   window.adminVendorReason=async(id,act)=>{ const noun=act==='reject'?'rejection':act==='suspend'?'suspension':act; const vals=await openFormModal('Reason for '+noun, [{key:'reason', label:'Reason (required)', type:'textarea', required:true}], 'Send'); if(!vals) return; await api('POST',`/api/admin/vendors/${id}/${act}`,{reason:vals.reason}); renderAdmin(); };

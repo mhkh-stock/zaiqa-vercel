@@ -632,6 +632,29 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.40 (2026-12-30) Role home after login
+- One simple Login, four role homes: customer lands on My account
+  (browse, saved, cart, track, my orders, notifications, settings),
+  manager on the Manager dashboard (overview/status, orders, menu,
+  plan & payments, AI insights, restaurant details, hours, gallery,
+  requests, certificates, reviews, reports, staff), staff on the
+  Staff dashboard (orders + menu availability only), admin on the
+  Admin dashboard (overview, approvals, restaurants, accounts, plans,
+  payments, locations, AI risk, reports, orders, reviews, messages,
+  audit log). Profile & settings and Log out (last) sit in the
+  dashboard side foot; manager also gets View as customer.
+- Role badge + name on every role home; header/bottom nav name the
+  role and open the role home. Team roles no longer see customer
+  clutter (Saved, Cart, Orders, For restaurants). Wrong-role routes
+  (e.g. customer opening #/admin) show a clear panel with a button
+  back to their own home instead of the other role's tools.
+- Server `user.home` now matches (customer #/account, manager/staff
+  #/manager, admin #/admin); dashboard section deep links
+  (#/manager?tab=orders, #/admin?tab=approvals) power the quick
+  sequence. Security unchanged: privileged dashboards still need a
+  live server-verified session and are never cached/restored offline;
+  guests see Login/Register only. SAMPLE honesty unchanged.
+
 ## v1.4.39 (2026-12-30) Key action buttons
 - For restaurants is highlighted amber in the important position:
   PC main navigation, phone hero under Browse restaurants.

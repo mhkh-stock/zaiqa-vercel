@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.39",
+  "version": "1.4.40",
   "buildDate": "2026-12-30",
-  "notes": "For restaurants is highlighted in the main position and Download app has a proper button; no duplicate footer buttons."
+  "notes": "After login each account lands on its own home: customer account, Manager dashboard, Staff dashboard or Admin dashboard \u2014 only that role's tools, in proper sequence, with role badge and Log out last."
 }

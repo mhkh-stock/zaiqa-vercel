@@ -92,9 +92,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.39'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.40'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.39',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.40',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -258,7 +258,7 @@ async function handlerTests(){
   check('owner OTP login ok',r.status===200&&r.data.user.role==='owner',r.data);
 
   // v1.4.8 easy secret role entry: owner routing + no admin self-register
-  check('v1.4.8 owner lands Profile, Admin dashboard inside only',r.data.user.home==='#/account'&&r.data.user.dashboard==='#/admin',r.data.user);
+  check('v1.4.40 owner lands Admin dashboard home',r.data.user.home==='#/admin'&&r.data.user.dashboard==='#/admin',r.data.user);
   // v1.4.26 admin-managed locations
   r=await anon.req('GET','/api/locations');
   check('v1426 guest locations seeded from vendor cities + Peshawar/Karachi',
@@ -324,7 +324,7 @@ async function handlerTests(){
   r=await own1.req('POST','/api/auth/register-manager',{name:'Rest Owner',email:'restowner@example.com',password:'ownerpass123'});
   check('v1.4.8 manager self-register + OTP + steps note',r.status===201&&r.data.role==='manager'&&!!r.data.dev_code&&/Add restaurant/.test(r.data.note),r.data);
   r=await own1.req('POST','/api/auth/verify',{email:'restowner@example.com',code:r.data.dev_code});
-  check('v1.4.8 manager verify -> Profile + Restaurant dashboard',r.status===200&&r.data.user.role==='manager'&&r.data.user.home==='#/account'&&r.data.user.dashboard==='#/manager',r.data);
+  check('v1.4.40 manager verify -> Manager dashboard home',r.status===200&&r.data.user.role==='manager'&&r.data.user.home==='#/manager'&&r.data.user.dashboard==='#/manager',r.data);
   r=await own1.req('GET','/api/manager/onboarding');
   check('v1.4.8 onboarding step1 current, not public',r.status===200&&r.data.next_step==='add_restaurant'&&r.data.steps[0].status==='current'&&r.data.is_public===false&&r.data.steps.length===5,r.data);
   r=await cust.req('GET','/api/manager/onboarding');
@@ -365,7 +365,7 @@ async function handlerTests(){
   check('v1.4.8 staff activates with setup code',r.status===200,r.data);
   r=await staff1.req('POST','/api/auth/login',{email:'ownstaff@example.com',password:'staffpass123'});
   r=await staff1.req('POST','/api/auth/login-verify',{email:'ownstaff@example.com',code:r.data.dev_code});
-  check('v1.4.8 staff login -> Profile + Staff dashboard',r.status===200&&r.data.user.role==='staff'&&r.data.user.home==='#/account'&&r.data.user.dashboard==='#/manager',r.data);
+  check('v1.4.40 staff login -> Staff dashboard home',r.status===200&&r.data.user.role==='staff'&&r.data.user.home==='#/manager'&&r.data.user.dashboard==='#/manager',r.data);
   r=await staff1.req('GET','/api/manager/onboarding');
   check('v1.4.8 staff cannot see manager onboarding',r.status===401,r.data);
 
@@ -1285,11 +1285,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.39',version.version==='1.4.39'&&pkg.version==='1.4.39');
+  check('version in sync 1.4.40',version.version==='1.4.40'&&pkg.version==='1.4.40');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.39"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.40"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1626,14 +1626,14 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const indexHtml147=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
   const styles147=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   check('v1.4.7 guest nav simple Login/Register, no dashboard links in index',indexHtml147.includes('data-guest-only')&&indexHtml147.includes('>Login</span>')&&!indexHtml147.includes('href="#/register"')&&!indexHtml147.includes('#/manager')&&!indexHtml147.includes('#/admin')&&indexHtml147.includes('#/offers')&&indexHtml147.includes('For restaurants'));
-  check('v1.4.7 dashboard link only inside Profile by role',appJs.includes("me.role==='owner'?'<a class=\"btn\" href=\"#/admin\">Admin dashboard</a>'")&&appJs.includes("me.role==='manager'?'<a class=\"btn\" href=\"#/manager\">Restaurant dashboard</a>'")&&appJs.includes('data-guest-only')&&appJs.includes('data-user-only'));
+  check('v1.4.40 dashboard link inside Profile by role',appJs.includes("me.role==='owner'?'<a class=\"btn\" href=\"#/admin\">Admin dashboard</a>'")&&appJs.includes("me.role==='manager'?'<a class=\"btn\" href=\"#/manager\">Manager dashboard</a>'")&&appJs.includes('data-guest-only')&&appJs.includes('data-user-only'));
   check('v1.4.7 settings UI phone/theme/location/notifications/language',appJs.includes('Contact number')&&appJs.includes('name="theme_preference"')&&appJs.includes('System (match device)')&&appJs.includes('name="location_enabled"')&&appJs.includes('used only when you tap')&&appJs.includes('name="notifications_enabled"')&&appJs.includes('name="language_preference"'));
   check('v1.4.7 theme persist + system scheme + dark css',appJs.includes("localStorage.getItem('zaiqa-theme')")&&appJs.includes("prefers-color-scheme: dark")&&styles147.includes('[data-theme="dark"]')&&indexHtml147.includes('zaiqa-theme'));
   check('v1.4.7 location off clears city, language ur rtl',appJs.includes("localStorage.getItem('zaiqa-location')")&&appJs.includes('Location is off')&&appJs.includes("document.documentElement.dir=ur?'rtl':'ltr'")&&appJs.includes('NAV_UR'));
   check('v1.4.38 danger zone after logout, delete truly last',appJs.indexOf('${deleteBox}`;')>appJs.indexOf('<h3>Log out</h3>')&&appJs.indexOf('onclick="logout()"')>appJs.indexOf('<h3>Log out</h3>'));
   check('v1.4.7 backend settings columns + migration',coreJs.includes('normalizeContactPhone')&&coreJs.includes('theme_preference')&&fs.existsSync(path.join(DIR,'db/migrations/20261229213000_account_settings.sql'))&&fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8').includes('ADD COLUMN IF NOT EXISTS theme_preference'));
   check('v1.4.8 register choice Order food / I own a restaurant, no admin option',appJs.includes('>Order food</button>')&&appJs.includes('>I own a restaurant</button>')&&appJs.includes("'/api/auth/register-manager'")&&!appJs.includes('Register as admin')&&!appJs.includes('>Admin</button>'));
-  check('v1.4.8 one Login routes all roles to Profile',appJs.includes("location.hash='#/account'; // one simple Login for all")&&!appJs.includes("j.user.role==='owner' ? '#/admin'"));
+  check('v1.4.40 one Login routes each role to its home',appJs.includes('location.hash=roleHomeHash(j.user); // one simple Login for all')&&appJs.includes("r==='owner'?'#/admin'")&&appJs.includes("r==='manager'||r==='staff')?'#/manager':'#/account'"));
   check('v1.4.8 manager onboarding checklist EN+Urdu in Profile',appJs.includes('Your restaurant — next steps')&&appJs.includes('loadOnboarding')&&appJs.includes('/api/manager/onboarding')&&appJs.includes('ریسٹورنٹ شامل کریں'));
   check('v1431 register manager deep-link + health fail-open + admin no-password UI',appJs.includes('#/register?role=manager')&&appJs.includes('health.email_codes_available===false')&&appJs.includes('no password needed')&&!appJs.includes('Create manager, staff or customer accounts directly with a password'));
   check('v1.4.8 staff invite-only copy + manager self-register backend',appJs.includes('Invited by Zaiqa or your manager?')&&coreJs.includes('MANAGER_SELF_REGISTER = true')&&coreJs.includes('manager_registered'));
@@ -1676,14 +1676,27 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     appJs.includes('Continue shopping</a>\n  <a class="small ghost" href="#/track">Track order</a>\n  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button>'));
   const tabKeys=(fn)=>{ const a=appJs.indexOf('const items=[',appJs.indexOf(fn)); const line=appJs.slice(a,appJs.indexOf('];',a));
     return [...line.matchAll(/\['([a-z]+)','[A-Z]/g)].map(m=>m[1]).join(','); };
-  check('v1.4.10 manager tab order',
-    tabKeys('function paintManager()')==='overview,orders,menu,gallery,details,hours,payments,requests,certificates,reviews,reports,ai,staff',
+  check('v1.4.40 manager tab order status-orders-menu-plan-ai',
+    tabKeys('function paintManager()')==='overview,orders,menu,payments,ai,details,hours,gallery,requests,certificates,reviews,reports,staff',
     tabKeys('function paintManager()'));
-  check('v1.4.10 admin tab order',
-    tabKeys('function paintAdmin()')==='overview,vendors,approvals,plans,locations,payments,orders,reports,reviews,messages,managers,ai,audit',
+  check('v1.4.40 admin tab order overview-approvals-restaurants-accounts',
+    tabKeys('function paintAdmin()')==='overview,approvals,vendors,managers,plans,payments,locations,ai,reports,orders,reviews,messages,audit',
     tabKeys('function paintAdmin()'));
   check('v1.4.10 staff tabs orders before menu',
     seq(appJs,["['orders','Orders'","['menu','Menu availability'"]));
+  check('v1.4.40 role badge + name + logout last in dash shell',
+    appJs.includes('roleBadgeHtml()')&&appJs.includes('dash-side-foot')&&appJs.includes('Profile &amp; settings')
+    &&seq(appJs,['Profile &amp; settings','View as customer','dash-logout']));
+  check('v1.4.40 team nav hides customer clutter, account names role',
+    appJs.includes('[data-bnav="offers"]')&&appJs.includes('teamRole')&&appJs.includes('roleHomeLabel(me)'));
+  check('v1.4.40 wrong-role panel + cart/track guards',
+    appJs.includes('wrongRolePanel')&&appJs.includes("wrongRolePanel('Admin dashboard')")
+    &&appJs.includes("wrongRolePanel('Manager dashboard')")&&appJs.includes("wrongRolePanel('Your cart')"));
+  check('v1.4.40 customer quick sequence + manager/admin quick sequence',
+    seq(appJs,['Browse restaurants','Saved places','Track order'])
+    &&appJs.includes('#/manager?tab=payments')&&appJs.includes('#/admin?tab=approvals'));
+  check('v1.4.40 server home per role in core',
+    fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8').includes("home:u.role==='owner'?'#/admin'"));
   check('v1.4.10 admin users before clean-test, audit log before backup',
     seq(appJs,['<h3>Users</h3>','<h3>Clean old test accounts</h3>'])
     && seq(appJs,['<h3>Audit log','<h3>Backup export</h3>']));
