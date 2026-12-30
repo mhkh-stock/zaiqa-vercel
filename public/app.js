@@ -34,8 +34,8 @@ function applyTheme(){ const dark=prefs.theme==='dark'||(prefs.theme==='system'&
   document.documentElement.dataset.themePref=prefs.theme;
   const m=document.querySelector('meta[name="theme-color"]'); if(m)m.setAttribute('content',dark?'#12251a':'#2e7d32'); }
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
-const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈر ٹریک کریں',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل'};
-const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Track order',login:'Login',register:'Register',profile:'Profile'};
+const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈر ٹریک کریں',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'پلان اور قیمتیں',download:'ایپ انسٹال کریں'};
+const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Track order',login:'Login',register:'Register',profile:'Profile',offers:'Plans & pricing',download:'Download app'};
 function applyLanguage(){ const ur=prefs.language==='ur';
   document.documentElement.lang=ur?'ur':'en'; document.documentElement.dir=ur?'rtl':'ltr';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const k=a.dataset.bnav; const dict=ur?NAV_UR:NAV_EN; if(!dict[k])return;
@@ -268,7 +268,7 @@ function setSeo(title, desc){
 }
 const SEO_TITLES={'':'Zaiqa — Taste Pakistan | Restaurants, Karahi, BBQ & Sweets Directory',
 about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
-terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans & pricing — Zaiqa',
+terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans & pricing — Zaiqa',download:'Download Zaiqa Pakistan app for PC, Android & iPhone — by Muhammad Hashir',
 login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot password — Zaiqa','reset-password':'Reset password — Zaiqa',account:'My account — Zaiqa',
 track:'Track order — Zaiqa',cart:'Your cart — Zaiqa',manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
 function syncHeaderHeight(){ const h=document.querySelector('.app-header'); if(h) document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px'); }
@@ -313,6 +313,7 @@ async function render(){
     if(route==='' ) return await renderHome(my);
     if(route==='vendor') return await renderVendor(param, my);
     if(route==='offers') return await renderOffers(my);
+    if(route==='download') return renderDownload();
     if(route==='saved') return await renderSaved(my);
     if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p>');
     if(route==='contact') return renderContact();
@@ -417,6 +418,23 @@ function dealCard(plan, price, days, tagline, description, cta){
     ${description?`<p>${esc(description)}</p>`:''}
     <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
+
+let deferredInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;document.querySelectorAll('[data-install-btn]').forEach(b=>b.disabled=false);});
+window.addEventListener('appinstalled',()=>{deferredInstall=null;showToast('Zaiqa installed ✓ Open it from your home screen or desktop.');});
+window.installZaiqa=async()=>{ if(window.matchMedia&&matchMedia('(display-mode: standalone)').matches){showToast('Zaiqa is already installed on this device ✓');return;}
+ if(deferredInstall){deferredInstall.prompt();const c=await deferredInstall.userChoice.catch(()=>null);deferredInstall=null;if(c&&c.outcome==='accepted')showToast('Installing Zaiqa…');else showToast('Install cancelled — you can install any time from Download / Install app.');return;}
+ const ua=navigator.userAgent||''; const ios=/iphone|ipad|ipod/i.test(ua);
+ showToast(ios?'iPhone/iPad: tap Share, then “Add to Home Screen”.':'Use your browser menu: “Install Zaiqa” / “Add to Home Screen” / “Install app”.'); location.hash='#/download'; };
+function downloadPanel(){return `<div class="panel"><h3>Download / Install Zaiqa</h3>
+<p class="muted">Install Zaiqa Pakistan as an app on <b>PC / Windows / Mac</b>, <b>Android</b> or <b>iPhone</b>. It is a free web app (PWA) from this website — no app-store account needed, and updates arrive here automatically.</p>
+<p><button class="btn" type="button" data-install-btn onclick="installZaiqa()">⬇ Install Zaiqa app</button> <a class="btn" href="#/download" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">How to install</a></p>
+<p class="muted" style="font-size:13px">PC/Chrome/Edge: install icon in the address bar or menu → Install Zaiqa. Android Chrome: menu → Install app / Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>`;}
+function renderDownload(){paint(renderSeq,`<h1>Download Zaiqa Pakistan</h1>${downloadPanel()}
+<div class="panel"><h3>PC / Windows / Mac</h3><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
+<div class="panel"><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
+<div class="panel"><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
+<p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p>`);}
 async function renderHome(my){ my = my ?? ++renderSeq;
   const cats=await fetch('/api/categories'+(state.city?('?city='+encodeURIComponent(state.city)):'')).then(r=>r.json()).catch(()=>({categories:[]}));
   const list=await loadVendors();
@@ -468,6 +486,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     </select></span></div>
   <div class="grid">${cards.length?cards.join(''):'<div class="panel"><p class="muted">No restaurants match your search yet.</p><button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button></div>'}</div>
   <div class="panel"><h3>Own a restaurant?</h3><p class="muted">See live <a href="#/offers">Plans &amp; pricing</a> — register as “I own a restaurant”, choose a plan, and go public after approval.</p><p><a class="btn" href="#/offers">Plans &amp; pricing</a></p></div>
+  ${downloadPanel()}
   <div class="panel"><h3>Stay in the loop</h3><p class="muted">New restaurants and food updates, now and then.</p><form onsubmit="subscribe(event)"><label>Email</label><input name="email" type="email" required placeholder="you@example.com"><button class="btn" style="margin-top:10px">Subscribe</button><span id="nlMsg" class="muted"></span></form>
   <p class="muted" style="font-size:13px">No spam. <a href="#" onclick="unsubscribe(event)">Unsubscribe</a> any time with the same email.</p></div>`);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
@@ -802,6 +821,7 @@ function renderAccount(){
   ${me.role==='manager'?'<div class="panel" style="margin-top:16px"><h3>Your restaurant — next steps</h3><p class="muted">1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public<br>۱ ریسٹورنٹ شامل کریں · ۲ پلان منتخب کریں · ۳ ایڈمن کو ادائیگی کریں · ۴ ایڈمن منظوری → پبلک</p><div id="mgrOnboarding"><span class="spinner" aria-hidden="true"></span> Loading your steps…</div></div>':''}
   ${me.role==='customer'?'<div class="panel" style="margin-top:16px"><h3>My orders</h3><div id="myOrders"><span class="spinner" aria-hidden="true"></span> Loading orders…</div></div>':''}
   <div class="panel" style="margin-top:16px"><h3>Notifications</h3><div id="myNotifs"><span class="spinner" aria-hidden="true"></span> Loading…</div><p><button class="small" onclick="markNotifsRead()">Mark all read</button></p></div>
+  ${downloadPanel()}
   <div class="panel" style="margin-top:16px"><h3>Settings</h3>
   <form onsubmit="doProfile(event)">
   <label>Your name</label><input name="name" value="${esc(me.name)}" required autocomplete="name">

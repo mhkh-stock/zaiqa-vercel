@@ -485,7 +485,7 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none !important}
 :root[data-theme="dark"] .dash-wrap{background:linear-gradient(160deg,#16241a 0%,#1b261e 55%,#101812 100%)}
 :root[data-theme="dark"] .dash-main .panel,:root[data-theme="dark"] .dash-main .card,:root[data-theme="dark"] .dash-side{background:var(--card);color:var(--ink);border-color:var(--line)}
 
-/* ---------- v1.4.15 header/status/toast/categories ---------- */
+/* ---------- v1.4.16 header/status/toast/categories ---------- */
 /* Header overlap: real sticky header is ~156px (14 pad + 60 location
    block + 12 gap + 56 search pill + 14 pad), not 132px, so the
    dashboard sidebar and anchored sections slid under it. Desktop nav

@@ -91,16 +91,16 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.15'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.16'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.15',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.16',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
   check('overnight open 20:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,15,0)).open_now===true);
   check('overnight open 01:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,20,0)).open_now===true);
   check('overnight closed 12:00 PKT',openNowInfo(hrs,Date.UTC(2026,11,11,7,0)).open_now===false);
-  // v1.4.15 closed status: real next opening, never a past time today
+  // v1.4.16 closed status: real next opening, never a past time today
   const noon=openNowInfo(hrs,Date.UTC(2026,11,11,7,0));
   check('v1415 closed noon opens today 18:00',noon.opens_at==='18:00'&&noon.opens_in_days===0&&noon.closes_at===null,noon);
   const early=openNowInfo(hrs,Date.UTC(2026,11,11,22,0)); // 03:00 PKT
@@ -847,18 +847,18 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.15',version.version==='1.4.15'&&pkg.version==='1.4.15');
+  check('version in sync 1.4.16',version.version==='1.4.16'&&pkg.version==='1.4.16');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.15"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.16"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
   check('city list data-driven, clean note',appJs.includes('More cities coming soon'));
   check('update check timeout+retry+feedback',updateJs.includes('AbortController')&&updateJs.includes('fetchVersion(attempt + 1)')&&updateJs.includes('tap Update to retry')&&updateJs.includes('headerBtn.disabled = true'));
-  // v1.4.15 header/status/toast/reviews/categories
+  // v1.4.16 header/status/toast/reviews/categories
   check('v1415 header height + compact desktop nav no overlap',stylesCss.includes('--header-h:156px')&&stylesCss.includes('max-width:1140px')&&stylesCss.includes('.city-menu{top:calc(100% + 10px)'));
   check('v1415 closed dot red still, open green pulse',stylesCss.includes('.status-closed .status-dot{background:#d32f2f')&&appJs.includes('map-live status-${vendorStatus(v).kind}')&&!appJs.includes('<span class="live-dot"></span>${v.open_now'));
   check('v1415 share toast not alert',appJs.includes("showToast('Link copied")&&!appJs.includes("alert('Link copied"));
@@ -870,7 +870,8 @@ async function scriptTests(){
   const robots=fs.readFileSync(path.join(DIR,'public/robots.txt'),'utf8');
   const sitemap=fs.readFileSync(path.join(DIR,'public/sitemap.xml'),'utf8');
   check('google site verification meta',indexHtml.includes('<meta name="google-site-verification" content="wO_msJLVsEcwlN_uCqPjb9r2vpn1-Zbv8vP-Bq9Wn5c">'));
-  check('SEO title+description+canonical',indexHtml.includes('<title>Zaiqa — Taste Pakistan |')&&indexHtml.includes('name="description"')&&indexHtml.includes('rel="canonical" href="https://zaiqa-vercel.vercel.app/"'));
+  check('SEO title+description+canonical',indexHtml.includes('<title>Zaiqa Pakistan — Food Ordering')&&indexHtml.includes('Muhammad Hashir')&&indexHtml.includes('name="description"')&&indexHtml.includes('rel="canonical" href="https://zaiqa-vercel.vercel.app/"'));
+  check('download/install + Urdu offers',appJs.includes('Install Zaiqa app')&&appJs.includes('پلان اور قیمتیں')&&indexHtml.includes('#/download'));
   check('SEO OG+Twitter+theme+lang+viewport',indexHtml.includes('property="og:title"')&&indexHtml.includes('property="og:image"')&&indexHtml.includes('name="twitter:card" content="summary_large_image"')&&indexHtml.includes('name="theme-color" content="#2e7d32"')&&indexHtml.includes('<html lang="en">')&&indexHtml.includes('viewport-fit=cover'));
   check('SEO JSON-LD WebSite+Organization, no fake rating',indexHtml.includes('application/ld+json')&&indexHtml.includes('"@type":"WebSite"')&&indexHtml.includes('"@type":"Organization"')&&!indexHtml.includes('aggregateRating')&&!indexHtml.includes('"@type":"Review"'));
   check('SEO robots+sitemap+manifest+og image',robots.includes('Sitemap: https://zaiqa-vercel.vercel.app/sitemap.xml')&&robots.includes('Disallow: /api/')&&sitemap.includes('<loc>https://zaiqa-vercel.vercel.app/</loc>')&&fs.existsSync(path.join(DIR,'public/site.webmanifest'))&&fs.existsSync(path.join(DIR,'public/og-image.svg')));
@@ -1152,7 +1153,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('home no per-vendor detail fetch storm',!appJs.includes('detailsCache.clear()')&&appJs.includes('matched_dishes'));
   check('cart cleared after recorded order + WhatsApp fallback link',appJs.includes('Order recorded')&&appJs.includes('Open WhatsApp to send it'));
   check('no undefined success messages',!appJs.includes("' ✓ '+j.message"));
-  check('no window.prompt anywhere',!appJs.includes('prompt('));
+  check('no window.prompt anywhere',!appJs.includes('window.prompt(')&&appJs.includes('beforeinstallprompt')&&appJs.includes('downloadPanel'));
   check('plans page no invented fallback prices',!appJs.includes('Featured:{days:90,price:9000}'));
   check('signed-in CSRF also for contact/order/report',coreJs.includes('no cross-site posts as you')&&appJs.includes("'X-CSRF-Token':csrfToken"));
   check('sample ribbon + hero photo styles',stylesCss.includes('.sample-ribbon')&&stylesCss.includes('.hero-art img'));

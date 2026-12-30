@@ -449,7 +449,7 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
 - Menu shows a visible Direct WhatsApp order button (and per-dish WhatsApp order); sample/closed/no-delivery states are honestly disabled.
 - Restaurant page opens with Google Map centred on the restaurant; sample listings show city area only, labelled not a real location.
 
-## v1.4.15 (2026-12-29) Header/status/toast/reviews/categories
+## v1.4.16 (2026-12-29) Header/status/toast/reviews/categories
 - Header overlap fixed: real sticky-header height (156px) drives scroll
   padding + dashboard sidebar offset; desktop nav compacts at
   901–1140px instead of squeezing into location/Update; Update label

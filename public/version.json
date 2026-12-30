@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.15",
-  "buildDate": "2026-12-29",
-  "notes": "Header no longer overlaps, closed places show a red dot with the real next opening time, Share and Save use clear toasts, review wording is accurate, and empty categories are hidden with place counts shown."
+  "version": "1.4.16",
+  "buildDate": "2026-12-30",
+  "notes": "Download / Install Zaiqa on PC, Android and iPhone, clearer Zaiqa Pakistan branding by Muhammad Hashir, and Urdu Plans & pricing label."
 }
