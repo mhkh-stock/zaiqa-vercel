@@ -1912,3 +1912,21 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
 /* Sort label never clipped */
 .filter-bar .filter-select{min-width:168px;text-overflow:ellipsis}
 .vendor h3,.sheet-head h1{overflow-wrap:anywhere}
+
+/* ---------- v1.4.71 self-hosted map tiles (PC = phone) ----------
+   Tiles come from Zaiqa's own /api/map-tile, so the map shows
+   even where Google/OpenStreetMap DNS fails (Hashir's PC).
+   Real map on top, pin centred, attribution, zoom buttons. */
+.vendor-map-panel .map-wrap{height:300px;background:#e9e5d8}
+.map-tiles{position:absolute;inset:0;overflow:hidden;background:#e9e5d8}
+.map-tiles img{position:absolute;width:256px;height:256px;max-width:none;user-select:none;-webkit-user-drag:none}
+.map-pins{position:absolute;inset:0;pointer-events:none;z-index:3}
+.map-pin{position:absolute;transform:translate(-50%,-100%);font-size:30px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.map-wrap:not(.map-loaded) .map-pins{display:none}
+.map-attrib{position:absolute;right:8px;top:8px;z-index:4;font-size:10.5px;color:#333;background:rgba(255,255,255,.82);padding:2px 7px;border-radius:6px}
+.map-zoom{position:absolute;left:10px;top:10px;z-index:4;display:flex;flex-direction:column;gap:6px}
+.map-zoom button{width:38px;height:38px;border-radius:10px;border:1px solid rgba(0,0,0,.18);background:rgba(255,255,255,.94);color:#0b3d22;font-size:20px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.map-loading{position:absolute;inset:0;z-index:2;display:flex;align-items:center;justify-content:center;gap:10px}
+.map-loading[hidden]{display:none}
+@media(max-width:720px){.vendor-map-panel .map-wrap{height:230px}}
+@media(max-width:380px){.vendor-map-panel .map-wrap{height:215px}}

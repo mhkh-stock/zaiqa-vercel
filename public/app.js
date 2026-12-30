@@ -1901,21 +1901,14 @@ window.subscribe=async(e)=>{ e.preventDefault(); const email=e.target.email.valu
   try{ const j=await api('POST','/api/newsletter',{email}); document.getElementById('nlMsg').textContent=' ✓ '+(j.message||j.note||'Subscribed.'); }
   catch(err){ document.getElementById('nlMsg').textContent=' ✗ '+err.message; } };
 
-/* v1.4.69 real working map without Google: OpenStreetMap embed
-   (keyless export/embed.html). Google was unreachable on Hashir's PC
-   (DNS failure -> fallback only), so the embedded map, open link and
-   route directions all use OpenStreetMap now. */
+/* v1.4.71 self-hosted map: tiles served by Zaiqa itself
+   (/api/map-tile proxies OpenStreetMap tiles server-side).
+   Hashir's PC network cannot reach Google OR OpenStreetMap
+   (DNS failure -> fallback only) while his phone can, so the
+   browser must only talk to Zaiqa's own domain. Same real map,
+   same top position, PC and phone. Open/directions links still
+   go to OpenStreetMap only when tapped. */
 const OSM_CITY_CENTRES={peshawar:[34.0151,71.5249],karachi:[24.8608,67.0011],islamabad:[33.7294,73.0931],lahore:[31.5204,74.3587],rawalpindi:[33.5651,73.0169],multan:[30.1575,71.5249],faisalabad:[31.4504,73.1350],gujranwala:[32.1877,74.1945],quetta:[30.1798,66.9750],hyderabad:[25.3960,68.3578]};
-function osmEmbedUrl(lat,lng,zoom){
-  const z=zoom||16, dLat=z<=12?0.045:0.0026, dLng=z<=12?0.07:0.0042;
-  const bbox=[lng-dLng,lat-dLat,lng+dLng,lat+dLat].map(n=>n.toFixed(6)).join('%2C');
-  return 'https://www.openstreetmap.org/export/embed.html?bbox='+bbox+'&layer=mapnik&marker='+lat.toFixed(6)+'%2C'+lng.toFixed(6);
-}
-function osmEmbedBoundsUrl(a,b){
-  const padLat=Math.max(0.004,Math.abs(a.lat-b.lat)*0.18), padLng=Math.max(0.006,Math.abs(a.lng-b.lng)*0.18);
-  const bbox=[Math.min(a.lng,b.lng)-padLng,Math.min(a.lat,b.lat)-padLat,Math.max(a.lng,b.lng)+padLng,Math.max(a.lat,b.lat)+padLat].map(n=>n.toFixed(6)).join('%2C');
-  return 'https://www.openstreetmap.org/export/embed.html?bbox='+bbox+'&layer=mapnik&marker='+b.lat.toFixed(6)+'%2C'+b.lng.toFixed(6);
-}
 function osmOpenUrl(lat,lng,zoom){ return 'https://www.openstreetmap.org/?mlat='+lat.toFixed(6)+'&mlon='+lng.toFixed(6)+'#map='+(zoom||16)+'/'+lat.toFixed(6)+'/'+lng.toFixed(6); }
 function osmDirectionsUrl(a,b){ return 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+a.lat.toFixed(6)+'%2C'+a.lng.toFixed(6)+'%3B'+b.lat.toFixed(6)+'%2C'+b.lng.toFixed(6); }
 async function vendorMapCentre(v){
@@ -1934,10 +1927,9 @@ window.gpsRouteMap=async(btn)=>{
   btn.disabled=true;
   try{ const {fix}=await useMyLocation(note);
     const dest=window.__vendorMapCentre||await vendorMapCentre(v);
-    const src=osmEmbedBoundsUrl(fix,dest);
     const wrap=document.querySelector('.map-wrap');
-    if(wrap){ const consent=wrap.querySelector('.map-consent'); if(consent) consent.remove();
-      startVendorMap(wrap,src);
+    if(wrap){ renderVendorTiles(wrap,fitMapView(fix,dest,wrap),
+        [{lat:dest.lat,lng:dest.lng,label:'📍'},{lat:fix.lat,lng:fix.lng,label:'◎'}]);
       wrap.scrollIntoView({behavior:'smooth',block:'start'}); }
     const km=haversineKm(fix.lat,fix.lng,dest.lat,dest.lng);
     const dist=document.getElementById('vendorDistance');
@@ -1959,7 +1951,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   if(!Object.keys(cart).length){ cartVendorId=v.id; cartVendorName=v.name||''; saveCart(); }
   const img=v.primary_image_url||FALLBACK_IMG;
   const mapCentre=await vendorMapCentre(v); window.__vendorMapCentre=mapCentre;
-  const mapSrc=osmEmbedUrl(mapCentre.lat,mapCentre.lng,mapCentre.zoom);
+  window.__vendorMapView={lat:mapCentre.lat,lng:mapCentre.lng,zoom:mapCentre.zoom};
   const mapOpenUrl=osmOpenUrl(mapCentre.lat,mapCentre.lng,mapCentre.zoom);
   const steps=[
     {label:v.is_sample?'Sample listing':'Listed', done:true},
@@ -1972,17 +1964,18 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   paint(my, `
   ${cartElsewhere?`<div class="panel" role="status"><b>Your cart is from ${esc(cartVendorName||'another restaurant')}.</b> <span class="muted">It is kept as-is. Adding a dish here will ask before clearing it.</span> <a class="btn" href="#/cart">View cart</a> <button class="small ghost" type="button" onclick="cartSwitchClear(${v.id})">Clear it and order here</button></div>`:''}
   <p class="vendor-back-row"><a class="small ghost vendor-back" href="#/">← Back to restaurants</a></p>
-  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="OpenStreetMap centred on ${esc(v.name)}">
-    <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
-    <iframe data-src="${mapSrc}" title="OpenStreetMap — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="vendorMapLoaded(this)" onerror="vendorMapFailed(this)"></iframe>
-    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts OpenStreetMap, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” under the map — GPS only on tap.</p></div>
+  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="Map centred on ${esc(v.name)}">
+    <div class="map-tiles" aria-hidden="true"></div>
+    <div class="map-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span> Loading map…</div>
     <div class="map-fallback" role="status" hidden>
       <div class="map-fallback-pin" aria-hidden="true">◎</div>
       <p class="map-fallback-title">Map could not load here</p>
-      <p class="map-fallback-text">${esc(v.name)}${v.is_sample?' · sample area only':''}${[v.area,v.city].filter(Boolean).length?(' — '+esc([v.area,v.city].filter(Boolean).join(', '))):''}. Your connection could not reach OpenStreetMap. You can retry, or open the location in OpenStreetMap.</p>
+      <p class="map-fallback-text">${esc(v.name)}${v.is_sample?' · sample area only':''}${[v.area,v.city].filter(Boolean).length?(' — '+esc([v.area,v.city].filter(Boolean).join(', '))):''}. Please retry, or open the location in OpenStreetMap.</p>
       <p class="map-fallback-actions"><button class="btn" type="button" onclick="retryVendorMap(this)">Retry map</button><a class="btn ghost-btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">Open in OpenStreetMap</a></p>
     </div>
-    <div class="map-center-pin" aria-hidden="true">📍</div>
+    <div class="map-pins" aria-hidden="true"></div>
+    <div class="map-zoom"><button type="button" aria-label="Zoom map in" onclick="zoomVendorMap(1)">+</button><button type="button" aria-label="Zoom map out" onclick="zoomVendorMap(-1)">−</button></div>
+    <div class="map-attrib">© OpenStreetMap contributors</div>
     <div class="map-overlay">
       <span class="map-pill" title="${esc(v.name)}">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
       <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
@@ -1990,7 +1983,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>
   ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
   <div class="vendor-map-actions"><a class="btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">📍 Open in OpenStreetMap</a><button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
-  <p class="muted gps-route-note" aria-live="polite">GPS only on tap; OpenStreetMap then receives your start point for the route.</p>
+  <p class="muted gps-route-note" aria-live="polite">GPS only on tap. The map itself is served by Zaiqa — no outside map connection needed.</p>
 </div>
   <div class="sheet-card">
     <div class="sheet-head">
@@ -2037,64 +2030,76 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <label>Food photo (optional, PNG/JPEG/WebP — shows after Zaiqa checks it)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
     <p class="muted">Only customers with a delivered order from this restaurant can review — this keeps feedback real.</p>
     <button class="btn" style="margin-top:10px">Submit review</button><span id="revMsg" class="muted"></span></form>`}</div>`);
-  renderCartBar();
+  renderCartBar(); initVendorMap();
   if(!/[?&](order|review|dish|payment)=/.test(location.hash)) window.scrollTo({top:0,behavior:'instant'});
 }
 
-/* v1.4.69 map: OpenStreetMap keyless embed (Google unreachable on
-   Hashir's PC). Preflight the OSM host before revealing the iframe;
-   on failure show the branded fallback (Retry + Open in
-   OpenStreetMap), never a white browser error. */
-window.vendorMapLoaded=(frame)=>{
-  if(!frame.src||frame.src==='about:blank') return;
-  const wrap=frame.closest('.map-wrap'); if(!wrap) return;
-  clearTimeout(wrap.__mapTimer);
-  wrap.classList.remove('map-failed'); wrap.classList.add('map-loaded');
-  const loading=wrap.querySelector('.map-loading'); if(loading) loading.hidden=true;
-  const fb=wrap.querySelector('.map-fallback'); if(fb) fb.hidden=true;
-};
-window.vendorMapFailed=(frame)=>{
-  const wrap=frame.closest('.map-wrap'); if(!wrap) return;
-  clearTimeout(wrap.__mapTimer);
-  wrap.classList.remove('map-loaded'); wrap.classList.add('map-failed');
-  const loading=wrap.querySelector('.map-loading'); if(loading) loading.hidden=true;
-  const fb=wrap.querySelector('.map-fallback'); if(fb) fb.hidden=false;
-};
-window.startVendorMap=async(wrap,src)=>{
-  const frame=wrap.querySelector('iframe'), loading=wrap.querySelector('.map-loading');
-  const fb=wrap.querySelector('.map-fallback');
+/* v1.4.71 self-hosted tiles: slippy-map maths in the browser,
+   tile images from Zaiqa's own /api/map-tile (same origin), so
+   PC and phone show the identical real map with no external
+   DNS dependency. Attribution kept; fallback only if Zaiqa's
+   own tile route fails. */
+function mapProject(lat,lng,zoom){
+  const ws=256*Math.pow(2,zoom);
+  const sin=Math.sin(Math.max(-85,Math.min(85,lat))*Math.PI/180);
+  return {x:(lng+180)/360*ws, y:(0.5-Math.log((1+sin)/(1-sin))/(4*Math.PI))*ws};
+}
+function fitMapView(a,b,wrap){
+  const w=(wrap&&wrap.clientWidth)||800, h=(wrap&&wrap.clientHeight)||300;
+  let zoom=16;
+  while(zoom>5){ const pa=mapProject(a.lat,a.lng,zoom), pb=mapProject(b.lat,b.lng,zoom);
+    if(Math.abs(pa.x-pb.x)<w-90&&Math.abs(pa.y-pb.y)<h-90) break; zoom--; }
+  return {lat:(a.lat+b.lat)/2,lng:(a.lng+b.lng)/2,zoom};
+}
+window.renderVendorTiles=(wrap,view,pins,bust)=>{
+  if(!wrap||!view) return;
+  window.__vendorMapView=view; window.__vendorMapPins=pins||[{lat:view.lat,lng:view.lng,label:'📍'}];
+  const tiles=wrap.querySelector('.map-tiles'), pinBox=wrap.querySelector('.map-pins');
+  const loading=wrap.querySelector('.map-loading'), fb=wrap.querySelector('.map-fallback');
+  if(!tiles) return;
   const gen=(wrap.__mapGen=(wrap.__mapGen||0)+1);
-  if(frame&&frame.src===src&&wrap.classList.contains('map-loaded')) return;
   wrap.classList.remove('map-loaded','map-failed');
-  if(fb) fb.hidden=true;
-  if(loading) loading.hidden=false;
-  if(frame) frame.dataset.src=src;
-  let reachable=false;
-  try{
-    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),6000);
-    await fetch('https://www.openstreetmap.org/favicon.ico',{mode:'no-cors',cache:'no-store',signal:ctl.signal});
-    clearTimeout(t); reachable=true;
-  }catch(e){ reachable=false; }
-  if(!document.body.contains(wrap)||wrap.__mapGen!==gen) return;
-  if(!reachable){ if(frame) vendorMapFailed(frame); return; }
-  clearTimeout(wrap.__mapTimer);
-  wrap.__mapTimer=setTimeout(()=>{ if(wrap.__mapGen===gen&&frame&&!wrap.classList.contains('map-loaded')) vendorMapFailed(frame); },12000);
-  if(frame) frame.src=src;
+  if(fb) fb.hidden=true; if(loading) loading.hidden=false;
+  const W=wrap.clientWidth||800, H=wrap.clientHeight||300, z=view.zoom;
+  const c=mapProject(view.lat,view.lng,z), max=Math.pow(2,z);
+  const x0=Math.floor((c.x-W/2)/256), x1=Math.floor((c.x+W/2)/256);
+  const y0=Math.floor((c.y-H/2)/256), y1=Math.floor((c.y+H/2)/256);
+  let total=0, done=0, failed=0;
+  tiles.innerHTML='';
+  for(let ty=y0;ty<=y1;ty++) for(let tx=x0;tx<=x1;tx++){
+    if(ty<0||ty>=max) continue;
+    const wx=((tx%max)+max)%max; total++;
+    const img=document.createElement('img');
+    img.alt=''; img.draggable=false; img.width=256; img.height=256;
+    img.style.left=(tx*256-(c.x-W/2))+'px'; img.style.top=(ty*256-(c.y-H/2))+'px';
+    img.onload=()=>{ if(wrap.__mapGen!==gen) return; done++;
+      if(done-failed>=1){ wrap.classList.add('map-loaded'); if(loading) loading.hidden=true; } };
+    img.onerror=()=>{ if(wrap.__mapGen!==gen) return; done++; failed++;
+      if(failed>=total){ wrap.classList.remove('map-loaded'); wrap.classList.add('map-failed');
+        if(loading) loading.hidden=true; if(fb) fb.hidden=false; } };
+    img.src='/api/map-tile?z='+z+'&x='+wx+'&y='+ty+(bust?('&r='+bust):'');
+    tiles.appendChild(img);
+  }
+  if(pinBox){ pinBox.innerHTML=window.__vendorMapPins.map(pn=>{
+    const pp=mapProject(pn.lat,pn.lng,z);
+    return '<span class="map-pin" style="left:'+(pp.x-(c.x-W/2))+'px;top:'+(pp.y-(c.y-H/2))+'px">'+pn.label+'</span>';
+  }).join(''); }
 };
-window.loadVendorMap=(btn)=>{
-  const wrap=btn.closest('.map-wrap'); if(!wrap) return;
-  const frame=wrap.querySelector('iframe');
-  const consent=btn.closest('.map-consent'); if(consent) consent.remove();
-  if(frame&&frame.dataset.src) startVendorMap(wrap,frame.dataset.src);
+window.initVendorMap=()=>{
+  const wrap=document.querySelector('.vendor-map-panel .map-wrap');
+  if(wrap&&window.__vendorMapView)
+    requestAnimationFrame(()=>renderVendorTiles(wrap,window.__vendorMapView));
+};
+window.zoomVendorMap=(d)=>{
+  const wrap=document.querySelector('.vendor-map-panel .map-wrap'), v=window.__vendorMapView;
+  if(!wrap||!v) return;
+  renderVendorTiles(wrap,{lat:v.lat,lng:v.lng,zoom:Math.max(5,Math.min(17,v.zoom+d))},window.__vendorMapPins);
 };
 window.retryVendorMap=(btn)=>{
-  const wrap=btn.closest('.map-wrap'); if(!wrap) return;
-  const frame=wrap.querySelector('iframe');
-  const base=(frame&&frame.dataset.src)||'';
-  if(!base) return;
-  const clean=base.replace(/([?&])_r=\d+&?/,'$1').replace(/[?&]$/,'');
-  startVendorMap(wrap,clean+(clean.includes('?')?'&':'?')+'_r='+Date.now());
+  const wrap=btn.closest('.map-wrap');
+  if(wrap&&window.__vendorMapView) renderVendorTiles(wrap,window.__vendorMapView,window.__vendorMapPins,Date.now());
 };
+window.loadVendorMap=()=>window.initVendorMap();
 window.cartSwitchClear=(vid)=>{ for(const k of Object.keys(cart)) delete cart[k];
   cartVendorId=vid; cartVendorName=(window.__vendor&&window.__vendor.name)||''; saveCart();
   showToast('Old cart cleared — add dishes from this restaurant.'); render(); };
@@ -2387,7 +2392,7 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 </ul>
 <p><b>GPS / precise location:</b> Zaiqa asks for location permission only when you tap “Use my location”, “Show route from my location” or “Use my location for delivery pin” — never in the background. Your exact position is used on your device (nearest city, distance sorting, map route) for that tab session only and is not saved in your account or sent to Zaiqa's server. Two exceptions you control: if you keep the GPS pin text in your delivery address and place the order, that pin goes to the restaurant with the order; and if you tap Show route, OpenStreetMap receives your start point. Denying permission changes nothing else — pick your city and type your address manually. Zaiqa does not collect contacts, camera or microphone data.</p>
 <h3>Sharing</h3>
-<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). Restaurant maps do not load automatically: tapping “Show map” loads OpenStreetMap, which receives your IP/browser details and the restaurant area under OpenStreetMap's policy; tapping “Route from my location” also sends OpenStreetMap your GPS start point. Zaiqa sends OpenStreetMap no account, cart or order details. We may disclose data if required by law. We never sell it or share it for advertising.</p>
+<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). Restaurant map tiles are served by Zaiqa itself (from OpenStreetMap data), so your browser does not contact OpenStreetMap to show the map. Only if you tap “Open in OpenStreetMap” or the turn-by-turn route link does OpenStreetMap receive your IP/browser details (and, for directions, your GPS start point) under its own policy. Zaiqa sends OpenStreetMap no account, cart or order details. We may disclose data if required by law. We never sell it or share it for advertising.</p>
 <h3>Security and retention</h3>
 <p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. Order records and contact messages are kept up to 12 months, unconfirmed newsletter signups are deleted when their 48-hour link expires, unattached uploads are deleted after 7 days, manager payment proofs/certificates up to 2 years after the plan ends (or until the manager deletes their account), audit entries up to 24 months, and backups rotate out within 30 days. Periods are maximums, removed in periodic operator reviews or sooner on request — full detail on the <a href="/privacy.html">privacy page</a>.</p>
 <h3>Delete your account</h3>

@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.70'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.71'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.70',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.71',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1238,11 +1238,11 @@ async function v1420Tests(){
   check('v1420 menu edit UI',appJs.includes('mgrEdit')&&appJs.includes('Edit dish')&&appJs.includes('Save dish'));
   check('v1420 live search + URL state',appJs.includes('liveSearchTimer')&&appJs.includes('searchQueryString')
     &&appJs.includes('applySearchParams')&&appJs.includes('syncSearchUrl')&&indexHtml.includes('id="searchClear"'));
-  check('v1420 click-to-load map, no auto Google iframe',appJs.includes('loadVendorMap')&&appJs.includes('data-src="${mapSrc}"')
-    &&appJs.includes('Map is off until you tap')&&!appJs.includes('<iframe src="${mapSrc}"'));
+  check('v1420 map no Google iframe (self-hosted tiles v1471)',appJs.includes('/api/map-tile')
+    &&!appJs.includes('google.com/maps')&&!appJs.includes('export/embed.html'));
   check('v1420 og png meta + generated asset',indexHtml.includes('og-image.png')&&indexHtml.includes('og:image:width')
     &&genPng.includes("'og-image.png'")&&!indexHtml.includes('og-image.svg'));
-  check('v1420 privacy maps + retention disclosure',privacy.includes('OpenStreetMap')&&privacy.includes('Show map')
+  check('v1420 privacy maps + retention disclosure',privacy.includes('OpenStreetMap')&&privacy.includes('served by Zaiqa itself')
     &&privacy.includes('double opt-in')&&privacy.includes('7 days')&&appJs.includes('OpenStreetMap'));
   check('v1420 newsletter confirm pages',appJs.includes('newsletter-confirm')&&appJs.includes('renderNewsletterToken'));
   check('v1420 manager orders UI per-vendor',appJs.includes("order-intents?vendor_id='+sv.id")&&appJs.includes("order-intents?vendor_id='+mv.id"));
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.70',version.version==='1.4.70'&&pkg.version==='1.4.70');
+  check('version in sync 1.4.71',version.version==='1.4.71'&&pkg.version==='1.4.71');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.70"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.71"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2853,9 +2853,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&vf.indexOf('Location &amp; map')<vf.indexOf('<h3>Reviews'));
     check('v1454 map actions grouped under map once',
       vf.includes('vendor-map-actions')
-      &&(vf.match(/Route from my location/g)||[]).length===2
+      &&(vf.match(/Route from my location/g)||[]).length===1
       &&(vf.match(/gpsRouteMap\(this\)/g)||[]).length===1
-      &&vf.indexOf('vendor-map-actions')>vf.indexOf('map-consent'));
+      &&vf.indexOf('vendor-map-actions')>vf.indexOf('map-tiles'));
     check('v1454 compact phone map, clean menu flow',
       css4.includes('@media(max-width:720px)')
       &&css4.includes('.vendor-map-panel .map-wrap{min-height:230px')
@@ -3024,7 +3024,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   // v1.4.60 restaurant map restored to TOP on PC + phone.
   { const appJs10=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     const css10=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
-    const vf10=appJs10.slice(appJs10.indexOf('async function renderVendor'),appJs10.indexOf('window.loadVendorMap'));
+    const vf10=appJs10.slice(appJs10.indexOf('async function renderVendor'),appJs10.indexOf('/* v1.4.71 self-hosted tiles: slippy'));
     check('v1460 order Back -> map -> header card -> hours -> menu (PC+phone same DOM)',
       vf10.indexOf('vendor-back-row')<vf10.indexOf('vendor-map-panel')
       &&vf10.indexOf('vendor-map-panel')<vf10.indexOf('sheet-card')
@@ -3086,14 +3086,13 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   // v1.4.65 map: www.google.com embed + preflight + branded fallback.
   { const appJs15=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     const css15=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
-    check('v1465 map embed/route/open (superseded v1469 OSM, never Google)',
+    check('v1465 map route/open (superseded v1471 self-hosted, never Google)',
       !appJs15.includes('https://maps.google.com')
       &&!appJs15.includes('https://www.google.com/maps')
-      &&appJs15.includes('https://www.openstreetmap.org/export/embed.html?bbox='));
-    check('v1465 map preflight + timeout + fallback retry/open, no white error',
-      appJs15.includes("fetch('https://www.openstreetmap.org/favicon.ico'")
-      &&appJs15.includes('window.startVendorMap')&&appJs15.includes('window.retryVendorMap')
-      &&appJs15.includes('window.vendorMapFailed')&&appJs15.includes('12000')
+      &&appJs15.includes('/api/map-tile'));
+    check('v1465 map fallback retry/open, no white error (tiles v1471)',
+      appJs15.includes('window.renderVendorTiles')&&appJs15.includes('window.retryVendorMap')
+      &&appJs15.includes('map-failed')
       &&appJs15.includes('class="map-fallback"')&&appJs15.includes('Retry map')
       &&appJs15.includes('Map could not load here')
       &&css15.includes('.map-fallback{position:absolute;inset:0')
@@ -3104,7 +3103,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
 
   // v1.4.66 softer click shadow: PC + phone, subtle shadow only.
   { const css16=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
-    const tail16=css16.slice(css16.indexOf('v1.4.66 softer click shadow'));
+    const tail16=css16.slice(css16.indexOf('v1.4.66 softer click shadow'),css16.indexOf('v1.4.67 audit polish'));
     check('v1466 hover/press shadows decreased, light+dark',
       tail16.includes('--btn-shadow-hover:0 5px 14px rgba(11,61,34,.13)')
       &&tail16.includes('--btn-shadow-press:0 1px 5px rgba(11,61,34,.15)')
@@ -3134,10 +3133,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&appJs17.includes('vendor-back')
       &&tail17.includes('.map-wrap:not(.map-loaded) .map-overlay')
       &&tail17.includes('.map-wrap:not(.map-loaded) .map-center-pin{display:none}'));
-    check('v1467 map race/same-src/retry cache-bust guards',
-      appJs17.includes('wrap.__mapGen')&&appJs17.includes("frame.src==='about:blank'")
-      &&appJs17.includes("wrap.classList.contains('map-loaded')) return")
-      &&appJs17.includes('_r=\\d+'));
+    check('v1467 map race/retry cache-bust guards (tiles v1471)',
+      appJs17.includes('wrap.__mapGen')&&appJs17.includes('renderVendorTiles(wrap,window.__vendorMapView,window.__vendorMapPins,Date.now())'));
     check('v1467 notif close no circle, phone sheet above bottom nav',
       tail17.includes('.notif-close{border-radius:12px}')
       &&tail17.includes('.notif-panel{bottom:calc(88px'));
@@ -3170,10 +3167,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   { const appJs19=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     const css19=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
     const vf19=appJs19.slice(appJs19.indexOf('async function renderVendor'),appJs19.indexOf('window.loadVendorMap'));
-    check('v1469 OSM embed bbox+marker, open + directions, no Google map URLs',
-      appJs19.includes('https://www.openstreetmap.org/export/embed.html?bbox=')
-      &&appJs19.includes('&layer=mapnik&marker=')
-      &&appJs19.includes('https://www.openstreetmap.org/?mlat=')
+    check('v1469 OSM open + directions, no Google map URLs (embed superseded v1471)',
+      appJs19.includes('https://www.openstreetmap.org/?mlat=')
       &&appJs19.includes('https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=')
       &&!appJs19.includes('google.com/maps')&&!appJs19.includes('maps.google.com'));
     check('v1469 map centre: exact pin, else city centre, sample area only',
@@ -3184,10 +3179,10 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     check('v1469 map still TOP, route bounds both points + turn-by-turn link',
       vf19.indexOf('vendor-back-row')<vf19.indexOf('vendor-map-panel')
       &&vf19.indexOf('vendor-map-panel')<vf19.indexOf('sheet-card')
-      &&appJs19.includes('osmEmbedBoundsUrl(fix,dest)')
+      &&appJs19.includes('fitMapView(fix,dest,wrap)')
       &&appJs19.includes('Open turn-by-turn route')
       &&appJs19.includes('Open in OpenStreetMap')&&appJs19.includes('Route from my location')
-      &&css19.includes('v1.4.69 OpenStreetMap real map'));
+      &&css19.includes('v1.4.71 self-hosted map tiles'));
   }
 
   // v1.4.70 QA static: offers contrast, stale theme/filters/banner,
@@ -3212,6 +3207,37 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&appJs20.includes('Reply by email')&&core20.includes('contact_deleted'));
     check('v1470 truncation city full + sort select width',
       tail20.includes('#deliverCityText{max-width:none')&&tail20.includes('.filter-bar .filter-select{min-width:168px'));
+  }
+
+  // v1.4.71 self-hosted map tiles: PC network cannot reach
+  // Google/OpenStreetMap, phone can -> tiles via Zaiqa own domain.
+  { const appJs21=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css21=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const core21=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+    check('v1471 tiles same-origin, no external embed/consent tap',
+      appJs21.includes("'/api/map-tile?z='+z+'&x='+wx+'&y='+ty")
+      &&!appJs21.includes('export/embed.html')&&!appJs21.includes('map-consent')
+      &&appJs21.includes('initVendorMap()')&&appJs21.includes('© OpenStreetMap contributors'));
+    check('v1471 map top PC+phone heights + zoom + pins',
+      css21.includes('.vendor-map-panel .map-wrap{height:300px')
+      &&css21.includes('@media(max-width:720px){.vendor-map-panel .map-wrap{height:230px}}')
+      &&appJs21.includes('zoomVendorMap')&&appJs21.includes('renderVendorTiles'));
+    check('v1471 tile proxy strict coords + cache, server-side OSM only',
+      core21.includes("path==='/api/map-tile'")&&core21.includes('tile.openstreetmap.org/${z}/${x}/${y}.png')
+      &&core21.includes('Invalid map tile')&&core21.includes('max-age=86400'));
+    const hTile=createHandler({store:seedStore(),env:{NODE_ENV:'production'},now:()=>NOW});
+    const realFetch=globalThis.fetch; let tileUrl='';
+    globalThis.fetch=async(u)=>{ tileUrl=String(u);
+      return new Response(Buffer.from([0x89,0x50,0x4e,0x47]),{status:200}); };
+    try{
+      const ok=await hTile(new Request('https://zaiqa.test/api/map-tile?z=12&x=2855&y=1715'));
+      check('v1471 tile route serves PNG via own domain',
+        ok.status===200&&ok.headers.get('content-type')==='image/png'
+        &&tileUrl==='https://tile.openstreetmap.org/12/2855/1715.png');
+      const bad=await hTile(new Request('https://zaiqa.test/api/map-tile?z=12&x=99999&y=1'));
+      const bad2=await hTile(new Request('https://zaiqa.test/api/map-tile?z=99&x=1&y=1'));
+      check('v1471 tile route rejects out-of-range coords',bad.status===400&&bad2.status===400);
+    } finally { globalThis.fetch=realFetch; }
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

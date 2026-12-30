@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.70",
+  "version": "1.4.71",
   "buildDate": "2026-12-31",
-  "notes": "QA fixes: offers contrast, halal + nonsense search, Popular city, vendor scroll, admin messages."
+  "notes": "Restaurant map served by Zaiqa itself \u2014 shows on PC and phone."
 }
