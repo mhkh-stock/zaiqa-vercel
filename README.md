@@ -47,12 +47,14 @@ saved/uploads/menu-item use shallower shapes (`POST /api/saved`
 | `BREVO_SENDER_NAME` | Optional. |
 | `THROTTLE_SALT` | Optional extra salt for IP hashing. |
 | `LOCAL_DEV_CODES` | NEVER set in production (ignored there anyway). Local test only. |
+| `PG_POOL_MAX` | Optional. Per-instance DB pool size, default 2, clamped 1-5. Leave unset on free tier. |
 
 ## Local test
 ```
 npm install
 npm test        # handler flows + migration/Postgres store on pg-mem + scripts on synthetic fixture
 npm run build   # verify files/syntax/no secrets (Vercel build command)
+node scripts/load-test.mjs   # synthetic pg-mem load test, never touches production
 ```
 
 ## Deploy / setup checklist
@@ -631,6 +633,50 @@ The biryani photo now truly covers the whole hero (figure is a direct
 child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
+
+## v1.4.43 (2026-12-30) Database hardening for high load
+- Indexes (`db/migrations/20261230235930_db_hardening.sql`, regenerated
+  into `lib/schema-sql.mjs`): vendors status/city/category, menu
+  vendor/available, orders vendor/customer/status/date, reviews
+  vendor/status, sessions expiry, AI events user/vendor/city, payments,
+  notifications, audit, throttle prune. Non-unique and IF NOT EXISTS,
+  so building them on live data cannot fail a cold start; nothing is
+  dropped or rewritten. The schema generator now forces IF NOT EXISTS
+  on later-migration DDL too (it re-runs every cold start).
+- No more N+1: vendor lists (public, AI home/search, saved, manager,
+  admin) batch hours/menu/reviews/gallery/certificates into 3-5 queries
+  total instead of 3-5 per vendor (public list: ~600 -> 4 queries for
+  200 vendors). Dish search, payment-reference duplicate check and
+  counts are pushed to indexed DB queries.
+- Every list is capped: store default limit 1000 / hard cap 5000,
+  explicit smaller limits on hot endpoints, `?limit=&offset=` paging on
+  `GET /api/vendors` (default 200). Correctness scans that must see
+  every row (admin export, account deletion, referenced-upload scan)
+  opt in explicitly with `{all:true}` — export stays complete.
+- Transactions (one pooled client, rollback on any error): order create
+  (locks vendor+dishes, re-validates open/available/price, then
+  inserts), payment approve/reject + plan days, vendor create + hours,
+  hours replace, update-request approve. Notifications/audit stay after
+  commit so a failed notify can never roll back money/orders.
+  Duplicate order submissions still collapse via the unique
+  `client_request_id`; slug races retry with the next slug.
+- Pool/timeouts for serverless: per-instance pool max 2 (clamp 1-5 via
+  `PG_POOL_MAX`), 5s connect, 15s statement / 20s query / 5s lock
+  timeouts (60s only for cold-start schema DDL), idle 10s, connection
+  recycling, one retry for reads after a dropped connection (writes are
+  never blindly retried). Empty-filter deletes/bulk-updates are refused.
+- Proof: full test suite + `scripts/load-test.mjs` (synthetic pg-mem:
+  200 vendors/2,000 dishes/5,000 orders/2,000 reviews; 50 concurrent
+  list requests, 20 concurrent duplicate orders -> exactly 1 row, 30
+  distinct concurrent orders -> all recorded). pg-mem numbers prove
+  query counts and integrity, not production latency.
+- Honest free-tier limits: Neon free compute and Vercel Hobby still cap
+  real concurrency — total DB connections = warm instances x pool max,
+  which is why `DATABASE_URL` must be Neon's POOLED (-pooler) URL and
+  the pool stays at 2. Cold starts and Neon scale-to-zero wake-ups add
+  latency no code removes; sustained high traffic needs a paid Neon
+  compute / Vercel plan, not more pool sockets. Uploads stored as
+  Postgres blobs also count against Neon storage.
 
 ## v1.4.42 (2026-12-30) Light-mode button colours fixed everywhere
 - Complaint: many light-mode buttons looked plain white / mismatched.

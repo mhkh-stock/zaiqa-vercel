@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { createHandler, openNowInfo, isPhonePK, coordPair } from './lib/core.mjs';
 import { createPgStore } from './lib/store-pg.mjs';
 import { createMemoryStore } from './lib/memory-store.mjs';
+import { DDL_SQL } from './lib/schema-sql.mjs';
+import { poolConfig } from './lib/db.mjs';
 import { parseIntent, sentimentOf, menuDescription, estimateEta } from './lib/ai.mjs';
 
 const DIR=path.dirname(fileURLToPath(import.meta.url));
@@ -92,9 +94,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.42'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.43'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.42',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.43',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1230,6 +1232,77 @@ async function pgTests(){
   const upd2=await store.updateWhere('vendors',v.id,{status:'suspended'},{status:'pending'});
   check('pg conditional update guard blocks',upd2===null);
   check('pg get NaN id is null, not a throw',await store.get('vendors',NaN)===null);
+
+  // ---- DB hardening (v1.4.43): full migration chain + idempotent DDL ----
+  const migFiles=fs.readdirSync(path.join(DIR,'db/migrations')).filter(f=>f.endsWith('.sql')).sort();
+  const db2=pgMem.newDb(); const pool2=new (db2.adapters.createPg().Pool)();
+  for(const f of migFiles)
+    await pool2.query(fs.readFileSync(path.join(DIR,'db/migrations',f),'utf8'));
+  check('pg full migration chain applies in order',migFiles.length>=13,migFiles);
+  // Generated cold-start DDL applies cleanly to a fresh DB (ALTERs sort
+  // before the indexes that use their columns), and the hardening
+  // migration itself re-runs safely. (pg-mem cannot re-run CREATE TABLE
+  // IF NOT EXISTS on existing tables; real Postgres can — every CREATE
+  // in the generated DDL is asserted IF NOT EXISTS below instead.)
+  const db3=pgMem.newDb(); const pool3=new (db3.adapters.createPg().Pool)();
+  await pool3.query(DDL_SQL);
+  check('pg generated DDL applies to fresh DB in order',true);
+  const hardSql=fs.readFileSync(path.join(DIR,'db/migrations/20261230235930_db_hardening.sql'),'utf8');
+  await pool2.query(hardSql); await pool2.query(hardSql);
+  check('pg hardening migration re-runs idempotently',true);
+  check('pg every generated CREATE is IF NOT EXISTS (cold-start safe)',
+    !/^CREATE (TABLE|INDEX|UNIQUE INDEX|SEQUENCE) (?!IF NOT EXISTS)/m.test(DDL_SQL));
+  for(const name of ['idx_vendors_status_city_cat','idx_menu_vendor_available',
+    'idx_orders_vendor_status','idx_orders_customer_created','idx_reviews_vendor_status_id',
+    'idx_sessions_expires','idx_ai_events_user_type','idx_throttle_created'])
+    check('pg hot-path index in DDL: '+name,DDL_SQL.includes(name));
+  await pool3.end();
+  // pg-mem pool clients do not isolate BEGIN/ROLLBACK (verified: a
+  // rolled-back insert stays visible), so the test runner snapshots via
+  // pg-mem backup/restore. Production uses lib/db.mjs withTransaction:
+  // one real pooled client, BEGIN/COMMIT/ROLLBACK on Postgres itself.
+  const txRunner=async(fn)=>{ const snap=db2.backup();
+    try{ return await fn((t,pp)=>pool2.query(t,pp)); }
+    catch(e){ snap.restore(); throw e; } };
+  const st2=createPgStore((t,pp)=>pool2.query(t,pp),txRunner);
+  // list cap: seed 12 menu rows, default/explicit/all behaviour
+  const mv=await st2.insert('vendors',{name:'Cap Vendor',slug:'cap-vendor',category:'Desi',city:'Lahore',status:'approved'});
+  for(let i=0;i<12;i++) await st2.insert('menu_items',{vendor_id:mv.id,name:'Dish '+i,price_pkr:100+i,available:1});
+  check('pg list explicit limit honoured',(await st2.list('menu_items',{vendor_id:mv.id},{limit:5})).length===5);
+  check('pg list offset paginates',(await st2.list('menu_items',{vendor_id:mv.id},{limit:5,offset:10})).length===2);
+  check('pg list all:true returns every row',(await st2.list('menu_items',{vendor_id:mv.id},{all:true})).length===12);
+  check('pg count exact',await st2.count('menu_items',{vendor_id:mv.id})===12);
+  check('pg listIn batches ids',(await st2.listIn('menu_items','vendor_id',[mv.id],{limit:100})).length===12);
+  check('pg listIn empty input no query',(await st2.listIn('menu_items','vendor_id',[])).length===0);
+  const mgr=await st2.insert('users',{name:'Cap Mgr',email:'capmgr@example.com',role:'manager',status:'active',password_hash:'x',salt:'y'});
+  await st2.insert('payments',{manager_id:mgr.id,vendor_id:mv.id,plan:'Basic',amount_pkr:100,method:'JazzCash',reference_text:'REF-ABC-1',status:'pending'});
+  check('pg listLower finds reference case-insensitively',
+    (await st2.listLower('payments','reference_text','ref-abc-1')).length===1);
+  await st2.insert('notifications',{audience:'manager',user_id:mgr.id,type:'t',title:'a',is_read:0});
+  await st2.insert('notifications',{audience:'manager',user_id:mgr.id,type:'t',title:'b',is_read:0});
+  check('pg updateAll bulk mark-read',await st2.updateAll('notifications',{user_id:mgr.id,is_read:0},{is_read:1})===2);
+  let guardThrew=false; try{ await st2.removeWhere('menu_items',{}); }catch{ guardThrew=true; }
+  check('pg removeWhere empty filter refused (no table wipe)',guardThrew
+    &&await st2.count('menu_items',{vendor_id:mv.id})===12);
+  // transaction rollback: insert then throw leaves nothing behind
+  let rolledBack=false;
+  try{ await st2.transaction(async(st)=>{
+    await st.insert('menu_items',{vendor_id:mv.id,name:'Ghost Dish',price_pkr:1,available:1});
+    throw new Error('boom');
+  }); }catch{ rolledBack=true; }
+  check('pg transaction rolls back multi-write on error',rolledBack
+    &&await st2.count('menu_items',{vendor_id:mv.id})===12);
+  await st2.transaction(async(st)=>{
+    const row=await st.getForUpdate('vendors',mv.id);
+    await st.update('vendors',row.id,{status:'approved'});
+    await st.insert('menu_items',{vendor_id:mv.id,name:'Committed Dish',price_pkr:200,available:1});
+  });
+  check('pg transaction commits multi-write',await st2.count('menu_items',{vendor_id:mv.id})===13);
+  // pool sizing guards for serverless
+  const pc=poolConfig({DATABASE_URL:'postgres'+'://u:p@host-pooler/db',PG_POOL_MAX:'99'});
+  check('pool max clamped for serverless',pc.max===5&&pc.statement_timeout===15000&&pc.connectionTimeoutMillis===5000,pc.max);
+  check('pool default max is 2',poolConfig({DATABASE_URL:'postgres'+'://u:p@h/db'}).max===2);
+  await pool2.end();
   await pool.end();
 }
 
@@ -1285,11 +1358,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.42',version.version==='1.4.42'&&pkg.version==='1.4.42');
+  check('version in sync 1.4.43',version.version==='1.4.43'&&pkg.version==='1.4.43');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.42"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.43"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));

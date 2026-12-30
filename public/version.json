@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.42",
+  "version": "1.4.43",
   "buildDate": "2026-12-30",
-  "notes": "Light mode button colours fixed everywhere: matching green buttons with clear text and visible borders on customer, manager, staff and admin screens."
+  "notes": "Database hardened for busy times: faster restaurant lists, safer orders and payments, no data loss on retries."
 }

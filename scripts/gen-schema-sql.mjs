@@ -24,7 +24,17 @@ ddl = ddl.replace(/^CREATE TABLE /gm, 'CREATE TABLE IF NOT EXISTS ')
   const keep = [];
   for (const st of stmts) {
     const body = st.replace(/^\s*--.*$/gm, '').trim();
-    if (/^(CREATE|ALTER|UPDATE)\b/i.test(body)) ddl += '\n' + st.trim() + ';';
+    if (/^(CREATE|ALTER|UPDATE)\b/i.test(body)) {
+      // Moved DDL must be just as idempotent as the head DDL: it re-runs
+      // on every cold start, so a bare CREATE INDEX would fail forever
+      // once the index exists.
+      ddl += '\n' + st.trim()
+        .replace(/^CREATE TABLE /gm, 'CREATE TABLE IF NOT EXISTS ')
+        .replace(/^CREATE UNIQUE INDEX /gm, 'CREATE UNIQUE INDEX IF NOT EXISTS ')
+        .replace(/^CREATE INDEX /gm, 'CREATE INDEX IF NOT EXISTS ')
+        .replace(/^CREATE SEQUENCE /gm, 'CREATE SEQUENCE IF NOT EXISTS ')
+        .replace(/IF NOT EXISTS IF NOT EXISTS/g, 'IF NOT EXISTS') + ';';
+    }
     else if (st.trim()) keep.push(st);
   }
   seed = keep.join(';\n') + (keep.length ? ';\n' : '');
