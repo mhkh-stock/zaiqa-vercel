@@ -1744,7 +1744,7 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,
 
 /* ---------- v1.4.65 map fallback: no white browser error ---------- */
 /* Embed now loads via www.google.com with a same-host preflight.
-   If Google Maps is unreachable, this branded placeholder shows
+   If OpenStreetMap is unreachable, this branded placeholder shows
    instead of Chrome's white "server IP could not be found" page. */
 .map-fallback{position:absolute;inset:0;z-index:3;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:10px;text-align:center;
@@ -1876,3 +1876,11 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
  .filter-bar .filter-btn{flex:none;min-width:0;font-size:14.5px;padding:10px 8px}
  .filter-bar>*:last-child:nth-child(odd){grid-column:1/-1}
 }
+
+/* ---------- v1.4.69 OpenStreetMap real map (Google unreachable) ---------- */
+/* Keyless OSM embed at the TOP of the restaurant page (same DOM PC +
+   phone). OSM attribution inside the embed stays visible; our name/
+   status pills sit above it only after load. Route note link is a
+   clear tap target under the map actions. */
+.vendor-map-panel .map-wrap iframe{background:#e8f0e6}
+.gps-route-note a{font-weight:650}

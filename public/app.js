@@ -1233,7 +1233,7 @@ if(searchClearBtn) searchClearBtn.onclick=()=>clearSearch();
 // this tab session only: never localStorage, never sent to Zaiqa's
 // server. It leaves the device only if the user explicitly keeps a
 // GPS pin in the delivery address they submit, or taps Show route
-// (Google Maps then receives the start point, as the button says).
+// (OpenStreetMap then receives the start point, as the button says).
 let gpsFix=null; // {lat,lng,accuracy,at,city,cityKm}
 function haversineKm(aLat,aLng,bLat,bLng){
   const R=6371, rad=d=>d*Math.PI/180;
@@ -1893,22 +1893,49 @@ function renderNewsletterToken(kind,qs){
 window.subscribe=async(e)=>{ e.preventDefault(); const email=e.target.email.value;
   try{ const j=await api('POST','/api/newsletter',{email}); document.getElementById('nlMsg').textContent=' ✓ '+(j.message||j.note||'Subscribed.'); }
   catch(err){ document.getElementById('nlMsg').textContent=' ✗ '+err.message; } };
+
+/* v1.4.69 real working map without Google: OpenStreetMap embed
+   (keyless export/embed.html). Google was unreachable on Hashir's PC
+   (DNS failure -> fallback only), so the embedded map, open link and
+   route directions all use OpenStreetMap now. */
+const OSM_CITY_CENTRES={peshawar:[34.0151,71.5249],karachi:[24.8608,67.0011],islamabad:[33.7294,73.0931],lahore:[31.5204,74.3587],rawalpindi:[33.5651,73.0169],multan:[30.1575,71.5249],faisalabad:[31.4504,73.1350],gujranwala:[32.1877,74.1945],quetta:[30.1798,66.9750],hyderabad:[25.3960,68.3578]};
+function osmEmbedUrl(lat,lng,zoom){
+  const z=zoom||16, dLat=z<=12?0.045:0.0026, dLng=z<=12?0.07:0.0042;
+  const bbox=[lng-dLng,lat-dLat,lng+dLng,lat+dLat].map(n=>n.toFixed(6)).join('%2C');
+  return 'https://www.openstreetmap.org/export/embed.html?bbox='+bbox+'&layer=mapnik&marker='+lat.toFixed(6)+'%2C'+lng.toFixed(6);
+}
+function osmEmbedBoundsUrl(a,b){
+  const padLat=Math.max(0.004,Math.abs(a.lat-b.lat)*0.18), padLng=Math.max(0.006,Math.abs(a.lng-b.lng)*0.18);
+  const bbox=[Math.min(a.lng,b.lng)-padLng,Math.min(a.lat,b.lat)-padLat,Math.max(a.lng,b.lng)+padLng,Math.max(a.lat,b.lat)+padLat].map(n=>n.toFixed(6)).join('%2C');
+  return 'https://www.openstreetmap.org/export/embed.html?bbox='+bbox+'&layer=mapnik&marker='+b.lat.toFixed(6)+'%2C'+b.lng.toFixed(6);
+}
+function osmOpenUrl(lat,lng,zoom){ return 'https://www.openstreetmap.org/?mlat='+lat.toFixed(6)+'&mlon='+lng.toFixed(6)+'#map='+(zoom||16)+'/'+lat.toFixed(6)+'/'+lng.toFixed(6); }
+function osmDirectionsUrl(a,b){ return 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route='+a.lat.toFixed(6)+'%2C'+a.lng.toFixed(6)+'%3B'+b.lat.toFixed(6)+'%2C'+b.lng.toFixed(6); }
+async function vendorMapCentre(v){
+  if(!v.is_sample&&v.latitude!=null&&v.longitude!=null) return {lat:Number(v.latitude),lng:Number(v.longitude),zoom:16,exact:true};
+  let locs=locationsCache;
+  if(!locs){ try{ locs=await Promise.race([fetchLocations(),new Promise(r=>setTimeout(()=>r([]),900))]); }catch(e){ locs=[]; } }
+  const hit=(locs||[]).find(l=>String(l.name||'').toLowerCase()===String(v.city||'').toLowerCase()&&l.latitude!=null&&l.longitude!=null);
+  if(hit) return {lat:Number(hit.latitude),lng:Number(hit.longitude),zoom:12,exact:false};
+  const known=OSM_CITY_CENTRES[String(v.city||'').trim().toLowerCase()];
+  if(known) return {lat:known[0],lng:known[1],zoom:12,exact:false};
+  return {lat:30.3753,lng:69.3451,zoom:6,exact:false};
+}
 window.gpsRouteMap=async(btn)=>{
   const v=window.__vendor; if(!v) return;
   const note=document.querySelector('.gps-route-note');
   btn.disabled=true;
   try{ const {fix}=await useMyLocation(note);
-    const dest=(v.latitude!=null&&v.longitude!=null)?(v.latitude+','+v.longitude)
-      :[v.address,v.area,v.city,'Pakistan'].filter(Boolean).join(', ');
-    const src='https://www.google.com/maps?saddr='+encodeURIComponent(fix.lat+','+fix.lng)
-      +'&daddr='+encodeURIComponent(dest)+'&output=embed';
+    const dest=window.__vendorMapCentre||await vendorMapCentre(v);
+    const src=osmEmbedBoundsUrl(fix,dest);
     const wrap=document.querySelector('.map-wrap');
     if(wrap){ const consent=wrap.querySelector('.map-consent'); if(consent) consent.remove();
       startVendorMap(wrap,src);
       wrap.scrollIntoView({behavior:'smooth',block:'start'}); }
+    const km=haversineKm(fix.lat,fix.lng,dest.lat,dest.lng);
     const dist=document.getElementById('vendorDistance');
-    if(dist&&v.latitude!=null) dist.textContent='◎ '+fmtKm(haversineKm(fix.lat,fix.lng,Number(v.latitude),Number(v.longitude)))+' from your GPS location.';
-    if(note) note.textContent='Route centred on your location.';
+    if(dist) dist.textContent='◎ '+fmtKm(km)+' from your GPS location'+(dest.exact?'.':' (to the listed city area).');
+    if(note) note.innerHTML='Map now shows your location and the restaurant area. <a href="'+esc(osmDirectionsUrl(fix,dest))+'" target="_blank" rel="noopener"><b>Open turn-by-turn route</b></a> · '+esc(fmtKm(km))+' away'+(dest.exact?'':', to the city area (exact pin not listed)')+'.';
   }catch(e){ if(note) note.textContent=e.message; showToast(e.message); }
   finally{ btn.disabled=false; }
 };
@@ -1924,12 +1951,9 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const cartElsewhere=Object.keys(cart).length&&cartVendorId&&Number(cartVendorId)!==Number(v.id);
   if(!Object.keys(cart).length){ cartVendorId=v.id; cartVendorName=v.name||''; saveCart(); }
   const img=v.primary_image_url||FALLBACK_IMG;
-  const addrParts=[v.address,v.area,v.city,'Pakistan'].filter(Boolean);
-  const mapParts=addrParts.filter((part,i)=>!addrParts.some((other,j)=>j!==i && other.toLowerCase().includes(part.toLowerCase()) && other.length>part.length));
-  const mapQ=encodeURIComponent(mapParts.join(', '));
-  const mapCenterQ=v.is_sample?encodeURIComponent([v.area,v.city,'Pakistan'].filter(Boolean).join(', ')):mapQ;
-  const mapSrc='https://www.google.com/maps?q='+mapCenterQ+'&z='+(v.is_sample?'12':'16')+'&output=embed';
-  const mapOpenUrl=v.google_maps_url?safeUrl(v.google_maps_url):('https://www.google.com/maps/search/?api=1&query='+mapCenterQ);
+  const mapCentre=await vendorMapCentre(v); window.__vendorMapCentre=mapCentre;
+  const mapSrc=osmEmbedUrl(mapCentre.lat,mapCentre.lng,mapCentre.zoom);
+  const mapOpenUrl=osmOpenUrl(mapCentre.lat,mapCentre.lng,mapCentre.zoom);
   const steps=[
     {label:v.is_sample?'Sample listing':'Listed', done:true},
     {label:'Delivery', done:!!v.delivery_enabled},
@@ -1941,15 +1965,15 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   paint(my, `
   ${cartElsewhere?`<div class="panel" role="status"><b>Your cart is from ${esc(cartVendorName||'another restaurant')}.</b> <span class="muted">It is kept as-is. Adding a dish here will ask before clearing it.</span> <a class="btn" href="#/cart">View cart</a> <button class="small ghost" type="button" onclick="cartSwitchClear(${v.id})">Clear it and order here</button></div>`:''}
   <p class="vendor-back-row"><a class="small ghost vendor-back" href="#/">← Back to restaurants</a></p>
-  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
+  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="OpenStreetMap centred on ${esc(v.name)}">
     <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
-    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="vendorMapLoaded(this)" onerror="vendorMapFailed(this)"></iframe>
-    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” under the map — GPS only on tap.</p></div>
+    <iframe data-src="${mapSrc}" title="OpenStreetMap — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="vendorMapLoaded(this)" onerror="vendorMapFailed(this)"></iframe>
+    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts OpenStreetMap, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” under the map — GPS only on tap.</p></div>
     <div class="map-fallback" role="status" hidden>
       <div class="map-fallback-pin" aria-hidden="true">◎</div>
       <p class="map-fallback-title">Map could not load here</p>
-      <p class="map-fallback-text">${esc(v.name)}${v.is_sample?' · sample area only':''}${[v.area,v.city].filter(Boolean).length?(' — '+esc([v.area,v.city].filter(Boolean).join(', '))):''}. Your connection could not reach Google Maps. You can retry, or open the location in Google Maps.</p>
-      <p class="map-fallback-actions"><button class="btn" type="button" onclick="retryVendorMap(this)">Retry map</button><a class="btn ghost-btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">Open in Google Maps</a></p>
+      <p class="map-fallback-text">${esc(v.name)}${v.is_sample?' · sample area only':''}${[v.area,v.city].filter(Boolean).length?(' — '+esc([v.area,v.city].filter(Boolean).join(', '))):''}. Your connection could not reach OpenStreetMap. You can retry, or open the location in OpenStreetMap.</p>
+      <p class="map-fallback-actions"><button class="btn" type="button" onclick="retryVendorMap(this)">Retry map</button><a class="btn ghost-btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">Open in OpenStreetMap</a></p>
     </div>
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
@@ -1958,8 +1982,8 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     </div>
   </div>
   ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
-  <div class="vendor-map-actions"><a class="btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">📍 Open in Google Maps</a><button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
-  <p class="muted gps-route-note" aria-live="polite">GPS only on tap; Google Maps then receives your start point.</p>
+  <div class="vendor-map-actions"><a class="btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">📍 Open in OpenStreetMap</a><button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
+  <p class="muted gps-route-note" aria-live="polite">GPS only on tap; OpenStreetMap then receives your start point for the route.</p>
 </div>
   <div class="sheet-card">
     <div class="sheet-head">
@@ -2009,11 +2033,10 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   renderCartBar();
 }
 
-/* v1.4.65 map: embed via www.google.com (maps.google.com DNS failed on
-   some connections and Chrome showed its white error page inside the
-   frame). Preflight the same host before revealing the iframe; on any
-   failure show the branded fallback (Retry + Open in Google Maps),
-   never a white browser error. */
+/* v1.4.69 map: OpenStreetMap keyless embed (Google unreachable on
+   Hashir's PC). Preflight the OSM host before revealing the iframe;
+   on failure show the branded fallback (Retry + Open in
+   OpenStreetMap), never a white browser error. */
 window.vendorMapLoaded=(frame)=>{
   if(!frame.src||frame.src==='about:blank') return;
   const wrap=frame.closest('.map-wrap'); if(!wrap) return;
@@ -2041,7 +2064,7 @@ window.startVendorMap=async(wrap,src)=>{
   let reachable=false;
   try{
     const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),6000);
-    await fetch('https://www.google.com/generate_204',{mode:'no-cors',cache:'no-store',signal:ctl.signal});
+    await fetch('https://www.openstreetmap.org/favicon.ico',{mode:'no-cors',cache:'no-store',signal:ctl.signal});
     clearTimeout(t); reachable=true;
   }catch(e){ reachable=false; }
   if(!document.body.contains(wrap)||wrap.__mapGen!==gen) return;
@@ -2354,9 +2377,9 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <li><b>Abuse prevention:</b> a one-way hash of your IP address with action type/time for rate-limiting, pruned after about 24 hours — not your raw IP.</li>
 <li><b>On your device:</b> cart, chosen city, theme/language/location/notifications preferences, an offline copy (restaurants/menus/plans for guests; your own profile, saved places and last orders when signed in as a customer; manager/staff/admin dashboards are never saved on the device) and any offline drafts waiting to sync, in localStorage. The offline copy is cleared on logout/account deletion; clear browser/app data to remove everything. No advertising cookies.</li>
 </ul>
-<p><b>GPS / precise location:</b> Zaiqa asks for location permission only when you tap “Use my location”, “Show route from my location” or “Use my location for delivery pin” — never in the background. Your exact position is used on your device (nearest city, distance sorting, map route) for that tab session only and is not saved in your account or sent to Zaiqa's server. Two exceptions you control: if you keep the GPS pin text in your delivery address and place the order, that pin goes to the restaurant with the order; and if you tap Show route, Google Maps receives your start point. Denying permission changes nothing else — pick your city and type your address manually. Zaiqa does not collect contacts, camera or microphone data.</p>
+<p><b>GPS / precise location:</b> Zaiqa asks for location permission only when you tap “Use my location”, “Show route from my location” or “Use my location for delivery pin” — never in the background. Your exact position is used on your device (nearest city, distance sorting, map route) for that tab session only and is not saved in your account or sent to Zaiqa's server. Two exceptions you control: if you keep the GPS pin text in your delivery address and place the order, that pin goes to the restaurant with the order; and if you tap Show route, OpenStreetMap receives your start point. Denying permission changes nothing else — pick your city and type your address manually. Zaiqa does not collect contacts, camera or microphone data.</p>
 <h3>Sharing</h3>
-<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). Restaurant maps do not load automatically: tapping “Show map” loads Google Maps, which receives your IP/browser details and the restaurant area under Google's policy; tapping “Show route from my location” also sends Google your GPS start point. Zaiqa sends Google no account, cart or order details. We may disclose data if required by law. We never sell it or share it for advertising.</p>
+<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). Restaurant maps do not load automatically: tapping “Show map” loads OpenStreetMap, which receives your IP/browser details and the restaurant area under OpenStreetMap's policy; tapping “Route from my location” also sends OpenStreetMap your GPS start point. Zaiqa sends OpenStreetMap no account, cart or order details. We may disclose data if required by law. We never sell it or share it for advertising.</p>
 <h3>Security and retention</h3>
 <p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. Order records and contact messages are kept up to 12 months, unconfirmed newsletter signups are deleted when their 48-hour link expires, unattached uploads are deleted after 7 days, manager payment proofs/certificates up to 2 years after the plan ends (or until the manager deletes their account), audit entries up to 24 months, and backups rotate out within 30 days. Periods are maximums, removed in periodic operator reviews or sooner on request — full detail on the <a href="/privacy.html">privacy page</a>.</p>
 <h3>Delete your account</h3>

@@ -498,7 +498,7 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
 - OG/Twitter image is a real 1200x630 PNG (`og-image.png`, generated
   at build from base64 like the PWA icons) — SVG og:images do not
   render on WhatsApp/Facebook/Twitter.
-- Privacy: Google Maps disclosure + click-to-load map (no Google
+- Privacy: OpenStreetMap disclosure + click-to-load map (no Google
   request until "Show map" is tapped); retention specifics for
   pending newsletter signups, unattached uploads, and periodic-review
   maximums, in both `/privacy.html` and the in-app policy.
@@ -626,7 +626,7 @@ restaurant) for true distance sorting; without a pin, distance uses
 the city centre and is labelled approximate. Exact customer GPS stays
 in tab memory only — never localStorage or the Zaiqa server — unless
 the customer keeps the GPS pin in a submitted delivery address, or
-taps Show route (Google Maps then receives the start point).
+taps Show route (OpenStreetMap then receives the start point).
 
 ## v1.4.29–v1.4.30 (2026-12-30) Full-cover hero, words restored
 The biryani photo now truly covers the whole hero (figure is a direct
@@ -974,7 +974,7 @@ PC bottom-nav duplicate removed, hero contrast, duplicate listings/photos reduce
 ## v1.4.54 (2026-12-31) Phone restaurant map on top
 Restaurant page map moved from the bottom (after menu) to the top
 section like PC: back, restaurant header, Location & map, opening
-hours, then menu. Compact phone map (230px), Open in Google Maps
+hours, then menu. Compact phone map (230px), Open in OpenStreetMap
 and Route from my location grouped under the map once, menu flow
 stays clean below.
 
