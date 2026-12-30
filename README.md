@@ -608,3 +608,6 @@ publish/unpublish, reorder, delete (blocked while restaurants use it).
 restaurant city dropdown read the live published list; managers can only
 choose a published location. Professional pin-pill selector with counts
 and selected state on system and phone. All changes are audit-logged.
+
+## v1.4.27 (2026-12-30) Professional dashboard action sequence
+Status is a quiet badge (never a button); primary actions first (Approve/Reject/Suspend, order next, Publish), secondary actions in a Manage menu (assign manager/staff, plan, verify halal, mark real, rename, delete). Consistent dash table/rows system+phone, calm weights.

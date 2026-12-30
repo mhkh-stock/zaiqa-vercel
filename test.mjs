@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.26'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.27'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.26',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.27',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1254,11 +1254,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.26',version.version==='1.4.26'&&pkg.version==='1.4.26');
+  check('version in sync 1.4.27',version.version==='1.4.27'&&pkg.version==='1.4.27');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.26"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.27"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1470,7 +1470,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.2 desktop nav replaces bottom nav overlap',fs.readFileSync(path.join(DIR,'public/index.html'),'utf8').includes('desktop-nav')&&stylesCss.includes('@media(min-width:901px)')&&stylesCss.includes('.bottomnav{display:none}'));
   check('v1.4.2 tab overflow + active scroll',appJs.includes("scrollIntoView({block:'nearest',inline:'center'")&&stylesCss.includes('scroll-snap-type:x proximity')&&appJs.includes('aria-selected'));
   check('v1.4.5 Assign plan button+modal wired to backend',appJs.includes('adminAssignPlan')&&appJs.includes('>Assign plan</button>')&&appJs.includes('/assign-plan')&&coreJs.includes('assign-plan'));
-  check('v1.4.5 SAMPLE public exception labelled, real no-plan not public',appJs.includes('SAMPLE — no plan needed')&&appJs.includes('Public exception · ordering off')&&appJs.includes('Not public — needs active plan')&&appJs.includes('click <b>Assign plan</b>'));
+  check('v1.4.5 SAMPLE public exception labelled, real no-plan not public',appJs.includes('No plan needed')&&appJs.includes('Public exception · ordering off')&&appJs.includes('Not public')&&appJs.includes('Assign plan'));
   check('v1.4.6 cart route + page (empty/items/checkout)',appJs.includes("route==='cart'")&&appJs.includes('renderCartPage')&&appJs.includes('Your cart is empty')&&appJs.includes('<h3>Checkout</h3>')&&appJs.includes('placeWhatsAppOrder()'));
   const indexHtml146=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
   check('v1.4.6 Cart + Track order links in header and bottom nav',indexHtml146.split('#/cart').length===3&&indexHtml146.split('#/track').length===3&&indexHtml146.includes('data-bnav="cart"')&&indexHtml146.includes('data-bnav="track"')&&indexHtml146.includes('>Orders</span>'));
@@ -1543,7 +1543,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     seq(appJs,['<h3>Users</h3>','<h3>Clean old test accounts</h3>'])
     && seq(appJs,['<h3>Audit log','<h3>Backup export</h3>']));
   check('v1.4.10 admin vendor decision before assign, emergency last',
-    seq(appJs,['>Approve</button>','>Assign manager</button>','>Emergency rename</button>']));
+    seq(appJs,['>Approve</button>','>Assign manager</button>','>Rename (emergency)</button>']));
   check('v1411 mark-real guided modal + cleanup guidance',
     appJs.includes('Real restaurant name (no SAMPLE/TEST)')&&appJs.includes('Manager account ID (see Accounts)')
     &&appJs.includes('Not marked real: ')&&appJs.includes('Test-residue cleanup order'));
@@ -1631,6 +1631,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     check('v1425 desktop nav Home/Saved only, header single cart/orders/account',dnav.includes('data-bnav="home"')&&dnav.includes('data-bnav="saved"')&&!/#\/(cart|track|login|register|account)/.test(dnav)&&(idx.match(/href="#\/cart"/g)||[]).length===2&&(idx.match(/href="#\/login"/g)||[]).length===1&&!idx.includes('href="#/register"')&&idx.includes('id="accountLabel"'));
   }
   check('v1426 professional location selector system+phone',indexHtml.includes('aria-haspopup="listbox"')&&indexHtml.includes('loc-pin')&&stylesCss.includes('v1.4.26 professional location selector')&&stylesCss.includes('.city-row.selected')&&stylesCss.includes('@media(max-width:640px)')&&appJs.includes('aria-expanded'));
+  check('v1427 dashboard action sequence badges+manage menu',appJs.includes('statusBadge')&&appJs.includes('manage-menu')&&appJs.includes('Assign manager')&&!appJs.includes('SAMPLE public exception</span>')&&stylesCss.includes('v1.4.27 dashboard action sequence')&&stylesCss.includes('.status-badge')&&stylesCss.includes('.manage-list'));
   check('v1426 admin locations tab + manager dropdown',appJs.includes("['locations','Locations']")&&appJs.includes('adminCreateLocation')&&appJs.includes('adminLocationDelete')&&appJs.includes('<select name="city" required>${cityOptionsHtml'));
   check('v1423 offline compact subtle',stylesCss.includes('.offline-panel{border:1px solid var(--line)')&&!stylesCss.includes('.offline-panel{border:2px solid #ffca28;background:#fffdf5}\\nbody')&&appJs.includes('saved copy'));
 }
