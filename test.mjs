@@ -92,9 +92,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.36'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.37'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.36',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.37',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1285,11 +1285,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.36',version.version==='1.4.36'&&pkg.version==='1.4.36');
+  check('version in sync 1.4.37',version.version==='1.4.37'&&pkg.version==='1.4.37');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.36"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.37"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1630,7 +1630,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.7 settings UI phone/theme/location/notifications/language',appJs.includes('Contact number')&&appJs.includes('name="theme_preference"')&&appJs.includes('System (match device)')&&appJs.includes('name="location_enabled"')&&appJs.includes('used only when you tap')&&appJs.includes('name="notifications_enabled"')&&appJs.includes('name="language_preference"'));
   check('v1.4.7 theme persist + system scheme + dark css',appJs.includes("localStorage.getItem('zaiqa-theme')")&&appJs.includes("prefers-color-scheme: dark")&&styles147.includes('[data-theme="dark"]')&&indexHtml147.includes('zaiqa-theme'));
   check('v1.4.7 location off clears city, language ur rtl',appJs.includes("localStorage.getItem('zaiqa-location')")&&appJs.includes('Location is off')&&appJs.includes("document.documentElement.dir=ur?'rtl':'ltr'")&&appJs.includes('NAV_UR'));
-  check('v1.4.7 logout at very end of profile',appJs.indexOf('<h3>Log out</h3>')>appJs.indexOf('${deleteBox}')&&appJs.indexOf('onclick="logout()"')>appJs.indexOf('<h3>Log out</h3>'));
+  check('v1.4.37 danger zone after logout, delete truly last',appJs.indexOf('${deleteBox}`;')>appJs.indexOf('<h3>Log out</h3>')&&appJs.indexOf('onclick="logout()"')>appJs.indexOf('<h3>Log out</h3>'));
   check('v1.4.7 backend settings columns + migration',coreJs.includes('normalizeContactPhone')&&coreJs.includes('theme_preference')&&fs.existsSync(path.join(DIR,'db/migrations/20261229213000_account_settings.sql'))&&fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8').includes('ADD COLUMN IF NOT EXISTS theme_preference'));
   check('v1.4.8 register choice Order food / I own a restaurant, no admin option',appJs.includes('>Order food</button>')&&appJs.includes('>I own a restaurant</button>')&&appJs.includes("'/api/auth/register-manager'")&&!appJs.includes('Register as admin')&&!appJs.includes('>Admin</button>'));
   check('v1.4.8 one Login routes all roles to Profile',appJs.includes("location.hash='#/account'; // one simple Login for all")&&!appJs.includes("j.user.role==='owner' ? '#/admin'"));
@@ -1652,12 +1652,11 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.10 desktop nav order',navKeys('desktop-nav')==='home,saved',navKeys('desktop-nav'));
   check('v1.4.10 bottom nav order',navKeys('bottomnav')==='home,search,cart,track,login,profile',navKeys('bottomnav'));
   const footer=indexHtml.slice(indexHtml.indexOf('<footer'),indexHtml.indexOf('</footer>'));
-  check('v1.4.10 footer order, Delete account last link',
+  check('v1.4.10 footer order, Account deletion last link',
     seq(footer,['#/about','#/contact','#/offers','#/download','#/privacy','#/terms','/delete-account.html','© Zaiqa']));
   const profile=appJs.slice(appJs.indexOf('function renderAccount()'),appJs.indexOf('async function loadOnboarding()'));
-  check('v1.4.10 profile order, Log out truly last panel',
-    seq(profile,['<h3>My orders</h3>','<h3>Notifications</h3>','<h3>Settings</h3>','<h3>Change password</h3>','<h3>Privacy &amp; terms</h3>','${deleteBox}','<h3>Log out</h3>'])
-    && !profile.slice(profile.indexOf('<h3>Log out</h3>')).includes('class="panel"'));
+  check('v1.4.37 profile order, Danger zone delete truly last panel',
+    seq(profile,['<h3>My orders</h3>','<h3>Notifications</h3>','<h3>Settings</h3>','<h3>Change password</h3>','<h3>Privacy &amp; terms</h3>','<h3>Log out</h3>','${deleteBox}`;']));
   const login=appJs.slice(appJs.indexOf('async function renderLogin()'),appJs.indexOf('window.doLogin='));
   check('v1.4.10 login note before fields, forgot/register after',
     seq(login,['${codeCopy}','<label>Email</label>','<label>Password</label>','Forgot your password?','Register here']));
@@ -1787,6 +1786,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1433 smart search chips label own line + swipe row no wrap',appJs.includes('ai-chips-label')&&appJs.includes('ai-chips-row')&&appJs.includes('ai-example-chip')&&!appJs.includes('<span class="muted">Try smart search:</span>')&&stylesCss.includes('.ai-chips-label{display:block')&&stylesCss.includes('.ai-chips-row{display:flex;flex-wrap:nowrap')&&stylesCss.includes('overflow-x:auto')&&stylesCss.includes('.ai-example-chip{flex:0 0 auto;white-space:nowrap'));
   check('v1434 map panel dark-green readable pills pin only loaded',stylesCss.includes('.map-consent{background:linear-gradient(150deg,#0b3d22')&&stylesCss.includes('.map-pill{justify-self:center;background:rgba(6,31,18,.85);color:#f2f7f2')&&stylesCss.includes('.map-back{background:rgba(6,31,18,.85);color:#fff')&&stylesCss.includes('.map-center-pin{display:none}')&&stylesCss.includes('.map-wrap.map-loaded .map-center-pin{display:block}')&&stylesCss.includes('.map-live.status-open{color:#9fe8b1}'));
   check('v1435 phone filter 2col grid equal gaps result wrap',appJs.includes('vendors-title-row')&&appJs.includes('filter-bar')&&appJs.includes('filter-btn filter-select')&&!appJs.includes('<span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly')&&stylesCss.includes('.filter-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px}')&&stylesCss.includes('.filter-bar .filter-btn{flex:1 1 150px;width:100%;min-height:48px;height:48px')&&stylesCss.includes('#resultCount{flex:1 1 170px;min-width:0;margin-left:auto;text-align:right;overflow-wrap:break-word'));
+  check('v1437 delete guest explanation only, signed-in danger last',indexHtml.includes('>Account deletion</a>')&&!indexHtml.includes('>Delete account</a>')&&fs.readFileSync(path.join(DIR,'public/delete-account.html'),'utf8').includes('This page only explains account deletion')&&fs.readFileSync(path.join(DIR,'public/delete-account.html'),'utf8').includes('guests cannot delete an account')&&appJs.includes('Danger zone — Delete my account')&&appJs.indexOf('<h3>Log out</h3>')<appJs.indexOf('${deleteBox}`;')&&appJs.includes('Guests cannot delete an account'));
   check('v1436 header theme button Light/Dark/System persist',indexHtml.includes('id="themeBtn"')&&indexHtml.includes('id="themeMenu"')&&indexHtml.includes('data-theme-choice="light"')&&indexHtml.includes('data-theme-choice="dark"')&&indexHtml.includes('data-theme-choice="system"')&&indexHtml.indexOf('id="themeBtn"')<indexHtml.indexOf('id="bellBtn"')&&(indexHtml.match(/id="themeBtn"/g)||[]).length===1&&appJs.includes('window.setTheme')&&appJs.includes("localStorage.setItem('zaiqa-theme',prefs.theme)")&&appJs.includes("{theme_preference:value}")&&appJs.includes('paintThemeBtn')&&appJs.includes("aria-checked")&&stylesCss.includes('v1.4.36 header theme button')&&stylesCss.includes('.theme-menu{position:absolute')&&stylesCss.includes('html[data-theme-pref="dark"] .theme-ico-dark'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

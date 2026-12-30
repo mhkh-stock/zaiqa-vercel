@@ -632,6 +632,14 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.37 (2026-12-30) Account deletion position
+- Professional/real way: guests see only the public "Account
+  deletion" explanation page (footer, last link) — it states no
+  account can be deleted there and sign-in is required. The actual
+  Delete my account form is signed-in only, in Profile as the
+  Danger zone panel at the very bottom (after Log out), password +
+  type DELETE. Privacy/Terms wording updated to match.
+
 ## v1.4.36 (2026-12-30) Header theme button
 - Professional theme option in one proper position: an icon button in
   the header before Account, on PC and phone (no duplicate clutter).

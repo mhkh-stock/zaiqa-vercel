@@ -1690,12 +1690,12 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
 function renderAccount(){
   if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in to see your own account, orders, saved places and settings.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   const deleteBox = (me.role==='customer'||me.role==='staff'||me.role==='manager')
-    ? `<div class="panel" style="margin-top:16px;border:2px solid #ef9a9a"><h3>Delete my account</h3>
+    ? `<div class="panel danger-zone" style="margin-top:16px;border:2px solid #ef9a9a"><h3>Danger zone — Delete my account</h3>
   <p class="muted">This permanently deletes your account, saved places, reviews, notifications and uploaded files, removes contact/newsletter records for your email, and signs you out everywhere.${me.role==='manager'?' <b>Manager:</b> your listings will be unassigned and taken offline (not deleted, not left public) for the Zaiqa team to reassign or close, staff access to them will be removed, and your subscription payments and certificates will be deleted. Email mhkh3200@gmail.com afterwards to ask for a listing record itself to be removed.':''} Guest order records are not linked to your account; signed-in orders are linked for My orders but the record itself is not auto-deleted — see <a href="/delete-account.html">what deletion does and does not remove</a>. This cannot be undone.</p>
   <form onsubmit="doDeleteAccount(event)"><label>Your password</label><input name="password" type="password" required autocomplete="current-password">
   <label>Type DELETE to confirm</label><input name="confirm" required autocomplete="off" placeholder="DELETE">
   <button class="btn" style="margin-top:10px;background:#c62828">Delete my account permanently</button><span id="delMsg" class="muted"></span></form></div>`
-    : `<div class="panel" style="margin-top:16px"><h3>Delete my account</h3>
+    : `<div class="panel danger-zone" style="margin-top:16px"><h3>Danger zone — Delete my account</h3>
   <p class="muted">The owner account is controlled by server configuration and cannot be deleted in the app. See <a href="/delete-account.html">account deletion</a>.</p></div>`;
   const roleLabel={customer:'Customer',manager:'Manager',staff:'Staff',owner:'Admin'}[me.role]||me.role;
   const dashLink=me.role==='owner'?'<a class="btn" href="#/admin">Admin dashboard</a>'
@@ -1741,9 +1741,9 @@ function renderAccount(){
   <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted" aria-live="polite"></span></form></div>
   <div class="panel" style="margin-top:16px"><h3>Privacy &amp; terms</h3>
   <p><a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="#/contact">Contact Zaiqa</a></p></div>
-  ${deleteBox}
   <div class="panel" style="margin-top:16px"><h3>Log out</h3><p class="muted">Signed in as ${esc(me.name)} (${esc(me.email||'')}).</p>
-  <p><button class="btn" type="button" onclick="logout()">Log out</button></p></div>`;
+  <p><button class="btn" type="button" onclick="logout()">Log out</button></p></div>
+  ${deleteBox}`;
   loadNotifs(); if(me.role==='customer') loadMyOrders(); if(me.role==='manager') loadOnboarding();
 }
 async function loadOnboarding(){ const box=document.getElementById('mgrOnboarding'); if(!box) return;
@@ -1908,7 +1908,7 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <h3>Security and retention</h3>
 <p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. Order records and contact messages are kept up to 12 months, unconfirmed newsletter signups are deleted when their 48-hour link expires, unattached uploads are deleted after 7 days, manager payment proofs/certificates up to 2 years after the plan ends (or until the manager deletes their account), audit entries up to 24 months, and backups rotate out within 30 days. Periods are maximums, removed in periodic operator reviews or sooner on request — full detail on the <a href="/privacy.html">privacy page</a>.</p>
 <h3>Delete your account</h3>
-<p>Customers, staff and managers: <b>Profile → Delete my account</b> with password + typing DELETE. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. A manager's listings are unassigned and taken offline (not deleted, not left public) with staff access removed, and their payments/certificates are deleted. Guest order records are not linked to accounts; signed-in orders are linked for My orders but not auto-deleted, and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. See <a href="/delete-account.html">account deletion</a>.</p>
+<p>Customers, staff and managers: sign in, then <b>Profile → Danger zone (bottom) → Delete my account</b> with password + typing DELETE. Guests cannot delete an account; the public <a href="/delete-account.html">account deletion page</a> only explains the process. That deletes your account, saved places, reviews, notifications and uploads, deletes contact/newsletter records for your email, anonymises reports/flags/audit entries and revokes all sessions. A manager's listings are unassigned and taken offline (not deleted, not left public) with staff access removed, and their payments/certificates are deleted. Guest order records are not linked to accounts; signed-in orders are linked for My orders but not auto-deleted, and WhatsApp messages already sent cannot be recalled — contact us with your order reference and phone number to request order-record deletion. See <a href="/delete-account.html">account deletion</a>.</p>
 <h3>Your rights</h3>
 <p>Ask us to access, correct, export or delete your data, or to stop newsletter emails, by emailing mhkh3200@gmail.com; we may verify it is you first. Zaiqa is not directed at children. Sample listings are examples, not real restaurants, and cannot take orders.</p>`); }
 function renderTerms(){ renderStatic('Terms of Use',`
