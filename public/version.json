@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.51",
+  "version": "1.4.52",
   "buildDate": "2026-12-31",
-  "notes": "Grouped menus: secondary actions now live inside one labelled menu \u2014 header Account menu (role tools, About & help, Check for updates, Log out last), Manage/More menus on vendor, profile, cart and dashboard rows. Primary actions stay visible; menus close with Esc or outside tap."
+  "notes": "Saved places now in the phone bottom navigation (Home, Saved, Cart, Orders, Profile). Public order tracking needs only the reference and private tracking code and shows status only \u2014 no personal details; full details stay private in signed-in My orders."
 }

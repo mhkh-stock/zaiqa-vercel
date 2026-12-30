@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.51'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.52'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.51',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.52',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -783,8 +783,16 @@ async function handlerTests(){
     const coId=r.data.id, trackCode=r.data.tracking_code;
     r=await anon.req('POST','/api/order-track',{reference:'ZQ-'+coId,customer_phone:'03211234567',tracking_code:'WRONG'});
     check('v144 guest track wrong code 404',r.status===404,r.data);
-    r=await anon.req('POST','/api/order-track',{reference:'ZQ-'+coId,customer_phone:'03211234567',tracking_code:trackCode});
-    check('v144 guest track ok status',r.status===200&&r.data.status==='sent_to_whatsapp',r.data);
+    r=await anon.req('POST','/api/order-track',{reference:'ZQ-'+coId,tracking_code:trackCode});
+    check('v1452 guest track code-only ok status, no personal details',
+      r.status===200&&r.data.status==='sent_to_whatsapp'
+      &&!('customer_name' in r.data)&&!('customer_phone' in r.data)&&!('delivery_address' in r.data)
+      &&!('items' in r.data)&&!('grand_total_pkr' in r.data)&&!('payment_method' in r.data)
+      &&Object.keys(r.data).sort().join(',')==='reference,status,status_label,status_updated_at,vendor_name',r.data);
+    r=await anon.req('POST','/api/order-track',{reference:'ZQ-'+coId,customer_phone:'03211234567'});
+    check('v1452 phone alone cannot track (code required)',r.status===404,r.data);
+    r=await anon.req('GET','/api/account/orders');
+    check('v1452 signed-in orders private: guest 401',r.status===401,r.data);
     r=await cust.req('POST','/api/reviews',{vendor_id:cvId,order_id:coId,food:5,hygiene:5,value_rating:5,overall:5,comment:'too early review'});
     check('v144 review before delivered blocked',r.status===409,r.data);
     r=await cm.req('PATCH','/api/manager/order-intents/'+coId,{status:'delivered'});
@@ -1403,11 +1411,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.51',version.version==='1.4.51'&&pkg.version==='1.4.51');
+  check('version in sync 1.4.52',version.version==='1.4.52'&&pkg.version==='1.4.52');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.51"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.52"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1770,7 +1778,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const navKeys=(cls)=>{ const a=indexHtml.indexOf(cls); const slice=indexHtml.slice(a,indexHtml.indexOf('</nav>',a));
     return [...slice.matchAll(/data-bnav="([^"]+)"/g)].map(m=>m[1]).join(','); };
   check('v1.4.10 desktop nav order',navKeys('desktop-nav')==='home,saved,offers',navKeys('desktop-nav'));
-  check('v1.4.10 bottom nav order',navKeys('bottomnav')==='home,search,cart,track,login,profile',navKeys('bottomnav'));
+  check('v1.4.52 bottom nav order Home/Saved/Cart/Orders/Login-Profile',navKeys('bottomnav')==='home,saved,cart,track,login,profile',navKeys('bottomnav'));
   const aboutHub=appJs.slice(appJs.indexOf('function renderAbout()'),appJs.indexOf('function renderContact()'));
   check('v1450 no global footer in shell, About hub order, Account deletion last legal link',
     !indexHtml.includes('<footer')&&seq(aboutHub,['#/contact','#/privacy','#/terms','/delete-account.html'])&&!aboutHub.includes('#/offers')&&!aboutHub.includes('#/download')&&!aboutHub.includes('subscribe(event)'));
@@ -1904,7 +1912,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     const bnav=idx.split('class="bottomnav"')[1].split('</nav>')[0];
     const dnav=idx.split('class="desktop-nav"')[1].split('</nav>')[0];
     check('v1449 shell has no footer/legal block repeating on every page',!idx.includes('<footer')&&!idx.includes('#/privacy')&&!idx.includes('#/terms')&&!idx.includes('/delete-account.html')&&!idx.includes('onsubmit="subscribe(event)"'));
-    check('v1425 bottom nav Home/Search/Cart/Orders/Profile only',bnav.includes('data-bnav="home"')&&bnav.includes('id="bnavSearch"')&&bnav.includes('data-bnav="cart"')&&bnav.includes('>Orders<')&&bnav.includes('data-bnav="profile"')&&!bnav.includes('saved')&&!bnav.includes('register'));
+    check('v1452 bottom nav Home/Saved/Cart/Orders/Profile only',bnav.includes('data-bnav="home"')&&bnav.includes('href="#/saved"')&&bnav.includes('>Saved<')&&bnav.includes('data-bnav="cart"')&&bnav.includes('>Orders<')&&bnav.includes('data-bnav="profile"')&&!bnav.includes('bnavSearch')&&!bnav.includes('register'));
     check('v1425 desktop nav Home/Saved/restaurants, header single cart/orders/account',dnav.includes('data-bnav="home"')&&dnav.includes('data-bnav="saved"')&&!/#\/(cart|track|login|register|account)/.test(dnav)&&(idx.match(/href="#\/cart"/g)||[]).length===2&&(idx.match(/href="#\/login"/g)||[]).length===1&&!idx.includes('href="#/register"')&&idx.includes('id="accountLabel"'));
   }
   check('v1426 professional location selector system+phone',indexHtml.includes('aria-haspopup="listbox"')&&indexHtml.includes('loc-pin')&&stylesCss.includes('v1.4.26 professional location selector')&&stylesCss.includes('.city-row.selected')&&stylesCss.includes('@media(max-width:640px)')&&appJs.includes('aria-expanded'));
@@ -2632,8 +2640,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&indexHtml.includes('nav-restaurants')&&indexHtml.includes('header-download'));
   { const bnav=indexHtml.split('class="bottomnav"')[1].split('</nav>')[0];
     const keys=[...bnav.matchAll(/data-bnav="([^"]+)"/g)].map(m=>m[1]).join(',');
-    check('v1449 phone bottom nav Home/Search/Cart/Orders/Login-Profile only',
-      keys==='home,search,cart,track,login,profile',keys); }
+    check('v1452 phone bottom nav Home/Saved/Cart/Orders/Login-Profile only',
+      keys==='home,saved,cart,track,login,profile',keys); }
   check('v1449 one visible For-restaurants + Download set per device (PC header, phone hero)',
     (indexHtml.match(/href="#\/offers"/g)||[]).length===2
     &&(indexHtml.match(/href="#\/download"/g)||[]).length===2
@@ -2747,6 +2755,33 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&stylesCss.includes('background:var(--card);color:var(--ink)'));
 }
 
+  // v1.4.52 Saved on phone + public tracking privacy.
+  { const idx=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+    const bnav=idx.split('class="bottomnav"')[1].split('</nav>')[0];
+    const appJs2=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const coreJs2=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+    check('v1452 Saved in phone bottom nav, search one position on top',
+      bnav.includes('href="#/saved" data-bnav="saved"')&&bnav.includes('>Saved</span>')
+      &&!bnav.includes('bnavSearch')&&idx.includes('id="topSearch"')
+      &&!appJs2.includes('bnavSearch'));
+    check('v1452 Saved purpose explained guest + customer, team hidden',
+      appJs2.includes('Saved places are your favourite restaurants')
+      &&appJs2.includes('offers from saved places in your notifications')
+      &&appJs2.includes("querySelectorAll('[data-bnav=\"saved\"]')")
+      &&appJs2.includes("(!me||me.role==='customer')"));
+    const trackFn=appJs2.slice(appJs2.indexOf('function renderTrack()'),appJs2.indexOf('function renderStaff()'));
+    check('v1452 track form reference+code only, no phone field/details',
+      trackFn.includes('name="reference"')&&trackFn.includes('name="tracking_code"')
+      &&!trackFn.includes('name="phone"')&&!trackFn.includes('customer_phone')
+      &&!trackFn.includes('j.grand_total_pkr')&&!trackFn.includes('j.items')
+      &&trackFn.includes('no phone number or personal details are asked or shown')
+      &&trackFn.includes('full private details in Profile'));
+    check('v1452 server public track status-only, legacy no-hash refused',
+      coreJs2.includes('Public tracking (v1.4.52): reference + private tracking code')
+      &&coreJs2.includes('o.tracking_token_hash&&safeEqual')
+      &&!coreJs2.includes("check the reference, phone number and tracking code")
+      &&coreJs2.includes("store.list('order_intents',{customer_id:auth.user.id}"));
+  }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
 process.exit(failures.length?1:0);

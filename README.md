@@ -634,6 +634,21 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.52 (2026-12-31) Saved on phone + tracking privacy
+- Phone bottom navigation is now Home / Saved / Cart / Orders /
+  Profile. Saved places (favourite restaurants for quick reordering,
+  with saved-place offers in notifications) was desktop-only before;
+  Search keeps its one position in the always-visible header search
+  box. Guests tapping Saved see its purpose + Login; team roles do
+  not see Saved.
+- Public order tracking asks only the order reference + private
+  tracking code (no phone number) and replies status-only:
+  reference, restaurant, status, updated time. Name, phone, address,
+  items, total and payment are never shown publicly; full private
+  details stay in signed-in Profile -> My orders, scoped to the
+  owning customer. Legacy orders without a tracking-code hash cannot
+  be tracked publicly.
+
 ## v1.4.51 (2026-12-31) Grouped menus — one specific button, options inside
 - Header: signed-in Account button opens ONE account menu (role home,
   role tools in sequence, Profile & settings, About & help, Check for

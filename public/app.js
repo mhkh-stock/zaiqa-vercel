@@ -851,12 +851,11 @@ document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
   const menu=document.getElementById('themeMenu');
   if(menu&&!menu.hidden) closeThemeMenu(true); });
 paintThemeBtn();
-// Phone bottom-nav Search: one search position — the header search box.
-document.getElementById('bnavSearch')?.addEventListener('click',()=>{
-  if(location.hash && location.hash!=='#/' && !location.hash.startsWith('#/?')) location.hash='#/';
-  window.scrollTo({top:0,behavior:'smooth'});
-  setTimeout(()=>document.getElementById('topSearch')?.focus({preventScroll:true}),350);
-});
+// v1.4.52 phone bottom nav: Home / Saved / Cart / Orders / Profile.
+// Search has ONE position — the header search box, always on top —
+// so the bottom slot goes to Saved places (favourite restaurants),
+// which was missing on phone. Saved shows for guests/customers only
+// (render() hides data-bnav=saved for team roles).
 function clearPrivilegedUi(){ notifCache=[]; notifUnread=0; adminData=null; mgrData=null; mgrPlans=null;
   loginCreds=null; try{ sessionStorage.removeItem('zaiqa-mgr-vendor'); sessionStorage.removeItem('zaiqa-order-req'); }catch(e){} }
 async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} offClearPrivate(); clearPrivilegedUi(); me=null; csrfToken=null; meServerVerified=false; savedIds=new Set(); location.hash='#/'; render(); }
@@ -1831,7 +1830,7 @@ window.shareVendor=async(id)=>{ const url=location.origin+'/#/vendor/'+id;
   try{ await navigator.clipboard.writeText(url); showToast('Link copied — paste it anywhere to share this place.'); }
   catch(e){ await openFormModal('Copy this link', [{key:'url', label:'Link', type:'text', value:url}], 'Done'); } };
 async function renderSaved(my){ my = my ?? ++renderSeq;
-  if(!me){ app.innerHTML='<p>Please <a href="#/login">log in</a> as a customer to save places.</p>'; return; }
+  if(!me){ app.innerHTML='<h1>Saved places</h1><div class="panel"><p>Saved places are your favourite restaurants — tap ♡ on any restaurant and it stays here for quick reordering, with offers from saved places in your notifications.</p><p>Please <a href="#/login">log in</a> as a customer to save places — they stay private in your account.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Browse restaurants</a></p></div>'; return; }
   if(me.role!=='customer'){ app.innerHTML=wrongRolePanel('Saved places'); return; }
   const j=await api('GET','/api/saved');
   const list=(j.vendors||[]).map(normalizeVendor);
@@ -2229,14 +2228,13 @@ function renderTrack(){
   const snapT=offSnapshot(); const privT=offPrivateData();
   const lastOrders=privT&&privT.orders&&Array.isArray(privT.orders.orders)?privT.orders.orders.slice(0,5):[];
   const trackSnap=!offOnline?`<div class="panel"><h3>Last saved order status</h3>${snapT.track?`<p><b>${esc(snapT.track.reference||'')}</b> — ${esc(snapT.track.vendor_name||'')} — <b>${esc(statusLabel(snapT.track))}</b></p>`:''}${lastOrders.length?lastOrders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No saved orders on this device yet.</p>'}<p class="muted">Last updated: ${esc(offStamp((privT&&privT.at)||snapT.track_at||snapT.at||0))}. ${esc(offStaleNote((privT&&privT.at)||snapT.at||0))} Live tracking needs internet.</p></div>`:'';
-  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Enter the reference, your mobile number and the tracking code shown when you ordered. Signed-in customers can also see status in Profile → My orders.</p>
-  <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" required>
-  <label>Mobile number used for the order</label><input name="phone" required placeholder="03xxxxxxxxx">
-  <label>Tracking code</label><input name="tracking_code" required>
+  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Enter only the order reference and the private tracking code shown when you ordered — no phone number or personal details are asked or shown here, just the status. Signed-in customers see full private details in Profile → My orders.</p>
+  <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" required autocomplete="off">
+  <label>Tracking code</label><input name="tracking_code" required autocomplete="off">
   <button class="btn" style="margin-top:10px">Check status</button><span id="trackMsg" class="muted"></span></form><div id="trackOut"></div></div>`;
   window.doTrack=async(e)=>{ e.preventDefault(); const f=e.target;
-    try{ const j=await api('POST','/api/order-track',{reference:f.reference.value,customer_phone:f.phone.value,tracking_code:f.tracking_code.value});
-      document.getElementById('trackOut').innerHTML='<p><b>'+esc(j.reference)+'</b> — '+esc(j.vendor_name)+' — PKR '+Number(j.grand_total_pkr).toLocaleString()+'</p><p>Status: <b>'+esc(statusLabel(j))+'</b></p><p class="muted">'+j.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')+'</p>';
+    try{ const j=await api('POST','/api/order-track',{reference:f.reference.value,tracking_code:f.tracking_code.value});
+      document.getElementById('trackOut').innerHTML='<p><b>'+esc(j.reference)+'</b> — '+esc(j.vendor_name)+'</p><p>Status: <b>'+esc(statusLabel(j))+'</b></p>'+(j.status_updated_at?'<p class="muted">Updated '+esc(String(j.status_updated_at).slice(0,16).replace('T',' '))+'</p>':'');
     }catch(err){ document.getElementById('trackMsg').textContent=' ✗ '+err.message; } };
 }
 function renderStaff(){
