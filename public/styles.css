@@ -1796,3 +1796,22 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
  button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter-btn,.active-chip,.ghost-btn,.map-back,.map-pill,.update-btn,.bell-btn,.theme-btn,.notif-btn,.pending-bell,.header-action,.hero-action,.desktop-nav a,.bottomnav a,.bottomnav .bnav-btn,.dash-side button,.deliver-city,.manage-btn,.ai-add,.ai-example-chip,.link-btn,.pw-toggle,.search-clear,
  .vendor,.deal-card,.panel,.stat-chip,.dash-main .card{transition:none}
 }
+
+/* ---------- v1.4.67 audit polish: hero/map/buttons/nav/notifications ----------
+   Hero phone crop now matches the 720px phone layout. Map overlay
+   (name/status/pin) shows only once the map actually loaded — never
+   over consent/loading/fallback; duplicate overlay Back removed in
+   markup (one Back row above the map). Notification close joins the
+   no-circles rule. Bottom-nav/cart/toast clearance kept on phone. */
+@media(max-width:720px){.hero-art picture img{object-position:center 28%}}
+.map-wrap:not(.map-loaded) .map-overlay,
+.map-wrap:not(.map-loaded) .map-center-pin{display:none}
+.map-consent{padding:24px 20px}
+.map-fallback{padding:24px 20px}
+.notif-close{border-radius:12px}
+@media(max-width:720px){
+ .map-consent{padding:18px 16px}
+ .map-fallback{padding:18px 16px}
+ .hero-photo-label{bottom:12px;right:12px}
+ .notif-panel{bottom:calc(88px + env(safe-area-inset-bottom,0px))}
+}

@@ -1953,7 +1953,6 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     </div>
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
-      <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
       <span class="map-pill" title="${esc(v.name)}">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
       <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
     </div>
@@ -2016,7 +2015,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
    failure show the branded fallback (Retry + Open in Google Maps),
    never a white browser error. */
 window.vendorMapLoaded=(frame)=>{
-  if(!frame.src) return;
+  if(!frame.src||frame.src==='about:blank') return;
   const wrap=frame.closest('.map-wrap'); if(!wrap) return;
   clearTimeout(wrap.__mapTimer);
   wrap.classList.remove('map-failed'); wrap.classList.add('map-loaded');
@@ -2033,6 +2032,8 @@ window.vendorMapFailed=(frame)=>{
 window.startVendorMap=async(wrap,src)=>{
   const frame=wrap.querySelector('iframe'), loading=wrap.querySelector('.map-loading');
   const fb=wrap.querySelector('.map-fallback');
+  const gen=(wrap.__mapGen=(wrap.__mapGen||0)+1);
+  if(frame&&frame.src===src&&wrap.classList.contains('map-loaded')) return;
   wrap.classList.remove('map-loaded','map-failed');
   if(fb) fb.hidden=true;
   if(loading) loading.hidden=false;
@@ -2043,10 +2044,10 @@ window.startVendorMap=async(wrap,src)=>{
     await fetch('https://www.google.com/generate_204',{mode:'no-cors',cache:'no-store',signal:ctl.signal});
     clearTimeout(t); reachable=true;
   }catch(e){ reachable=false; }
-  if(!document.body.contains(wrap)) return;
+  if(!document.body.contains(wrap)||wrap.__mapGen!==gen) return;
   if(!reachable){ if(frame) vendorMapFailed(frame); return; }
   clearTimeout(wrap.__mapTimer);
-  wrap.__mapTimer=setTimeout(()=>{ if(frame&&!wrap.classList.contains('map-loaded')) vendorMapFailed(frame); },12000);
+  wrap.__mapTimer=setTimeout(()=>{ if(wrap.__mapGen===gen&&frame&&!wrap.classList.contains('map-loaded')) vendorMapFailed(frame); },12000);
   if(frame) frame.src=src;
 };
 window.loadVendorMap=(btn)=>{
@@ -2060,7 +2061,8 @@ window.retryVendorMap=(btn)=>{
   const frame=wrap.querySelector('iframe');
   const base=(frame&&frame.dataset.src)||'';
   if(!base) return;
-  startVendorMap(wrap,base+(base.includes('?')?'&':'?')+'_r='+Date.now());
+  const clean=base.replace(/([?&])_r=\d+&?/,'$1').replace(/[?&]$/,'');
+  startVendorMap(wrap,clean+(clean.includes('?')?'&':'?')+'_r='+Date.now());
 };
 window.cartSwitchClear=(vid)=>{ for(const k of Object.keys(cart)) delete cart[k];
   cartVendorId=vid; cartVendorName=(window.__vendor&&window.__vendor.name)||''; saveCart();
