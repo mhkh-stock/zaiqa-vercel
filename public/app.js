@@ -781,7 +781,7 @@ document.addEventListener('click',e=>{
     btn.setAttribute('aria-expanded',opening?'true':'false');
     // Desktop: fixed placement so table/card overflow never clips the
     // menu; phone uses the bottom-sheet CSS instead.
-    if(opening&&window.innerWidth>640){ const r=btn.getBoundingClientRect();
+    if(opening&&window.innerWidth>720){ const r=btn.getBoundingClientRect();
       list.style.position='fixed'; list.style.top=(r.bottom+6)+'px';
       list.style.left=Math.max(12,Math.min(r.right-260,window.innerWidth-272))+'px';
       list.style.right='auto'; }

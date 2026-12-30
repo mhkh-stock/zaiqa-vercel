@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.67",
+  "version": "1.4.68",
   "buildDate": "2026-12-31",
-  "notes": "Map, hero, buttons, nav and notifications polished on PC and phone: cleaner map states, no duplicate Back, softer shadow-only clicks."
+  "notes": "PC and phone parity: PC nav from 721px, phone bottom-sheet menus and filter grid to 720px, same features both sides."
 }
