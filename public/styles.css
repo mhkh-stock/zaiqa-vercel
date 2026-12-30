@@ -953,3 +953,23 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
  .map-pill{font-size:12.5px;padding:8px 12px}
  .map-live{font-size:12px;padding:8px 10px}
 }
+
+/* ---------- v1.4.35 phone filter buttons: clean 2-col grid ----------
+   Screenshot fix: Clear filters / All Pakistan / Open now only /
+   Nearest (GPS) wrapped unevenly with big gaps. Now title row on
+   top (result text wraps, never clipped), then filter controls in
+   proper sequence in a 2-column grid: equal widths, equal 48px
+   height, even 10px gaps. Odd last control spans full width. */
+.vendors-head{display:block}
+.vendors-title-row{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;min-width:0}
+.vendors-title-row h2{margin:0;flex:0 0 auto}
+#resultCount{flex:1 1 170px;min-width:0;margin-left:auto;text-align:right;overflow-wrap:break-word;line-height:1.4}
+.filter-bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.filter-bar .filter-btn{flex:1 1 150px;width:100%;min-height:48px;height:48px;margin:0;padding:10px 14px;display:inline-flex;align-items:center;justify-content:center;text-align:center;border-radius:14px;font-weight:500;white-space:nowrap}
+.filter-bar .filter-select{appearance:auto;cursor:pointer}
+@media(max-width:640px){
+ .filter-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .filter-bar .filter-btn{flex:none;min-width:0;font-size:14.5px;padding:10px 8px}
+ .filter-bar>*:last-child:nth-child(odd){grid-column:1/-1}
+ #resultCount{flex-basis:150px;font-size:14px}
+}

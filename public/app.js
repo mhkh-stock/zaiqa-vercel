@@ -1178,15 +1178,15 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   <div class="section-head"><h2>Categories</h2><button class="see-all" type="button" onclick="setCategory('')">See All</button></div>
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
-  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''}${hasFilters?' · filters on':''}</span>${state.q?'<button class="small ghost" type="button" title="Remove only the search text; city and filters stay" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost" type="button" title="Remove category, open-now and sort; your city stays" onclick="clearFilters()">Clear filters</button>':''}${state.city?'<button class="small ghost" type="button" title="Show every city" onclick="setCity(\'\')">All Pakistan</button>':''}
-    <span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly?'':' ghost'}" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
-    <label class="sr-only" for="sortSel">Sort restaurants</label><select id="sortSel" style="width:auto" onchange="setSort(this.value)">
+  <div class="section-head vendors-head" id="vendorsGrid"><div class="vendors-title-row"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''}${hasFilters?' · filters on':''}</span></div>
+    <div class="filter-bar">${state.q?'<button class="small ghost filter-btn" type="button" title="Remove only the search text; city and filters stay" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost filter-btn" type="button" title="Remove category, open-now and sort; your city stays" onclick="clearFilters()">Clear filters</button>':''}${state.city?'<button class="small ghost filter-btn" type="button" title="Show every city" onclick="setCity(\'\')">All Pakistan</button>':''}<button class="small${state.openOnly?'':' ghost'} filter-btn" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
+    <select id="sortSel" class="filter-btn filter-select" aria-label="Sort restaurants" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
       <option value="rating"${sort==='rating'?' selected':''}>Top rated</option>
       <option value="reviews"${sort==='reviews'?' selected':''}>Most reviewed</option>
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
       <option value="distance"${sort==='distance'?' selected':''}>Nearest (GPS)</option>
-    </select></span></div>
+    </select></div></div>
   ${crossCity}
   <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="small ghost" type="button" onclick="setCity(\'\')">Search all Pakistan</button>':''}</p></div>`}</div>
   <p class="market-cta">Own a restaurant? <a href="#/offers">See plans for restaurants</a></p>

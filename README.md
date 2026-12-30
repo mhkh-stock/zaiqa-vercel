@@ -632,6 +632,13 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.35 (2026-12-30) Phone filter buttons clean grid
+- Screenshot fix: Clear filters / All Pakistan / Open now only /
+  Nearest (GPS) now sit in proper sequence in a clean 2-column
+  grid on phone — equal widths, equal height, even gaps (odd last
+  control spans full width). Result count wraps beside the
+  Restaurants heading instead of clipping at the edge.
+
 ## v1.4.34 (2026-12-30) Map panel colour fix
 - Screenshot fix: the vendor map consent panel now matches the dark
   green header/hero theme in both light and dark mode. Restaurant

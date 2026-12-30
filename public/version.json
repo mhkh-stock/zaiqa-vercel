@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.34",
+  "version": "1.4.35",
   "buildDate": "2026-12-30",
   "notes": "Restaurant map panel now matches the dark green theme — readable name/status pills, visible back button, no pin over the buttons."
 }
