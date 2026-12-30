@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.49'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.50'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.49',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.50',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1403,11 +1403,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.49',version.version==='1.4.49'&&pkg.version==='1.4.49');
+  check('version in sync 1.4.50',version.version==='1.4.50'&&pkg.version==='1.4.50');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.49"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.50"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1772,8 +1772,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.10 desktop nav order',navKeys('desktop-nav')==='home,saved,offers',navKeys('desktop-nav'));
   check('v1.4.10 bottom nav order',navKeys('bottomnav')==='home,search,cart,track,login,profile',navKeys('bottomnav'));
   const aboutHub=appJs.slice(appJs.indexOf('function renderAbout()'),appJs.indexOf('function renderContact()'));
-  check('v1449 no global footer, About hub order, Account deletion last legal link',
-    !indexHtml.includes('<footer')&&seq(aboutHub,['#/contact','#/privacy','#/terms','/delete-account.html','© Zaiqa'])&&!aboutHub.includes('#/offers')&&!aboutHub.includes('#/download'));
+  check('v1450 no global footer in shell, About hub order, Account deletion last legal link',
+    !indexHtml.includes('<footer')&&seq(aboutHub,['#/contact','#/privacy','#/terms','/delete-account.html'])&&!aboutHub.includes('#/offers')&&!aboutHub.includes('#/download')&&!aboutHub.includes('subscribe(event)'));
   const profile=appJs.slice(appJs.indexOf('function renderAccount()'),appJs.indexOf('async function loadOnboarding()'));
   check('v1.4.38 profile order, Danger zone delete truly last panel',
     seq(profile,['<h3>My orders</h3>','<h3>Notifications</h3>','<h3>Settings</h3>','<h3>Change password</h3>','<h3>Privacy &amp; terms</h3>','<h3>Log out</h3>','${deleteBox}`;']));
@@ -2145,7 +2145,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1447 bell badge opens notifications, mark-read only when unread',
     appJs.includes('notifUnread')&&appJs.includes('id="markReadRow" hidden')
     &&appJs.includes('paintNotifBadge'));
-  check('v1449 newsletter subscribe/unsubscribe wired once, on About only',
+  check('v1450 newsletter subscribe/unsubscribe wired once, on Home only',
     (appJs.match(/onsubmit="subscribe\(event\)"/g)||[]).length===1
     &&appJs.includes('onclick="unsubscribe(event)"')
     &&appJs.includes('id="nlMsg"')&&css.includes('.newsletter-form')
@@ -2603,13 +2603,19 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
 }
 
 {
-  // v1.4.49 each page its own content: no repeated bottom/footer block.
+  // v1.4.50 public footer/newsletter on Home only; inner pages specific.
   const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
   const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const shell=indexHtml.replace(/<noscript>[\s\S]*?<\/noscript>/,'');
-  check('v1449 no footer element in shell or app renders',
-    !indexHtml.includes('<footer')&&!appJs.includes('<footer')&&!stylesCss.includes('footer.footer'));
+  const homeFn=appJs.slice(appJs.indexOf('function homeFooter()'),appJs.indexOf('async function renderHome'));
+  const renderHomeFn=appJs.slice(appJs.indexOf('async function renderHome'),appJs.indexOf('window.setSort='));
+  check('v1450 footer element only in homeFooter, used only by renderHome',
+    !indexHtml.includes('<footer')&&(appJs.match(/<footer/g)||[]).length===1
+    &&homeFn.includes('<footer class="home-footer"')
+    &&(appJs.match(/homeFooter\(\)/g)||[]).length===2
+    &&renderHomeFn.includes('${homeFooter()}')
+    &&stylesCss.includes('.home-footer{'));
   check('v1449 legal/delete/newsletter not in shell chrome (noscript fallback excepted)',
     !shell.includes('#/about')&&!shell.includes('#/contact')&&!shell.includes('#/privacy')
     &&!shell.includes('#/terms')&&!shell.includes('/delete-account.html')&&!shell.includes('nlEmail'));
@@ -2634,12 +2640,13 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&stylesCss.includes('.hero-key-actions{display:none}')
     &&stylesCss.includes('@media(max-width:900px)')&&stylesCss.includes('.header-action{display:none}'));
   const about=appJs.slice(appJs.indexOf('function renderAbout()'),appJs.indexOf('function renderContact()'));
-  check('v1449 About is the single help/legal/newsletter/copyright place',
-    about.includes('<h3>Help &amp; legal</h3>')&&about.includes('href="#/contact"')
-    &&about.includes('href="#/privacy"')&&about.includes('href="#/terms"')
-    &&about.includes('href="/delete-account.html">Account deletion</a>')
-    &&about.includes('Guests cannot delete an account')
-    &&about.includes('onsubmit="subscribe(event)"')&&about.includes('© Zaiqa Pakistan by Muhammad Hashir'));
+  check('v1450 Home footer is the single public legal/newsletter/copyright place; About specific only',
+    homeFn.includes('href="#/about">About</a>')&&homeFn.includes('href="#/contact">Contact</a>')
+    &&homeFn.includes('href="#/privacy">Privacy</a>')&&homeFn.includes('href="#/terms">Terms</a>')
+    &&homeFn.includes('href="/delete-account.html">Account deletion</a>')
+    &&homeFn.includes('onsubmit="subscribe(event)"')&&homeFn.includes('© Zaiqa Pakistan by Muhammad Hashir')
+    &&about.includes('<h3>Help &amp; legal</h3>')&&about.includes('Guests cannot delete an account')
+    &&!about.includes('subscribe(event)')&&!about.includes('© Zaiqa'));
   const profile=appJs.slice(appJs.indexOf('function renderAccount()'),appJs.indexOf('async function loadOnboarding()'));
   check('v1449 Profile legal links once, no download panel duplicate, delete last after logout',
     profile.includes('href="#/about">About &amp; help</a>')&&profile.includes('href="#/privacy"')

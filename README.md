@@ -634,6 +634,15 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.50 (2026-12-31) Public footer on Home only
+- About / Contact / Privacy / Terms / Account deletion / newsletter /
+  copyright render once, at the bottom of Home only. Inner pages
+  (For restaurants, vendor, cart, orders, dashboards, legal, auth)
+  end with their own specific content — no repeated bottom block.
+- About keeps its specific help/legal content without duplicating
+  the newsletter; signed-in delete stays in Profile's Danger zone,
+  last, after Log out.
+
 ## v1.4.49 (2026-12-31) Each page its own content — no repeated bottom block
 - The global footer is removed: About / Contact / Privacy / Terms /
   Account deletion / newsletter / copyright no longer repeat at the

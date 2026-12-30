@@ -1337,6 +1337,24 @@ ${downloadPanel(true)}
 <p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p>`);
   refreshInstalledState('download-route');}
 let homeSeq=0;
+// v1.4.50: public footer/newsletter belong to Home only. Inner pages
+// (For restaurants, vendor, cart, dashboards, legal, auth) end with
+// their own specific content — no repeated bottom block.
+function homeFooter(){
+  return `<footer class="home-footer" aria-label="Zaiqa help, legal and newsletter">
+    <nav class="home-footer-links" aria-label="Help and legal">
+      <a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/delete-account.html">Account deletion</a>
+    </nav>
+    <form class="newsletter-form" onsubmit="subscribe(event)">
+      <label for="nlEmail">Zaiqa newsletter</label>
+      <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+      <button class="small primary" type="submit">Subscribe</button>
+      <button class="small ghost" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
+      <span id="nlMsg" class="muted" aria-live="polite"></span>
+    </form>
+    <p class="muted home-footer-copy">© Zaiqa Pakistan by Muhammad Hashir</p>
+  </footer>`;
+}
 async function renderHome(my){ my = my ?? ++renderSeq;
   const seq=++homeSeq;
   // Replace stale results at once with a loading state: searching,
@@ -1449,6 +1467,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     </select></div></div>
   ${crossCity}
   <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p class="muted">Use Clear search, Clear filters or All Pakistan in the filter bar above to widen the results.</p></div>`}</div>
+  ${homeFooter()}
 `);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
@@ -2169,25 +2188,16 @@ function renderTerms(){ renderStatic('Terms of Use',`
 <p>Listings must be real businesses you may represent, with accurate details and truthful halal claims. Name/phone/link changes need approval. Listing plans are paid manually by reference/proof for verification — no card gateway — and start/extend only after approval. If a plan payment is not approved or the plan has not started, it is refunded in full; duplicate/mistaken payments are refunded; once a plan is live the fee is not refundable for the period already used (unused part refunded pro-rata if Zaiqa ends a listing without the manager breaking these terms). Food-order refunds are from the restaurant, which took the payment. Full refund terms: <a href="/terms.html">terms page</a>.</p>
 <h3>Fair use and liability</h3>
 <p>Do not scrape, overload, attack or misuse the service or access others' accounts/private files. Zaiqa is provided “as is” without guarantee that a restaurant is open or details are error-free; confirm important details with the restaurant. To the extent allowed by law, Zaiqa is not liable for restaurants' food, delivery or payment handling.</p>`); }
-// v1.4.49: About is the ONE help/legal/newsletter page. The old global
-// footer repeated About/Contact/Privacy/Terms/Account deletion +
-// newsletter at the bottom of every page; now each page shows only its
-// own content and these live here once (Profile links here too, and
-// signed-in delete stays in Profile's Danger zone, last).
+// v1.4.50: About keeps only its specific help/legal content. The
+// public footer + newsletter live on Home only (homeFooter above);
+// inner pages never repeat that bottom block. Signed-in delete stays
+// in Profile's Danger zone, last.
 function renderAbout(){
   app.innerHTML=`<h1>About Zaiqa</h1><div class="panel"><p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register?role=manager">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p></div>
   <div class="panel" style="margin-top:16px"><h3>Help &amp; legal</h3>
   <p><a href="#/contact">Contact Zaiqa</a> · <a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="/delete-account.html">Account deletion</a></p>
   <p class="muted">To delete your account, sign in, then open Profile → Danger zone (bottom) → Delete my account. Guests cannot delete an account — the account deletion page only explains the process.</p></div>
-  <div class="panel" style="margin-top:16px"><h3>Zaiqa newsletter</h3>
-  <form class="newsletter-form" onsubmit="subscribe(event)">
-    <label for="nlEmail">Email for Zaiqa news and offers</label>
-    <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
-    <button class="small primary" type="submit">Subscribe</button>
-    <button class="small ghost" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
-    <span id="nlMsg" class="muted" aria-live="polite"></span>
-  </form></div>
-  <p class="muted" style="margin-top:16px">© Zaiqa Pakistan by Muhammad Hashir</p>`;
+`;
 }
 function renderContact(){
   app.innerHTML=`<h1>Contact Zaiqa</h1>${offlinePanel()}<div class="panel"><p>Support email: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> — or send the form below and we aim to reply within 7 days.</p><form onsubmit="sendContact(event)">
