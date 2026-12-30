@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.27",
+  "version": "1.4.28",
   "buildDate": "2026-12-30",
-  "notes": "Single-position navigation: no duplicate buttons in header, bottom nav or footer."
+  "notes": "GPS on tap: nearest city, distance sort, route map and delivery pin — exact location stays on your device."
 }

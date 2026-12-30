@@ -85,7 +85,7 @@ No data is sold. No advertising/analytics SDKs.
 | Email address | Yes | Brevo (sending codes) | Required for account; optional newsletter/contact | Account, communications | Verification/login/reset/setup emails |
 | Phone number | Yes (order + restaurant listing) | With restaurant (WhatsApp order); listing phone is public | Required to order; managers provide listing number | Order fulfilment, listing contact | No phone account registration |
 | Address | Yes (delivery address typed per order; restaurant address public) | With restaurant on order | Required to order | Delivery | Not device location |
-| Precise/approx. location | **No** | — | — | — | No geolocation API used |
+| Precise/approx. location | On-device only, tap-only | Google Maps only if user taps Show route; restaurant only if user keeps GPS pin in submitted delivery address | Optional | Nearest city, distance sort, route, delivery pin | Exact fix kept in tab memory, not stored server-side by Zaiqa; declare precise location collected/shared per store form wording |
 | User IDs | Yes (account id, role) | No | Required for account | Account, saved/reviews | Internal numeric id |
 | Purchase history | Yes (order intents: items/totals; manager plan payments) | Order with that restaurant; plan payment owner-only | Required to order/subscribe | Fulfilment, subscription | No card/payment-gateway data collected |
 | Financial info (payment references/proofs) | Yes (managers only) | No (owner-only) | Required for manager plan | Subscription verification | Manual reference/proof image; private |
@@ -128,7 +128,7 @@ No data is sold. No advertising/analytics SDKs.
 - Target audience: general/adult food customers and restaurant
   managers; **not** directed at children. Do not enrol in
   Designed-for-Families / Kids categories.
-- Account creation: yes (email + OTP). Location sharing: no.
+- Account creation: yes (email + OTP). Location: tap-only GPS, on-device; shared only via user-tapped Google route or a GPS pin the user keeps in a submitted delivery address.
   Digital purchases: none in-app (manual manager payments — see
   payments warning above).
 
@@ -138,14 +138,12 @@ No data is sold. No advertising/analytics SDKs.
 |---|---|---|
 | Camera | No | No `getUserMedia`; manager uploads use `<input type=file accept=.png,.jpg,.jpeg,.pdf>` (picker) |
 | Microphone | No | No audio APIs |
-| Location | No | No `navigator.geolocation`; city is user-picked, address is typed |
+| Location | Yes, tap-only | `navigator.geolocation.getCurrentPosition` only from Use-my-location / route / delivery-pin taps; manual city/address fallback |
 | Notifications | No | No `Notification.requestPermission`, no push subscription; in-app notices only |
 | Contacts/files/contacts sync | No | Only user-picked upload files |
 | Storage/cookies | Web only | HttpOnly session cookie; localStorage cart/city; sessionStorage update flag |
 
-A TWA/wrapper should therefore declare **no Android permissions**
-beyond INTERNET (default) and no iOS usage-description strings,
-unless the wrapper adds native features.
+A TWA/wrapper must declare location permission + iOS location usage-description for the tap-only GPS feature, and no other sensitive permissions unless the wrapper adds native features.
 
 ## Remaining store blockers — owner's, not code
 

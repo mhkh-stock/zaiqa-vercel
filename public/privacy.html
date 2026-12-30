@@ -44,7 +44,7 @@ a{color:#2e7d32}.panel{background:#fff;border-radius:16px;padding:24px 28px;box-
 <li><b>Audit log:</b> administrative actions (for example approvals, suspensions, exports, account deletions) with the actor's role, so the service can be run safely.</li>
 <li><b>On your device:</b> your cart and chosen city are kept in your browser's localStorage so they survive reloads and app updates; a short-lived sessionStorage flag supports the update restart. Clearing your browser/app data removes these. We do not use advertising cookies.</li>
 </ul>
-<p>Zaiqa does <b>not</b> collect your precise device location, contacts, camera or microphone data, and does not ask for camera, location or notification permission. A delivery address is only what you type into the order form.</p>
+<p><b>GPS / precise location:</b> Zaiqa asks for location permission only when you tap “Use my location”, “Show route from my location” or “Use my location for delivery pin” — never in the background. Your exact position is used on your device (nearest city, distance sorting, map route) for that tab session only and is not saved in your account or sent to Zaiqa’s server. Two exceptions you control: if you keep the GPS pin text in your delivery address and place the order, that pin goes to the restaurant with the order; and if you tap Show route, Google Maps receives your start point. Denying permission changes nothing else — pick your city and type your address manually. Zaiqa does not collect contacts, camera or microphone data.</p>
 
 <h2>Who data is shared with</h2>
 <ul>
@@ -52,7 +52,7 @@ a{color:#2e7d32}.panel{background:#fff;border-radius:16px;padding:24px 28px;box-
 <li><b>Vercel</b> hosts the app and its functions; <b>Neon (Postgres)</b> stores the database, including upload bytes. They process data on our behalf to run the service.</li>
 <li><b>Brevo</b> sends account emails (verification, login, setup and password-reset codes/links) to your email address.</li>
 <li><b>Unsplash</b> serves some generic food/category photos; loading those images sends your IP address and browser details to Unsplash, as with any image host. Restaurant-provided photo links may similarly load from their hosts.</li>
-<li><b>Google Maps:</b> restaurant pages do <b>not</b> load a map automatically. If you tap “Show map”, an embedded Google Map loads and Google receives your IP address, browser details and the restaurant area being shown, under Google's own privacy policy. “Open in Google Maps” links likewise go to Google only when you tap them. Zaiqa does not send Google your account, cart or order details.</li>
+<li><b>Google Maps:</b> restaurant pages do <b>not</b> load a map automatically. If you tap “Show map”, an embedded Google Map loads and Google receives your IP address, browser details and the restaurant area being shown, under Google's own privacy policy. “Open in Google Maps” links likewise go to Google only when you tap them, and “Show route from my location” also sends Google your GPS start point. Zaiqa does not send Google your account, cart or order details.</li>
 <li>We may disclose data if required by law, or to protect users and the service from fraud or abuse. We do not sell personal data and do not share it for advertising.</li>
 </ul>
 

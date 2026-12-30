@@ -611,3 +611,17 @@ and selected state on system and phone. All changes are audit-logged.
 
 ## v1.4.27 (2026-12-30) Professional dashboard action sequence
 Status is a quiet badge (never a button); primary actions first (Approve/Reject/Suspend, order next, Publish), secondary actions in a Manage menu (assign manager/staff, plan, verify halal, mark real, rename, delete). Consistent dash table/rows system+phone, calm weights.
+
+## v1.4.28 (2026-12-30) GPS on tap
+“Use my location” in the location selector, Profile settings, checkout
+delivery pin and vendor route map. Browser geolocation permission is
+requested only on tap; denied/unavailable/timeout fall back to manual
+city/address with a clear message. Nearest published city is detected
+from admin-managed city-centre latitude/longitude (Admin → Locations;
+Peshawar/Karachi and other known centres backfilled). Restaurants can
+add an optional public pin (manager details, or tap GPS at the
+restaurant) for true distance sorting; without a pin, distance uses
+the city centre and is labelled approximate. Exact customer GPS stays
+in tab memory only — never localStorage or the Zaiqa server — unless
+the customer keeps the GPS pin in a submitted delivery address, or
+taps Show route (Google Maps then receives the start point).

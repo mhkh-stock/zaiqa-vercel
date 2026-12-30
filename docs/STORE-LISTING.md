@@ -104,7 +104,7 @@ labelled and cannot take orders.
 
 - Data collected: name, email, phone + delivery address (per order),
   account ID, order intents, saved places, reviews/messages, manager
-  uploads and manual payment references/proofs. No precise location,
+  uploads and manual payment references/proofs. Precise location is tap-only and on-device (shared only via a user-tapped Google route or a GPS pin kept in a submitted delivery address),
   no device/advertising IDs, no analytics or ads SDKs, data not sold,
   encrypted in transit (HTTPS).
 - Shared: order details with the restaurant ordered from (via
@@ -114,8 +114,7 @@ labelled and cannot take orders.
   type DELETE) plus the web deletion page; limits (guest order
   records, WhatsApp chats already sent, 30-day backup rotation) are
   stated in the privacy policy.
-- Permissions: none beyond internet (no camera, microphone, location,
-  notifications or contacts).
+- Permissions: internet + tap-only location for nearest city/distance/route/delivery pin (no camera, microphone, notifications or contacts).
 - Age rating: answer the questionnaires honestly — user-generated
   content (reviews, manager listings/photos) with flag/report and
   moderation; not directed at children; no gambling/alcohol/tobacco

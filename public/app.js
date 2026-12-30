@@ -802,7 +802,7 @@ function applySearchParams(qs){
   if(p.has('cat')) state.cat=(p.get('cat')||'').slice(0,60);
   if(p.has('city')&&prefs.location) state.city=(p.get('city')||'').slice(0,60);
   if(p.has('open')) state.openOnly=p.get('open')==='1';
-  if(p.has('sort')) state.sort=['rating','reviews','name'].includes(p.get('sort'))?p.get('sort'):'';
+  if(p.has('sort')) state.sort=['rating','reviews','name','distance'].includes(p.get('sort'))?p.get('sort'):'';
   const inp=document.getElementById('topSearch');
   if(inp&&inp.value!==state.q) inp.value=state.q;
   const ct=document.getElementById('deliverCityText');
@@ -841,6 +841,66 @@ document.getElementById('topSearch').addEventListener('input',e=>{
 const searchClearBtn=document.getElementById('searchClear');
 if(searchClearBtn) searchClearBtn.onclick=()=>clearSearch();
 
+
+// ---- GPS (v1.4.28): tap-only, exact position stays on this device ----
+// navigator.geolocation is called ONLY from a user tap (Use my
+// location / route / delivery pin). The exact fix lives in memory for
+// this tab session only: never localStorage, never sent to Zaiqa's
+// server. It leaves the device only if the user explicitly keeps a
+// GPS pin in the delivery address they submit, or taps Show route
+// (Google Maps then receives the start point, as the button says).
+let gpsFix=null; // {lat,lng,accuracy,at,city,cityKm}
+function haversineKm(aLat,aLng,bLat,bLng){
+  const R=6371, rad=d=>d*Math.PI/180;
+  const dLat=rad(bLat-aLat), dLng=rad(bLng-aLng);
+  const h=Math.sin(dLat/2)**2+Math.cos(rad(aLat))*Math.cos(rad(bLat))*Math.sin(dLng/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function fmtKm(km){
+  if(km==null||!Number.isFinite(km)) return '';
+  if(km<1) return Math.max(50,Math.round(km*1000/50)*50)+' m';
+  if(km<10) return km.toFixed(1)+' km';
+  return Math.round(km)+' km';
+}
+function gpsErrorText(err){
+  if(!window.isSecureContext) return 'GPS needs a secure (https) connection. Choose your city manually below.';
+  if(!navigator.geolocation) return 'This browser does not support GPS. Choose your city manually below.';
+  if(err&&err.code===1) return 'Location permission was denied. You can allow it in your browser site settings, or choose your city manually below.';
+  if(err&&err.code===3) return 'GPS timed out — try again near a window/outdoors, or choose your city manually below.';
+  return 'Your location is unavailable right now. Choose your city manually below.';
+}
+function requestGps(){
+  return new Promise((resolve,reject)=>{
+    if(!window.isSecureContext||!navigator.geolocation){ reject(new Error(gpsErrorText(null))); return; }
+    navigator.geolocation.getCurrentPosition(
+      pos=>{ gpsFix={lat:pos.coords.latitude,lng:pos.coords.longitude,
+        accuracy:pos.coords.accuracy||null,at:Date.now(),city:gpsFix?gpsFix.city:null,cityKm:gpsFix?gpsFix.cityKm:null};
+        resolve(gpsFix); },
+      err=>reject(new Error(gpsErrorText(err))),
+      {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+  });
+}
+function nearestPublishedCity(locations,fix){
+  let best=null;
+  for(const l of locations||[]){
+    if(l.latitude==null||l.longitude==null) continue;
+    const km=haversineKm(fix.lat,fix.lng,Number(l.latitude),Number(l.longitude));
+    if(!best||km<best.km) best={name:l.name,km};
+  }
+  return best;
+}
+async function useMyLocation(statusEl){
+  const say=t=>{ if(statusEl) statusEl.textContent=t; };
+  say('Finding your location… allow permission if your browser asks.');
+  const fix=await requestGps();
+  const locations=await fetchLocations(true);
+  const near=nearestPublishedCity(locations,fix);
+  if(near){ fix.city=near.name; fix.cityKm=near.km; }
+  return {fix,near};
+}
+window.clearGps=()=>{ gpsFix=null; showToast('GPS cleared from this tab. Your chosen city stays as it is.');
+  if((location.hash.replace(/^#\//,'')||'').split('?')[0]==='account') render(); };
+
 let locationsCache=null;
 async function fetchLocations(force){
   if(locationsCache&&!force) return locationsCache;
@@ -872,16 +932,17 @@ async function buildCityMenu(){
   }
   const total=list.reduce((a,l)=>a+Number(l.vendor_count||0),0);
   menu.innerHTML='<div class="city-menu-head">Choose location</div>'
+    +'<button type="button" class="city-row gps-row" onclick="gpsChooseCity(this)"><span class="gps-ico" aria-hidden="true">◎</span><span class="city-row-main"><span class="city-row-name">Use my location</span><span class="city-row-sub">Nearest Zaiqa city · exact GPS stays on this device</span></span></button>'
+    +'<div class="city-note gps-status" id="gpsMenuStatus" aria-live="polite">'+(gpsFix&&gpsFix.city?('GPS on: nearest city '+esc(gpsFix.city)+' ('+fmtKm(gpsFix.cityKm)+' away).'):'GPS is used only when you tap — never in the background.')+'</div>'
     +row('',total||null,'Everywhere in Pakistan')
-    +(list.length?list.map(l=>row(l.name,Number(l.vendor_count||0),'Restaurants in '+l.name)).join('')
-      :'<div class="city-note">No locations published yet.</div>')
-    +'<div class="city-note">Zaiqa never uses GPS — you choose the city.</div>';
+    +(list.length?list.map(l=>row(l.name,Number(l.vendor_count||0),(l.latitude!=null&&gpsFix)?(fmtKm(haversineKm(gpsFix.lat,gpsFix.lng,Number(l.latitude),Number(l.longitude)))+' from you'):'Restaurants in '+l.name)).join('')
+      :'<div class="city-note">No locations published yet.</div>');
   if(btn) btn.setAttribute('aria-expanded',menu.hidden?'false':'true');
 }
 document.getElementById('deliverCityBtn').onclick=(e)=>{
   e.stopPropagation();
   const menu0=document.getElementById('cityMenu');
-  if(!prefs.location){ menu0.innerHTML='<div class="city-note">Location is off, so Zaiqa shows All Pakistan and does not use your city. Turn it on in '+(me?'<a href="#/account">Profile → Settings</a>':'<a href="#/login">Login</a> → Profile → Settings')+'. Zaiqa never uses GPS.</div>'; menu0.hidden=!menu0.hidden; return; }
+  if(!prefs.location){ menu0.innerHTML='<div class="city-note">Location is off, so Zaiqa shows All Pakistan and does not use your city. Turn it on in '+(me?'<a href="#/account">Profile → Settings</a>':'<a href="#/login">Login</a> → Profile → Settings')+'. GPS is only used when you tap Use my location.</div>'; menu0.hidden=!menu0.hidden; return; }
   const menu=document.getElementById('cityMenu');
   menu.hidden=!menu.hidden;
   e.currentTarget.setAttribute('aria-expanded',menu.hidden?'false':'true');
@@ -904,6 +965,19 @@ window.setCity=(city)=>{ if(!prefs.location){ state.city=''; return; }
   document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false');
   goHome();
 };
+window.gpsChooseCity=async(btn)=>{
+  const status=document.getElementById('gpsMenuStatus');
+  if(btn) btn.disabled=true;
+  try{
+    if(!prefs.location){ prefs.location=true; savePrefs(); }
+    const {near}=await useMyLocation(status);
+    if(!near){ if(status) status.textContent='GPS found, but no Zaiqa city has a map centre yet — choose your city manually below. Distance sorting will still use your GPS.'; state.sort='distance'; return; }
+    state.sort='distance';
+    showToast('Nearest Zaiqa city: '+near.name+' ('+fmtKm(near.km)+' away). Exact GPS stayed on this device.');
+    setCity(near.name);
+  }catch(e){ if(status) status.textContent=e.message; }
+  finally{ if(btn) btn.disabled=false; }
+};
 window.setCategory=(cat)=>{ state.cat=cat||''; goHome(); };
 function priceRangeText(menu){
   const prices=(menu||[]).map(m=>Number(m.price_pkr)).filter(n=>Number.isFinite(n));
@@ -921,6 +995,7 @@ function vendorCard(v, priceText, dishLine){
     <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
     <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${halalBadge(v)}</div>
     <p class="vmeta">${ratingsLine(v)}</p>
+    ${v._distanceKm!=null?`<p class="vmeta distance-line">◎ ${v._distanceApprox?'≈ ':''}${fmtKm(v._distanceKm)} away${v._distanceApprox?' (city centre)':''}</p>`:''}
     <p class="vmeta">${openLine}</p>
     ${dishLine||''}
     <p class="vdesc">${esc((v.description||'').slice(0,110))}</p>
@@ -967,12 +1042,21 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   const q = state.q.toLowerCase();
   const priceTextOf=(v)=>v.price_from_pkr==null?'Prices on menu page'
     :(v.price_from_pkr===v.price_to_pkr?('PKR '+v.price_from_pkr):('PKR '+v.price_from_pkr+' – '+v.price_to_pkr));
+  const cityCentres={};
+  if(gpsFix){ for(const l of await fetchLocations()) if(l.latitude!=null&&l.longitude!=null) cityCentres[String(l.name).toLowerCase()]=l; }
+  for(const v of list){
+    if(gpsFix&&v.latitude!=null&&v.longitude!=null){ v._distanceKm=haversineKm(gpsFix.lat,gpsFix.lng,Number(v.latitude),Number(v.longitude)); v._distanceApprox=false; }
+    else if(gpsFix&&cityCentres[String(v.city||'').toLowerCase()]){ const c=cityCentres[String(v.city).toLowerCase()];
+      v._distanceKm=haversineKm(gpsFix.lat,gpsFix.lng,Number(c.latitude),Number(c.longitude)); v._distanceApprox=true; }
+    else { v._distanceKm=null; v._distanceApprox=false; }
+  }
   let shown = list.map(v=>({v, d:{priceText:priceTextOf(v), dishes:(v.matched_dishes||[]).map(m=>({name:m.name,price:m.price_pkr}))}}));
   if(state.openOnly) shown = shown.filter(({v})=>v.open_now);
   const sort=state.sort;
   if(sort==='rating') shown.sort((a,b)=>(b.v.ratings.overall??-1)-(a.v.ratings.overall??-1));
   else if(sort==='reviews') shown.sort((a,b)=>b.v.ratings.count-a.v.ratings.count);
   else if(sort==='name') shown.sort((a,b)=>a.v.name.localeCompare(b.v.name));
+  else if(sort==='distance') shown.sort((a,b)=>((a.v._distanceKm??Infinity)-(b.v._distanceKm??Infinity))||a.v.name.localeCompare(b.v.name));
   const hasFilters=!!(state.cat||state.openOnly||state.sort);
   // Cross-city suggestion: nothing here, but the same search matches
   // elsewhere — say so and offer that city instead of a dead end.
@@ -1020,6 +1104,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="rating"${sort==='rating'?' selected':''}>Top rated</option>
       <option value="reviews"${sort==='reviews'?' selected':''}>Most reviewed</option>
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
+      <option value="distance"${sort==='distance'?' selected':''}>Nearest (GPS)</option>
     </select></span></div>
   ${crossCity}
   <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel"><p class="muted">No restaurants match${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} yet.</p><p>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="small ghost" type="button" onclick="setCity(\'\')">Search all Pakistan</button>':''}</p></div>`}</div>
@@ -1028,7 +1113,17 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 
-window.setSort=(val)=>{ state.sort=val||''; syncSearchUrl(); renderHome(); };
+window.setSort=async(val)=>{
+  if(val==='distance'&&!gpsFix){
+    try{ const {near}=await useMyLocation(null);
+      if(near&&!state.city){ state.city=near.name;
+        try{localStorage.setItem('zaiqa-city',state.city);}catch(e){}
+        const ct=document.getElementById('deliverCityText'); if(ct) ct.textContent=state.city; }
+      showToast('Sorting by distance from your GPS'+(near?(' · nearest city '+near.name):'')+'.');
+    }catch(e){ showToast(e.message); const sel=document.getElementById('sortSel'); if(sel) sel.value=state.sort||''; return; }
+  }
+  state.sort=val||''; syncSearchUrl(); renderHome();
+};
 window.toggleOpenOnly=()=>{ state.openOnly=!state.openOnly; syncSearchUrl(); renderHome(); };
 window.toggleSave=async(id, ev)=>{
   if(ev) ev.preventDefault();
@@ -1113,6 +1208,7 @@ function renderCartBar(){
     <label for="ordName">Your name</label><input id="ordName" placeholder="Your name" autocomplete="name" value="${esc(prev.ordName||'')}">
     <label for="ordPhone">Mobile number</label><input id="ordPhone" placeholder="Mobile, e.g. 0300-1234567" autocomplete="tel" value="${esc(prev.ordPhone||'')}">
     <label for="ordAddress">Delivery address</label><input id="ordAddress" placeholder="Complete delivery address" autocomplete="street-address" value="${esc(prev.ordAddress||'')}">
+    <span class="gps-pin-row"><button class="small ghost" type="button" onclick="gpsDeliveryPin(this)">◎ Use my location for delivery pin</button><span class="muted gps-pin-note" aria-live="polite">Only on tap. The pin is added to the address above — edit or remove it before ordering; it is sent only if you keep it and place the order.</span></span>
     <label for="ordPay">Payment method</label><select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
     <label for="ordNotes">Instructions (optional)</label><input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>`}
@@ -1121,6 +1217,26 @@ function renderCartBar(){
   <button class="small ghost" onclick="cartClear()">Clear</button>`;
   bar.hidden=false;
 }
+window.gpsFillPin=async(btn)=>{
+  const form=btn.closest('form'); const note=form?form.querySelector('.gps-fill-note'):null;
+  btn.disabled=true;
+  try{ const {fix}=await useMyLocation(note);
+    if(form){ form.latitude.value=fix.lat.toFixed(6); form.longitude.value=fix.lng.toFixed(6); }
+    if(note) note.textContent='Pin filled from this device — check it is the restaurant, then save/submit.';
+  }catch(e){ if(note) note.textContent=e.message; }
+  finally{ btn.disabled=false; }
+};
+window.gpsDeliveryPin=async(btn)=>{
+  const note=btn.parentElement.querySelector('.gps-pin-note');
+  btn.disabled=true;
+  try{ const {fix,near}=await useMyLocation(note);
+    const addr=document.getElementById('ordAddress');
+    const pin='GPS pin: '+fix.lat.toFixed(6)+', '+fix.lng.toFixed(6)+(near?(' (near '+near.name+')'):'');
+    if(addr&&!addr.value.includes('GPS pin:')) addr.value=(addr.value.trim()?addr.value.trim()+' · ':'')+pin;
+    if(note) note.textContent='Pin added above. Check it, add house/street details, or remove it — it is sent to the restaurant only if you keep it and place the order.';
+  }catch(e){ if(note) note.textContent=e.message+' Type your delivery address instead.'; }
+  finally{ btn.disabled=false; }
+};
 window.placeWhatsAppOrder=async()=>{
   const v=window.__vendor; const btn=document.getElementById('ordBtn'); const msg=document.getElementById('ordMsg');
   const items=Object.entries(cart).map(([id,qty])=>({menu_item_id:Number(id),qty}));
@@ -1264,6 +1380,28 @@ function renderNewsletterToken(kind,qs){
 window.subscribe=async(e)=>{ e.preventDefault(); const email=e.target.email.value;
   try{ const j=await api('POST','/api/newsletter',{email}); document.getElementById('nlMsg').textContent=' ✓ '+(j.message||j.note||'Subscribed.'); }
   catch(err){ document.getElementById('nlMsg').textContent=' ✗ '+err.message; } };
+window.gpsRouteMap=async(btn)=>{
+  const v=window.__vendor; if(!v) return;
+  const note=document.querySelector('.gps-route-note');
+  btn.disabled=true;
+  try{ const {fix}=await useMyLocation(note);
+    const dest=(v.latitude!=null&&v.longitude!=null)?(v.latitude+','+v.longitude)
+      :[v.address,v.area,v.city,'Pakistan'].filter(Boolean).join(', ');
+    const src='https://maps.google.com/maps?saddr='+encodeURIComponent(fix.lat+','+fix.lng)
+      +'&daddr='+encodeURIComponent(dest)+'&output=embed';
+    const wrap=document.querySelector('.map-wrap');
+    if(wrap){ const frame=wrap.querySelector('iframe');
+      if(frame){ frame.dataset.src=src; frame.src=src; }
+      wrap.classList.remove('map-failed'); wrap.classList.add('map-loading-on');
+      const consent=wrap.querySelector('.map-consent'); if(consent) consent.hidden=true;
+      const loading=wrap.querySelector('.map-loading'); if(loading) loading.hidden=false;
+      wrap.scrollIntoView({behavior:'smooth',block:'start'}); }
+    const dist=document.getElementById('vendorDistance');
+    if(dist&&v.latitude!=null) dist.textContent='◎ '+fmtKm(haversineKm(fix.lat,fix.lng,Number(v.latitude),Number(v.longitude)))+' from your GPS location.';
+    if(note) note.textContent='Route centred on your location.';
+  }catch(e){ if(note) note.textContent=e.message; showToast(e.message); }
+  finally{ btn.disabled=false; }
+};
 async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const j=await fetch('/api/vendors/'+encodeURIComponent(id)).then(r=>r.json()).catch(()=>({error:'network'}));
   if(j.error||!j.vendor){ setSeo('Restaurant not found — Zaiqa');
@@ -1292,7 +1430,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
     <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
     <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
-    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></div>
+    <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button><button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Show route from my location</button></p><p class="muted gps-route-note" aria-live="polite">Route uses your GPS only on tap; Google Maps then receives your start point.</p></div>
     <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps below.</div>
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
@@ -1317,7 +1455,9 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
       ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<span class="msg no-phone" aria-disabled="true" title="This restaurant has not listed a phone number">No phone listed</span>`}
       <a class="msg" href="#/contact">✉ Contact Zaiqa</a>
     </div>
+    <p id="vendorDistance" class="muted" aria-live="polite">${gpsFix&&v.latitude!=null?('◎ '+fmtKm(haversineKm(gpsFix.lat,gpsFix.lng,Number(v.latitude),Number(v.longitude)))+' from your GPS location.'):''}</p>
     <p>${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}
+    <button class="small ghost" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button>
     <button class="small ghost" onclick="shareVendor(${v.id})">Share</button>
     <button class="small ghost" onclick="reportListing(${v.id},'wrong_info',null)">Report</button></p>
   </div>
@@ -1442,7 +1582,10 @@ function renderAccount(){
     <option value="ur"${sel('ur',prefs.language)}>اردو (Urdu — main menus)</option></select>
   <p class="muted">Urdu translates the main menus and switches layout right-to-left; restaurant names/menus stay as the restaurant listed them.</p>
   <label class="check-row"><input type="checkbox" name="location_enabled" ${prefs.location?'checked':''}> Location on — use my chosen city</label>
-  <p class="muted">When on, Zaiqa filters by the city you pick at the top. When off, it shows All Pakistan. Zaiqa never uses GPS or precise location.</p>
+  <p class="muted">When on, Zaiqa filters by the city you pick at the top. When off, it shows All Pakistan. GPS is separate: it is used only when you tap “Use my location”, and your exact position stays on this device for this tab session.</p>
+  <p class="gps-profile-row"><button class="small ghost" type="button" onclick="gpsProfile(this)">◎ Use my location</button>
+  ${gpsFix?'<button class="small ghost" type="button" onclick="clearGps()">Clear GPS from this tab</button>':''}
+  <span class="muted" id="gpsProfileStatus" aria-live="polite">${gpsFix?('GPS on this tab'+(gpsFix.city?(' · nearest city '+esc(gpsFix.city)+' ('+fmtKm(gpsFix.cityKm)+' away)'):'')+'. Not saved on the server.'):'GPS off. Tap to find your nearest Zaiqa city.'}</span></p>
   <label class="check-row"><input type="checkbox" name="notifications_enabled" ${prefs.notifications?'checked':''}> Notifications on</label>
   <p class="muted">Order and account updates inside Zaiqa. Turning this off stops new in-app notifications.</p>
   <button class="btn" style="margin-top:10px">Save settings</button><span id="profMsg" class="muted" aria-live="polite"></span></form></div>
@@ -1468,6 +1611,19 @@ async function loadNotifs(){ const box=document.getElementById('myNotifs'); if(!
     box.innerHTML=j.notifications.length?j.notifications.map(n=>`<p>${n.is_read?'':'<b>● </b>'}<b>${esc(n.title)}</b> ${esc(n.body||'')} <span class="muted">${esc(String(n.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No notifications yet.</p>';
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 window.markNotifsRead=async()=>{ try{ await api('POST','/api/notifications/read',{}); loadNotifs(); updateBellDot(); }catch(e){ alert(e.message); } };
+window.gpsProfile=async(btn)=>{
+  const status=document.getElementById('gpsProfileStatus');
+  btn.disabled=true;
+  try{ const {near}=await useMyLocation(status);
+    if(near){ state.city=near.name; state.sort='distance';
+      try{localStorage.setItem('zaiqa-city',state.city);}catch(e){}
+      const ct=document.getElementById('deliverCityText'); if(ct) ct.textContent=state.city;
+      if(status) status.textContent='Nearest Zaiqa city: '+near.name+' ('+fmtKm(near.km)+' away). Exact GPS stayed on this device.';
+    } else if(status) status.textContent='GPS found, but no Zaiqa city has a map centre yet. Choose your city at the top.';
+    render();
+  }catch(e){ if(status) status.textContent=e.message; }
+  finally{ btn.disabled=false; }
+};
 window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
   const body={name:f.name.value,phone:f.phone.value,theme_preference:f.theme_preference.value,
     language_preference:f.language_preference.value,
@@ -1536,6 +1692,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
     <label for="ordName">Your name</label><input id="ordName" placeholder="Your name" autocomplete="name" value="${esc(prev.ordName||'')}">
     <label for="ordPhone">Mobile number</label><input id="ordPhone" placeholder="Mobile, e.g. 0300-1234567" autocomplete="tel" value="${esc(prev.ordPhone||'')}">
     <label for="ordAddress">Delivery address</label><input id="ordAddress" placeholder="Complete delivery address" autocomplete="street-address" value="${esc(prev.ordAddress||'')}">
+    <span class="gps-pin-row"><button class="small ghost" type="button" onclick="gpsDeliveryPin(this)">◎ Use my location for delivery pin</button><span class="muted gps-pin-note" aria-live="polite">Only on tap. The pin is added to the address above — edit or remove it before ordering; it is sent only if you keep it and place the order.</span></span>
     <label for="ordPay">Payment method</label><select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
     <label for="ordNotes">Instructions (optional)</label><input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>
@@ -1589,9 +1746,9 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <li><b>Abuse prevention:</b> a one-way hash of your IP address with action type/time for rate-limiting, pruned after about 24 hours — not your raw IP.</li>
 <li><b>On your device:</b> cart, chosen city, theme/language/location/notifications preferences, an offline copy (restaurants/menus/plans for guests; your own profile, saved places and last orders when signed in as a customer; manager/staff/admin dashboards are never saved on the device) and any offline drafts waiting to sync, in localStorage. The offline copy is cleared on logout/account deletion; clear browser/app data to remove everything. No advertising cookies.</li>
 </ul>
-<p>Zaiqa does not collect precise device location, contacts, camera or microphone data, and asks for no camera/location/notification permission. A delivery address is only what you type.</p>
+<p><b>GPS / precise location:</b> Zaiqa asks for location permission only when you tap “Use my location”, “Show route from my location” or “Use my location for delivery pin” — never in the background. Your exact position is used on your device (nearest city, distance sorting, map route) for that tab session only and is not saved in your account or sent to Zaiqa's server. Two exceptions you control: if you keep the GPS pin text in your delivery address and place the order, that pin goes to the restaurant with the order; and if you tap Show route, Google Maps receives your start point. Denying permission changes nothing else — pick your city and type your address manually. Zaiqa does not collect contacts, camera or microphone data.</p>
 <h3>Sharing</h3>
-<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). Restaurant maps do not load automatically: tapping “Show map” loads Google Maps, which receives your IP/browser details and the restaurant area under Google's policy; Zaiqa sends Google no account, cart or order details. We may disclose data if required by law. We never sell it or share it for advertising.</p>
+<p>Your order goes to the restaurant you chose (via WhatsApp, whose policy applies to the chat). Vercel hosts the app, Neon/Postgres stores the database and uploads, Brevo sends account emails, and Unsplash serves some generic food photos (loading them sends your IP/browser details to Unsplash). Restaurant maps do not load automatically: tapping “Show map” loads Google Maps, which receives your IP/browser details and the restaurant area under Google's policy; tapping “Show route from my location” also sends Google your GPS start point. Zaiqa sends Google no account, cart or order details. We may disclose data if required by law. We never sell it or share it for advertising.</p>
 <h3>Security and retention</h3>
 <p>HTTPS in transit, hashed passwords/codes, HttpOnly session cookies with CSRF protection, access-checked private uploads. Account/saved/reviews are kept until you delete your account; codes expire in about 10 minutes, reset links in 30 minutes, sessions in up to 7 days, IP-hash throttle records in about 24 hours. Order records and contact messages are kept up to 12 months, unconfirmed newsletter signups are deleted when their 48-hour link expires, unattached uploads are deleted after 7 days, manager payment proofs/certificates up to 2 years after the plan ends (or until the manager deletes their account), audit entries up to 24 months, and backups rotate out within 30 days. Periods are maximums, removed in periodic operator reviews or sooner on request — full detail on the <a href="/privacy.html">privacy page</a>.</p>
 <h3>Delete your account</h3>
@@ -1872,6 +2029,9 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     <div class="row"><div><label>Category</label><select name="category"><option>Desi</option><option>BBQ</option><option>Karahi</option><option>Fast Food</option><option>Sweets</option><option>Chinese</option><option>Bakery</option><option>Beverages</option></select></div>
     <div><label>Location (city)</label><select name="city" required>${cityOptionsHtml('')}</select></div></div>
     <label>Area</label><input name="area"><label>Address</label><input name="address">
+    <div class="row"><div><label>Restaurant latitude (optional, for distance)</label><input name="latitude" inputmode="decimal" placeholder="e.g. 34.0151"></div>
+    <div><label>Restaurant longitude (optional)</label><input name="longitude" inputmode="decimal" placeholder="e.g. 71.5249"></div></div>
+    <p><button class="small ghost" type="button" onclick="gpsFillPin(this)">◎ Use this device's GPS as restaurant pin</button> <span class="muted gps-fill-note" aria-live="polite">Tap only while at the restaurant. The pin is public so customers can sort by distance.</span></p>
     <label>Description</label><textarea name="description" rows="3"></textarea>
     <label>Delivery phone</label><input name="delivery_phone"><label>Google Maps URL</label><input name="google_maps_url">
     <label>Primary image URL</label><input name="primary_image_url">
@@ -1880,7 +2040,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     <div><label>Min order (PKR)</label><input name="min_order_pkr" type="number" value="0"></div></div>
     <button class="btn" style="margin-top:10px">Submit for review</button><span id="svMsg" class="muted"></span></form></div>`);
     window.submitVendor=async(e)=>{ e.preventDefault(); const f=e.target;
-      const body={name:f.name.value,category:f.category.value,city:f.city.value,area:f.area.value,address:f.address.value,description:f.description.value,delivery_phone:f.delivery_phone.value,google_maps_url:f.google_maps_url.value,primary_image_url:f.primary_image_url.value,delivery_enabled:f.delivery_enabled.checked,delivery_fee_pkr:+f.delivery_fee_pkr.value,min_order_pkr:+f.min_order_pkr.value};
+      const body={name:f.name.value,category:f.category.value,city:f.city.value,area:f.area.value,address:f.address.value,latitude:f.latitude.value,longitude:f.longitude.value,description:f.description.value,delivery_phone:f.delivery_phone.value,google_maps_url:f.google_maps_url.value,primary_image_url:f.primary_image_url.value,delivery_enabled:f.delivery_enabled.checked,delivery_fee_pkr:+f.delivery_fee_pkr.value,min_order_pkr:+f.min_order_pkr.value};
       try{ await api('POST','/api/manager/vendors',body); renderManager(); }catch(err){ document.getElementById('svMsg').textContent=' ✗ '+err.message; } };
     return;
   }
@@ -1910,6 +2070,9 @@ function paintManager(){
     <div><label>Location (city)</label><select name="city" required>${cityOptionsHtml(v.city)}</select></div></div>
     <label>Area</label><input name="area" value="${esc(v.area||'')}">
     <label>Address</label><input name="address" value="${esc(v.address||'')}">
+    <div class="row"><div><label>Restaurant latitude (optional, for distance)</label><input name="latitude" inputmode="decimal" value="${v.latitude??''}" placeholder="e.g. 34.0151"></div>
+    <div><label>Restaurant longitude (optional)</label><input name="longitude" inputmode="decimal" value="${v.longitude??''}" placeholder="e.g. 71.5249"></div></div>
+    <p><button class="small ghost" type="button" onclick="gpsFillPin(this)">◎ Use this device's GPS as restaurant pin</button> <span class="muted gps-fill-note" aria-live="polite">Tap only while at the restaurant, then Save details. Clear both fields to remove the pin.</span></p>
     <label>Description</label><textarea name="description" rows="3">${esc(v.description||'')}</textarea>
     <div class="row"><div><label><input type="checkbox" name="open" style="width:auto"${v.open?' checked':''}> Open now</label></div>
     <div><label><input type="checkbox" name="delivery_enabled" style="width:auto"${v.delivery_enabled?' checked':''}> Delivery enabled</label></div>
@@ -1967,7 +2130,7 @@ function paintManager(){
   animateCounters();
   window.mgrOrderNext=async(id,st)=>{ try{ await api('PATCH','/api/manager/order-intents/'+id,{status:st}); renderManager(); }catch(e){ alert(e.message); } };
   window.editDetails=async(e,id)=>{ e.preventDefault(); const f=e.target;
-    try{ await api('PATCH','/api/manager/vendors/'+id,{category:f.category.value,city:f.city.value,area:f.area.value,address:f.address.value,description:f.description.value,open:f.open.checked,delivery_enabled:f.delivery_enabled.checked,delivery_fee_pkr:+f.delivery_fee_pkr.value,min_order_pkr:+f.min_order_pkr.value,delivery_time:f.delivery_time.value,halal_declared:f.halal_declared.checked,payment_methods:['Cash on Delivery','JazzCash','Easypaisa','Bank Transfer'].filter(m=>f['pay_'+m].checked).join(', ')||'Cash on Delivery'});
+    try{ await api('PATCH','/api/manager/vendors/'+id,{category:f.category.value,city:f.city.value,area:f.area.value,address:f.address.value,latitude:f.latitude.value,longitude:f.longitude.value,description:f.description.value,open:f.open.checked,delivery_enabled:f.delivery_enabled.checked,delivery_fee_pkr:+f.delivery_fee_pkr.value,min_order_pkr:+f.min_order_pkr.value,delivery_time:f.delivery_time.value,halal_declared:f.halal_declared.checked,payment_methods:['Cash on Delivery','JazzCash','Easypaisa','Bank Transfer'].filter(m=>f['pay_'+m].checked).join(', ')||'Cash on Delivery'});
       document.getElementById('edMsg').textContent=' ✓ Details saved.'; renderManager(); }
     catch(err){ document.getElementById('edMsg').textContent=' ✗ '+err.message; } };
   window.payPlan=async(e,id)=>{ e.preventDefault(); const f=e.target;
@@ -2121,9 +2284,11 @@ function paintAdmin(){
   <div><label>Description (optional)</label><input name="description" placeholder="e.g. For new restaurants"></div>
   <div><label><input type="checkbox" name="published" style="width:auto" checked> Publish now (untick = draft)</label></div></div>
   <button class="btn" style="margin-top:10px">Add plan</button><span id="planMsg" class="muted"></span></form></div>`,
-  locations:`<div class="panel"><h3>Locations</h3><p class="muted">These are the cities customers choose at the top of Zaiqa and managers choose for their restaurant. <b>All Pakistan</b> is built in. Unpublish to hide a location without deleting it. A location used by restaurants cannot be deleted — move those restaurants first. Renaming updates its restaurants automatically.</p>
-  ${(locationsJ.locations||[]).map(l=>`<p class="loc-admin-row"><span><b>${esc(l.name)}</b> <span class="muted">· ${Number(l.vendor_count||0)} restaurant(s) · order ${Number(l.sort_order||100)} · ${l.published?'Published':'Hidden'}</span></span>${actionRow(`<button class="small ${l.published?'ghost':'primary'}" onclick="adminLocationToggle(${l.id},${l.published?0:1})">${l.published?'Unpublish':'Publish'}</button>`,`<button class="manage-item" onclick="adminLocationEdit(${l.id},decodeURIComponent('${encArg(l.name)}'),${Number(l.sort_order||100)},${l.published?1:0})">Edit location</button><button class="manage-item danger-item" onclick="adminLocationDelete(${l.id},decodeURIComponent('${encArg(l.name)}'))">Delete location</button>`)}</p>`).join('')||'<p class="muted">No locations yet — add your first city below.</p>'}
+  locations:`<div class="panel"><h3>Locations</h3><p class="muted">These are the cities customers choose at the top of Zaiqa and managers choose for their restaurant. <b>All Pakistan</b> is built in. Add each city's centre latitude/longitude so “Use my location” can detect the nearest city. Unpublish to hide a location without deleting it. A location used by restaurants cannot be deleted — move those restaurants first. Renaming updates its restaurants automatically.</p>
+  ${(locationsJ.locations||[]).map(l=>`<p class="loc-admin-row"><span><b>${esc(l.name)}</b> <span class="muted">· ${Number(l.vendor_count||0)} restaurant(s) · order ${Number(l.sort_order||100)} · ${l.published?'Published':'Hidden'} · ${l.latitude!=null?('GPS centre '+Number(l.latitude).toFixed(4)+', '+Number(l.longitude).toFixed(4)):'No GPS centre yet'}</span></span>${actionRow(`<button class="small ${l.published?'ghost':'primary'}" onclick="adminLocationToggle(${l.id},${l.published?0:1})">${l.published?'Unpublish':'Publish'}</button>`,`<button class="manage-item" onclick="adminLocationEdit(${l.id},decodeURIComponent('${encArg(l.name)}'),${Number(l.sort_order||100)},${l.published?1:0},${l.latitude??'null'},${l.longitude??'null'})">Edit location</button><button class="manage-item danger-item" onclick="adminLocationDelete(${l.id},decodeURIComponent('${encArg(l.name)}'))">Delete location</button>`)}</p>`).join('')||'<p class="muted">No locations yet — add your first city below.</p>'}
   <form onsubmit="adminCreateLocation(event)"><div class="row"><div><label>New location (city)</label><input name="name" required maxlength="60" placeholder="e.g. Islamabad"></div><div><label>Order (lower first)</label><input name="sort_order" type="number" min="0" max="100000" value="100"></div>
+  <div><label>City centre latitude (optional)</label><input name="latitude" inputmode="decimal" placeholder="e.g. 33.7294"></div>
+  <div><label>City centre longitude (optional)</label><input name="longitude" inputmode="decimal" placeholder="e.g. 73.0931"></div>
   <div><label><input type="checkbox" name="published" style="width:auto" checked> Publish now</label></div></div>
   <button class="btn" style="margin-top:10px">Add location</button><span id="locMsg" class="muted"></span></form></div>`,
   payments:`<div class="panel"><h3>Payments — verify before a plan starts</h3><p class="muted">Manual payments only (no card gateway): check the reference/proof against your JazzCash/Easypaisa/bank, then Approve — the plan starts that day if the restaurant is approved; before approval the days are banked and the clock starts on approval. Reject needs a reason the manager can see.</p>${pays.payments.map(p=>`<p>#${p.id} Manager #${p.manager_id} · Vendor #${p.vendor_id||'—'} — ${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} PKR ${Number(p.amount_pkr).toLocaleString()} — ${esc(p.method)} — ref <b>${esc(p.reference_text||'')}</b>${p.note?' — '+esc(p.note):''} — <b>${esc(p.status)}</b> ${p.proof_path?`<a href="/api/uploads?key=${encodeURIComponent(p.proof_path)}" target="_blank" rel="noopener">View proof</a>`:''} ${p.status==='pending'?`<button class="small primary" onclick="adminPay(${p.id},'approve')">${(()=>{const vv=vendors.vendors.find(x=>Number(x.id)===Number(p.vendor_id));return vv&&vv.status==='approved'?'Verify &amp; start plan':'Verify payment (days banked until approval)';})()}</button> <button class="small ghost" onclick="adminPay(${p.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No payments yet. When a manager pays for a plan and submits the reference/proof, it will appear here for your verification — nothing goes public on payment alone.</p>'}</div>`,
@@ -2203,16 +2368,18 @@ function paintAdmin(){
     try{ await api('PATCH','/api/admin/plans/'+id,{days:+vals.days,price_pkr:+vals.price_pkr}); renderAdmin(); }
     catch(e){ alert(e.message); } };
   window.adminCreateLocation=async(e)=>{ e.preventDefault(); const f=e.target;
-    try{ await api('POST','/api/admin/locations',{name:f.name.value,sort_order:+f.sort_order.value,published:f.published.checked});
+    try{ await api('POST','/api/admin/locations',{name:f.name.value,sort_order:+f.sort_order.value,latitude:f.latitude.value,longitude:f.longitude.value,published:f.published.checked});
       locationsCache=null; await renderAdmin();
       const el=document.getElementById('locMsg'); if(el) el.textContent=' ✓ Location added.'; }
     catch(err){ const el=document.getElementById('locMsg'); if(el) el.textContent=' ✗ '+err.message; } };
   window.adminLocationToggle=async(id,published)=>{ try{ await api('PATCH','/api/admin/locations/'+id,{published:!!published}); locationsCache=null; renderAdmin(); }catch(e){ alert(e.message); } };
-  window.adminLocationEdit=async(id,name,sortOrder,published)=>{ const vals=await openFormModal('Edit location',
+  window.adminLocationEdit=async(id,name,sortOrder,published,latitude,longitude)=>{ const vals=await openFormModal('Edit location',
       [{key:'name',label:'Location (city)',type:'text',value:name,required:true},
-       {key:'sort_order',label:'Order (lower first)',type:'text',value:String(sortOrder),required:true}],'Save location');
+       {key:'sort_order',label:'Order (lower first)',type:'text',value:String(sortOrder),required:true},
+       {key:'latitude',label:'City centre latitude (blank = no GPS centre)',type:'text',value:latitude==null?'':String(latitude)},
+       {key:'longitude',label:'City centre longitude',type:'text',value:longitude==null?'':String(longitude)}],'Save location');
     if(!vals) return;
-    try{ const j=await api('PATCH','/api/admin/locations/'+id,{name:vals.name,sort_order:+vals.sort_order});
+    try{ const j=await api('PATCH','/api/admin/locations/'+id,{name:vals.name,sort_order:+vals.sort_order,latitude:vals.latitude,longitude:vals.longitude});
       locationsCache=null; await renderAdmin();
       if(j.vendors_updated) alert('Location renamed — '+j.vendors_updated+' restaurant(s) updated.'); }
     catch(e){ alert(e.message); } };

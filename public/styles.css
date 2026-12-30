@@ -813,3 +813,21 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
  .manage-list{position:fixed;inset-inline:16px;top:auto;bottom:calc(96px + env(safe-area-inset-bottom,0px));min-width:0}
  .dash-row{align-items:flex-start}
 }
+
+/* ---------- v1.4.28 GPS (tap-only, system + phone) ---------- */
+.city-menu .gps-row{border:1px solid var(--line);background:var(--mint);margin-bottom:4px}
+.city-menu .gps-row:hover{background:var(--mint-2)}
+.city-menu .gps-row:disabled{opacity:.6;cursor:wait}
+.gps-ico{flex:none;width:36px;height:36px;border-radius:50%;background:var(--green);color:#fff;display:flex;align-items:center;justify-content:center;font-size:19px}
+.gps-status{border-bottom:1px solid var(--line);margin-bottom:4px}
+.distance-line{color:var(--green-dark);font-weight:600}
+:root[data-theme="dark"] .distance-line{color:#8fd3a5}
+.gps-pin-row,.gps-profile-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.gps-pin-note{flex:1;min-width:220px;font-size:12.5px;line-height:1.45}
+.map-consent-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ghost-btn{background:var(--card);color:var(--green-dark);border:2px solid var(--green)}
+@media(max-width:640px){
+ .gps-pin-row .small,.gps-profile-row .small{min-height:44px}
+ .gps-pin-note{min-width:0;flex-basis:100%}
+ .map-consent-actions .btn{flex:1;min-height:48px}
+}

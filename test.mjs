@@ -4,7 +4,7 @@
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { createHandler, openNowInfo, isPhonePK } from './lib/core.mjs';
+import { createHandler, openNowInfo, isPhonePK, coordPair } from './lib/core.mjs';
 import { createPgStore } from './lib/store-pg.mjs';
 import { createMemoryStore } from './lib/memory-store.mjs';
 
@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.27'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.28'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.27',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.28',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -293,6 +293,26 @@ async function handlerTests(){
   check('v1426 location audit entries',store._data.audit_log.some(a=>a.action==='location_created')
     &&store._data.audit_log.some(a=>a.action==='location_updated')
     &&store._data.audit_log.some(a=>a.action==='location_deleted'));
+  // v1.4.28 GPS coordinates: seeded centres, admin edit, validation
+  check('v1428 coordPair valid/blank/invalid',coordPair({latitude:'34.0151',longitude:'71.5249'}).latitude===34.0151
+    &&coordPair({latitude:'',longitude:''}).latitude===null
+    &&coordPair({latitude:'34',longitude:''})===false
+    &&coordPair({latitude:91,longitude:71})===false
+    &&coordPair({})===null);
+  r=await anon.req('GET','/api/locations');
+  check('v1428 seeded city centres for nearest-city GPS',
+    r.data.locations.find(l=>l.name==='Peshawar').latitude===34.0151
+    &&r.data.locations.find(l=>l.name==='Karachi').longitude===67.0011,r.data.locations);
+  r=await owner.req('POST','/api/admin/locations',{name:'Islamabad',latitude:33.7294,longitude:73.0931,published:true});
+  check('v1428 admin adds location with GPS centre',r.status===201&&r.data.location.latitude===33.7294,r.data);
+  const gpsIsbId=r.data.id;
+  r=await owner.req('POST','/api/admin/locations',{name:'BadCoords',latitude:200,longitude:73});
+  check('v1428 admin invalid coords rejected',r.status===400,r.data);
+  r=await owner.req('PATCH','/api/admin/locations/'+gpsIsbId,{latitude:'',longitude:''});
+  check('v1428 admin clears GPS centre',r.status===200&&r.data.location.latitude===null,r.data);
+  r=await owner.req('PATCH','/api/admin/locations/'+gpsIsbId,{latitude:33.7});
+  check('v1428 admin half pair rejected',r.status===400,r.data);
+  await owner.req('DELETE','/api/admin/locations/'+gpsIsbId,{});
 
   r=await anon.req('POST','/api/auth/register-manager',{name:'Fake Admin',email:'owner@example.com',password:'password123'});
   check('v1.4.8 admin email cannot self-register as manager',r.status===409,r.data);
@@ -1254,11 +1274,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.27',version.version==='1.4.27'&&pkg.version==='1.4.27');
+  check('version in sync 1.4.28',version.version==='1.4.28'&&pkg.version==='1.4.28');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.27"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.28"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1375,8 +1395,10 @@ async function scriptTests(){
     appJs.includes('doDeleteAccount')&&appJs.includes('/api/auth/delete-account')
     &&appJs.includes('Delete my account')&&coreJs.includes("path==='/api/auth/delete-account'")
     &&!/authExempt[^;]*delete-account/.test(coreJs));
-  check('no camera/location/mic permission APIs',
-    !/getUserMedia|geolocation|Notification\.requestPermission/.test(appJs+indexHtml));
+  check('no camera/mic/notification permission APIs; GPS tap-only',
+    !/getUserMedia|Notification\.requestPermission/.test(appJs+indexHtml)
+    &&appJs.includes('navigator.geolocation.getCurrentPosition')
+    &&!appJs.includes('watchPosition'));
   check('apple-touch-icon + viewport + theme present',
     indexHtml.includes('apple-touch-icon')&&indexHtml.includes('viewport-fit=cover')
     &&indexHtml.includes('name="theme-color"'));
@@ -1482,7 +1504,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const styles147=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   check('v1.4.7 guest nav simple Login/Register, no dashboard links in index',indexHtml147.includes('data-guest-only')&&indexHtml147.includes('>Login</span>')&&!indexHtml147.includes('href="#/register"')&&!indexHtml147.includes('#/manager')&&!indexHtml147.includes('#/admin')&&indexHtml147.includes('#/offers')&&indexHtml147.includes('For restaurants'));
   check('v1.4.7 dashboard link only inside Profile by role',appJs.includes("me.role==='owner'?'<a class=\"btn\" href=\"#/admin\">Admin dashboard</a>'")&&appJs.includes("me.role==='manager'?'<a class=\"btn\" href=\"#/manager\">Restaurant dashboard</a>'")&&appJs.includes('data-guest-only')&&appJs.includes('data-user-only'));
-  check('v1.4.7 settings UI phone/theme/location/notifications/language',appJs.includes('Contact number')&&appJs.includes('name="theme_preference"')&&appJs.includes('System (match device)')&&appJs.includes('name="location_enabled"')&&appJs.includes('never uses GPS')&&appJs.includes('name="notifications_enabled"')&&appJs.includes('name="language_preference"'));
+  check('v1.4.7 settings UI phone/theme/location/notifications/language',appJs.includes('Contact number')&&appJs.includes('name="theme_preference"')&&appJs.includes('System (match device)')&&appJs.includes('name="location_enabled"')&&appJs.includes('used only when you tap')&&appJs.includes('name="notifications_enabled"')&&appJs.includes('name="language_preference"'));
   check('v1.4.7 theme persist + system scheme + dark css',appJs.includes("localStorage.getItem('zaiqa-theme')")&&appJs.includes("prefers-color-scheme: dark")&&styles147.includes('[data-theme="dark"]')&&indexHtml147.includes('zaiqa-theme'));
   check('v1.4.7 location off clears city, language ur rtl',appJs.includes("localStorage.getItem('zaiqa-location')")&&appJs.includes('Location is off')&&appJs.includes("document.documentElement.dir=ur?'rtl':'ltr'")&&appJs.includes('NAV_UR'));
   check('v1.4.7 logout at very end of profile',appJs.indexOf('<h3>Log out</h3>')>appJs.indexOf('${deleteBox}')&&appJs.indexOf('onclick="logout()"')>appJs.indexOf('<h3>Log out</h3>'));
@@ -1633,6 +1655,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1426 professional location selector system+phone',indexHtml.includes('aria-haspopup="listbox"')&&indexHtml.includes('loc-pin')&&stylesCss.includes('v1.4.26 professional location selector')&&stylesCss.includes('.city-row.selected')&&stylesCss.includes('@media(max-width:640px)')&&appJs.includes('aria-expanded'));
   check('v1427 dashboard action sequence badges+manage menu',appJs.includes('statusBadge')&&appJs.includes('manage-menu')&&appJs.includes('Assign manager')&&!appJs.includes('SAMPLE public exception</span>')&&stylesCss.includes('v1.4.27 dashboard action sequence')&&stylesCss.includes('.status-badge')&&stylesCss.includes('.manage-list'));
   check('v1426 admin locations tab + manager dropdown',appJs.includes("['locations','Locations']")&&appJs.includes('adminCreateLocation')&&appJs.includes('adminLocationDelete')&&appJs.includes('<select name="city" required>${cityOptionsHtml'));
+  check('v1428 GPS tap-only nearest city + distance sort',appJs.includes('Use my location')&&appJs.includes('navigator.geolocation.getCurrentPosition')&&appJs.includes('nearestPublishedCity')&&appJs.includes('value="distance"')&&appJs.includes('haversineKm')&&!appJs.includes("localStorage.setItem('zaiqa-gps'"));
+  check('v1428 GPS checkout pin + route + profile + privacy',appJs.includes('gpsDeliveryPin')&&appJs.includes('Show route from my location')&&appJs.includes('gpsProfile')&&appJs.includes('exact position stays on this device')&&appJs.includes('Location permission was denied'));
+  check('v1428 admin/manager GPS pin fields',appJs.includes('City centre latitude')&&appJs.includes('Restaurant latitude')&&appJs.includes('gpsFillPin')&&stylesCss.includes('v1.4.28 GPS'));
   check('v1423 offline compact subtle',stylesCss.includes('.offline-panel{border:1px solid var(--line)')&&!stylesCss.includes('.offline-panel{border:2px solid #ffca28;background:#fffdf5}\\nbody')&&appJs.includes('saved copy'));
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
