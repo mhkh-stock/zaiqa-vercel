@@ -1165,8 +1165,8 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     <p class="ai-note">Zaiqa AI learns only from real Zaiqa orders, reviews, saved places${me&&me.role==='customer'?' and your searches':''}. ${me&&me.role==='customer'?'<a href="#/account">AI settings / delete AI data</a>':'Log in for personal picks.'}</p>
   </section>`:'';
   const aiChips=!state.q?`<div class="ai-chips" aria-label="Smart search examples">
-    <span class="muted">Try smart search:</span>
-    ${['sasta chicken karahi','halal biryani under 800','sabzi under 500','meetha qareeb','nashta open now'].map(q=>`<button class="small ghost" type="button" onclick="aiExampleSearch(decodeURIComponent('${encArg(q)}'))">${esc(q)}</button>`).join('')}
+    <span class="ai-chips-label">Try smart search</span>
+    <div class="ai-chips-row">${['sasta chicken karahi','halal biryani under 800','sabzi under 500','meetha qareeb','nashta open now'].map(q=>`<button class="small ghost ai-example-chip" type="button" onclick="aiExampleSearch(decodeURIComponent('${encArg(q)}'))">${esc(q)}</button>`).join('')}</div>
   </div>`:'';
   const aiIntent=state.q&&aiSearchInfo&&aiSearchInfo.intent?`<div class="ai-intent" role="status">
     <b>✦ Smart search</b> understood: ${aiSearchInfo.intent.understood.length?aiSearchInfo.intent.understood.map(x=>`<span class="ai-chip">${esc(x)}</span>`).join(' '):'your words'}

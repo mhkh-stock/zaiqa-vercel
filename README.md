@@ -632,6 +632,9 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.33 (2026-12-30) Smart-search chips clean row
+- Phone fix from Hashir's screenshot: “Try smart search” label now sits on its own line and the example chips form one clean swipeable row (no messy uneven wrap, no awkward gaps) at 360/390px; chips keep 44px tap height.
+
 ## v1.4.32 (2026-12-30) Smart-search closest fallback fix
 - Bug: “sasta karahi” said “closest places shown” but returned 0 — sample/no-match score penalties pushed every place under the fallback score cut.
 - Fix: closest fallback never filters itself to zero while places exist (chosen city first, then all Pakistan); honest friendly message when nothing is listed yet; friendly load-error panel with Try again in app.js.

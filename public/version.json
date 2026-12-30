@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.32",
+  "version": "1.4.33",
   "buildDate": "2026-12-30",
-  "notes": "Smart search fix: searches like “sasta karahi” now always show the closest real places instead of 0 results, with a friendly message when nothing is listed yet."
+  "notes": "Smart search examples now sit in one clean swipeable row on phone — no messy wrapping."
 }
