@@ -632,6 +632,10 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.32 (2026-12-30) Smart-search closest fallback fix
+- Bug: “sasta karahi” said “closest places shown” but returned 0 — sample/no-match score penalties pushed every place under the fallback score cut.
+- Fix: closest fallback never filters itself to zero while places exist (chosen city first, then all Pakistan); honest friendly message when nothing is listed yet; friendly load-error panel with Try again in app.js.
+
 ## v1.4.31 (2026-12-30) Zaiqa AI model v1
 Personal For You picks (own orders/saved/reviews/searches/time/city,
 each card explains why), one-tap reorder at today's prices, smart

@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.31",
+  "version": "1.4.32",
   "buildDate": "2026-12-30",
-  "notes": "Zaiqa AI: personal For You picks, smart Urdu/English search, reorder, cart add-ons, honest ETA, manager insights and admin risk signals \u2014 trained only on real Zaiqa data, with opt-out and delete controls."
+  "notes": "Smart search fix: searches like “sasta karahi” now always show the closest real places instead of 0 results, with a friendly message when nothing is listed yet."
 }

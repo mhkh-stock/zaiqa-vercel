@@ -1,6 +1,6 @@
 {
   "name": "zaiqa-vercel",
-  "version": "1.4.31",
+  "version": "1.4.32",
   "private": true,
   "type": "module",
   "description": "Zaiqa on Vercel + Neon: static frontend + Functions + Vercel + Neon Database (Postgres) + Blobs.",

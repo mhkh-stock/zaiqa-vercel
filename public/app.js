@@ -537,8 +537,18 @@ async function api(method, path, body){
     if(!exempt){ if(!csrfToken) await getCsrf(); opts.headers['X-CSRF-Token']=csrfToken; }
     if(body!==undefined) opts.body = JSON.stringify(body);
   }
-  const r = await fetch(path, opts);
-  const j = await r.json().catch(()=>({error:'Bad response'}));
+  let r;
+  try{ r = await fetch(path, opts); }
+  catch(e){ throw new Error(navigator.onLine===false
+    ? 'You appear to be offline — check your connection and try again.'
+    : 'Could not reach Zaiqa — check your connection and try again in a minute.'); }
+  // Never surface a raw/non-JSON body (e.g. a platform 500 page) to
+  // the user as a raw error: map it to a friendly, honest message.
+  const raw = await r.text().catch(()=>'');
+  let j=null; try{ j=JSON.parse(raw); }catch(e){}
+  if(!j || typeof j!=='object') j={error: r.status>=500
+    ? 'Something went wrong on our side. Please try again in a minute.'
+    : 'That request could not be completed. Please try again.'};
   if(r.status===401 && /^\/api\/(manager|admin|account|saved|notifications)/.test(path)){
     // Server says no valid session: never keep showing private data.
     me=null; csrfToken=null; meServerVerified=false; offClearPrivate();
@@ -766,7 +776,7 @@ async function render(){
     setSeo('Page not found — Zaiqa');
     if(robotsMeta) robotsMeta.setAttribute('content','noindex, follow');
     paint(my, `<h1>Page not found</h1><div class="panel"><p>That page does not exist on Zaiqa. The link may be old or mistyped.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Plans &amp; pricing</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`);
-  }catch(e){ paint(my, `<div class="err">${esc(e.message)}</div>`); }
+  }catch(e){ paint(my, `<div class="panel" role="alert"><h2>Sorry — that did not load</h2><p class="muted">${esc(e.message||'Something went wrong.')}</p><p>Check your connection and try again — your cart and account are safe.</p><p><button class="btn" type="button" onclick="location.reload()">Try again</button> <a class="btn" href="#/" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Browse restaurants</a></p></div>`); }
 }
 let aiSearchInfo=null;
 async function loadVendors(over){
@@ -1161,7 +1171,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   const aiIntent=state.q&&aiSearchInfo&&aiSearchInfo.intent?`<div class="ai-intent" role="status">
     <b>✦ Smart search</b> understood: ${aiSearchInfo.intent.understood.length?aiSearchInfo.intent.understood.map(x=>`<span class="ai-chip">${esc(x)}</span>`).join(' '):'your words'}
     ${aiSearchInfo.intent.near&&!gpsFix?'<span class="muted">Tap location → Use my location for true distance sorting.</span>':''}
-    ${aiSearchInfo.exact_match?'':'<span class="muted">No exact match — closest places shown.</span>'}
+    ${aiSearchInfo.exact_match?'':shown.length?'<span class="muted">No exact match — closest places shown.</span>':'<span class="muted">No places to show for this yet — try removing price words, clear the search, or search all Pakistan.</span>'}
   </div>`:'';
   paint(my, `
   ${aiPanel}${aiChips}${aiIntent}
@@ -1929,7 +1939,7 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
       const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>'
         : 'A login code was emailed to your email — check your inbox (and spam).';
       document.getElementById('otpBox').innerHTML=`<div class="ok">${note}</div>
-      <form onsubmit="doLoginVerify(event,decodeURIComponent('${encArg(j.email||loginCreds.email)}'))"><label>Login code (6 digits)</label><input name="code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button></form>
+      <form onsubmit="doLoginVerify(event,decodeURIComponent('${encArg(j.email||loginCreds.email)}'))"><label>Login code (6 digits)</label><input name="code" inputmode="numeric" autocomplete="one-time-code" required><button class="btn" style="margin-top:10px">Verify &amp; log in</button><span id="lcMsg" class="muted" role="alert"></span></form>
       <p class="muted"><a href="#" onclick="doLoginResend();return false">Code did not arrive? Send a new one</a></p>`;
       return;
     }
@@ -1971,9 +1981,13 @@ window.doLoginResend=async()=>{
   }catch(err){ alert(err.message); }
 };
 window.doLoginVerify=async(e,email)=>{ e.preventDefault();
-  try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value}); csrfToken=j.csrf_token||csrfToken; loginCreds=null;
+  const msg=document.getElementById('lcMsg'); if(msg) msg.textContent='';
+  try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value.trim()}); csrfToken=j.csrf_token||csrfToken; loginCreds=null;
     location.hash='#/account';
-  }catch(err){ alert(err.message); } };
+  }catch(err){ const friendly=/invalid or expired code/i.test(err.message)
+      ? 'That code is invalid or expired — check the newest email, or send a new code below.'
+      : err.message;
+    if(msg) msg.textContent=' \u2717 '+friendly; else alert(friendly); } };
 async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false;
   app.innerHTML=`<h1>Forgot password</h1><div class="panel"><form onsubmit="doForgot(event)">
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com">

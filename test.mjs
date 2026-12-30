@@ -92,9 +92,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.31'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.32'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.31',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.32',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1285,11 +1285,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.31',version.version==='1.4.31'&&pkg.version==='1.4.31');
+  check('version in sync 1.4.32',version.version==='1.4.32'&&pkg.version==='1.4.32');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.31"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.32"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1485,6 +1485,15 @@ async function aiTests(){
   r=await anon.req('POST','/api/ai/search',{query:'halal chicken karahi under 1500',city:'Lahore'});
   check('v1431 smart search exact halal price',r.status===200&&r.data.exact_match===true&&r.data.vendors.some(v=>v.slug==='real-karahi')&&r.data.intent.max_price_pkr===1500,r.data);
   check('v1431 guest search records nothing',(await store.list('ai_events')).length===0);
+  // v1.4.32 regression: "sasta karahi" (cheap => under PKR 600, no
+  // karahi that cheap) must fall back to closest places, never 0 with
+  // a "closest shown" note. Sample-only catalogue = live bug shape.
+  r=await anon.req('POST','/api/ai/search',{query:'sasta karahi',city:''});
+  check('v1432 sasta karahi closest fallback not zero',r.status===200&&r.data.exact_match===false&&r.data.closest_match===true&&r.data.count>0&&r.data.vendors.length===r.data.count&&/closest/.test(r.data.note),r.data);
+  r=await anon.req('POST','/api/ai/search',{query:'sasta karahi',city:'Peshawar'});
+  check('v1432 sasta karahi in city closest first',r.status===200&&r.data.count>0&&r.data.vendors[0].city==='Peshawar',r.data);
+  r=await anon.req('POST','/api/ai/search',{query:'sasta karahi',city:'Quetta'});
+  check('v1432 sasta karahi empty city falls back everywhere',r.status===200&&r.data.count>0&&r.data.closest_match===true,r.data);
   r=await anon.req('POST','/api/ai/event',{event_type:'view',vendor_id:2});
   check('v1431 guest event not recorded',r.status===200&&r.data.recorded===false&&(await store.list('ai_events')).length===0,r.data);
   for(const p of ['/api/manager/ai?vendor_id=2','/api/admin/ai','/api/ai/settings']){
@@ -1557,6 +1566,7 @@ async function aiTests(){
   const vc=JSON.parse(fs.readFileSync(path.join(DIR,'vercel.json'),'utf8'));
   check('v1431 ui for-you/smart/reorder/profile/manager/admin',appJs.includes('For you')&&appJs.includes('aiExampleSearch')&&appJs.includes('aiReorder')&&appJs.includes('Delete my AI data')&&appJs.includes("['ai','AI insights']")&&appJs.includes("['ai','AI risk']")&&css.includes('.ai-panel'));
   check('v1431 ai rewrite within function cap',JSON.stringify(vc.rewrites).includes('/api/ai/:b'));
+  check('v1432 friendly closest/empty/error copy',appJs.includes('shown.length?')&&appJs.includes('No places to show for this yet')&&appJs.includes('Sorry — that did not load')&&appJs.includes('your cart and account are safe'));
   const apiFiles=[]; const walk=(d)=>{ for(const e of fs.readdirSync(d,{withFileTypes:true})){ const f=path.join(d,e.name); if(e.isDirectory())walk(f); else if(e.name.endsWith('.mjs'))apiFiles.push(f); } };
   walk(path.join(DIR,'api'));
   check('v1431 api function files <=11',apiFiles.length<=11,apiFiles.length);
