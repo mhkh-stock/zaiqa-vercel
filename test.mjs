@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.16'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.17'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.16',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.17',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -847,11 +847,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.16',version.version==='1.4.16'&&pkg.version==='1.4.16');
+  check('version in sync 1.4.17',version.version==='1.4.17'&&pkg.version==='1.4.17');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.16"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.17"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -876,7 +876,7 @@ async function scriptTests(){
   check('SEO JSON-LD WebSite+Organization, no fake rating',indexHtml.includes('application/ld+json')&&indexHtml.includes('"@type":"WebSite"')&&indexHtml.includes('"@type":"Organization"')&&!indexHtml.includes('aggregateRating')&&!indexHtml.includes('"@type":"Review"'));
   check('SEO robots+sitemap+manifest+og image',robots.includes('Sitemap: https://zaiqa-vercel.vercel.app/sitemap.xml')&&robots.includes('Disallow: /api/')&&sitemap.includes('<loc>https://zaiqa-vercel.vercel.app/</loc>')&&fs.existsSync(path.join(DIR,'public/site.webmanifest'))&&fs.existsSync(path.join(DIR,'public/og-image.svg')));
   check('v1.2.4 reset UI routes',appJs.includes("route==='forgot-password'")&&appJs.includes("route==='reset-password'")&&appJs.includes('Forgot your password?'));
-  check('branded SVG assets exist no 404 (text-only, pushable)',fs.existsSync(path.join(DIR,'public/favicon.svg'))&&fs.existsSync(path.join(DIR,'public/bg.svg'))&&fs.existsSync(path.join(DIR,'public/icon.svg'))&&fs.existsSync(path.join(DIR,'public/placeholder.svg'))&&indexHtml.includes('/favicon.svg')&&indexHtml.includes('/icon.svg')&&!indexHtml.includes('favicon.ico')&&!indexHtml.includes('.png'));
+  check('branded SVG assets exist + PNG apple icon (build-generated)',fs.existsSync(path.join(DIR,'public/favicon.svg'))&&fs.existsSync(path.join(DIR,'public/bg.svg'))&&fs.existsSync(path.join(DIR,'public/icon.svg'))&&fs.existsSync(path.join(DIR,'public/placeholder.svg'))&&indexHtml.includes('/favicon.svg')&&indexHtml.includes('/apple-touch-icon.png')&&!indexHtml.includes('favicon.ico'));
   // v1.3.0 real-app update system
   const swJs=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
   check('SW cache-first shell network-first API',swJs.includes("zaiqa-v")&&swJs.includes('cache.addAll(SHELL)')&&swJs.includes("url.pathname.indexOf('/api/')")&&swJs.includes('SKIP_WAITING')&&swJs.includes('clients.claim'));
@@ -1157,6 +1157,17 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('plans page no invented fallback prices',!appJs.includes('Featured:{days:90,price:9000}'));
   check('signed-in CSRF also for contact/order/report',coreJs.includes('no cross-site posts as you')&&appJs.includes("'X-CSRF-Token':csrfToken"));
   check('sample ribbon + hero photo styles',stylesCss.includes('.sample-ribbon')&&stylesCss.includes('.hero-art img'));
+  // v1.4.17 live-bug fixes
+  check('v1.4.17 clear search preserves city',appJs.includes('window.clearSearch')&&appJs.includes('Clear search')&&!/clearFilters=\(\)=>\{[^}]*state\.city=''/.test(appJs));
+  check('v1.4.17 vendor 404 friendly + support email',appJs.includes('Restaurant not found')&&appJs.includes('mailto:mhkh3200@gmail.com')&&appJs.includes('Support email:'));
+  check('v1.4.17 toast dismiss + route dismiss',appJs.includes('dismissToast')&&appJs.includes('toast-close')&&appJs.includes("addEventListener('hashchange'"));
+  check('v1.4.17 password show/hide + hints',appJs.includes('enhancePasswordFields')&&appJs.includes('pw-toggle')&&appJs.includes('Passwords match'));
+  check('v1.4.17 plans yearly totals',appJs.includes('per year if renewed all year')&&appJs.includes('*365/'));
+  check('v1.4.17 single card + map pill cap',appJs.includes('grid-single')&&stylesCss.includes('.grid-single')&&stylesCss.includes('.map-pill{max-width'));
+  const mf17=JSON.parse(fs.readFileSync(path.join(DIR,'public/site.webmanifest'),'utf8')); check('v1.4.17 PNG icons/screenshots in manifest',mf17.icons.some(i=>i.src==='/icon-512.png'&&i.type==='image/png')&&mf17.screenshots.some(i=>i.src.endsWith('.png')));
+  const vc=JSON.parse(fs.readFileSync(path.join(DIR,'vercel.json'),'utf8'));
+  check('v1.4.17 SPA fallback excludes static files (honest 404)',vc.rewrites.some(r=>String(r.source).includes('[A-Za-z0-9]')));
+
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);

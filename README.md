@@ -449,6 +449,13 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
 - Menu shows a visible Direct WhatsApp order button (and per-dish WhatsApp order); sample/closed/no-delivery states are honestly disabled.
 - Restaurant page opens with Google Map centred on the restaurant; sample listings show city area only, labelled not a real location.
 
+## v1.4.17 (2026-12-30) Live-bug fixes
+- PNG PWA icons (192/512/maskable/apple-touch) + PNG screenshots in the manifest, generated at Vercel build time from base64 text in `scripts/gen-png-assets.mjs` because the GitHub push route is UTF-8 text only and cannot carry binary PNGs; SVG icons remain as fallback.
+- SPA fallback no longer swallows missing static files: `/icon-192.png`-style misses and other file URLs return an honest 404 instead of the app shell; extensionless routes still load the app.
+- Clear search / Clear filters preserve the chosen city. Single-result grid no longer stretches one card; vendor map name pill is width-capped with full name on hover/long-press title.
+- Restaurant-not-found page is friendly with Browse / Own-a-restaurant actions and support email mhkh3200@gmail.com (also shown on Contact; no support WhatsApp number is invented).
+- Toasts have a × dismiss button and dismiss on route change (except the toast explaining that navigation). Every password field gets Show/Hide plus inline length/match hints. Plan cards show approximate monthly and yearly totals.
+
 ## v1.4.16 (2026-12-29) Header/status/toast/reviews/categories
 - Header overlap fixed: real sticky-header height (156px) drives scroll
   padding + dashboard sidebar offset; desktop nav compacts at

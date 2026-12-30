@@ -9,7 +9,7 @@
    "destination": "/api/health"
   },
   {
-   "source": "/((?!api(?:/|$)|health$|\\.well-known(?:/|$)).*)",
+   "source": "/((?!api(?:/|$)|health$|\\.well-known(?:/|$)|.*\\.[A-Za-z0-9]+$).*)",
    "destination": "/index.html"
   }
  ],

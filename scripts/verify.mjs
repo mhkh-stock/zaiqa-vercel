@@ -54,6 +54,7 @@ const required = [
   'README.md',
   'BACKUP.md',
   'scripts/verify.mjs',
+  'scripts/gen-png-assets.mjs',
   'scripts/migrate.mjs',
   'test.mjs',
 ];
@@ -159,8 +160,8 @@ if (!fs.existsSync(assetlinksPath)) {
 try {
   const pkg = JSON.parse(fs.readFileSync(path.join(DIR, 'package.json'), 'utf8'));
   if (pkg.type !== 'module') { console.error('package.json: "type" must be "module"'); failed = true; }
-  if (!pkg.scripts || pkg.scripts.build !== 'node scripts/verify.mjs') {
-    console.error('package.json: scripts.build must be "node scripts/verify.mjs"'); failed = true;
+  if (!pkg.scripts || pkg.scripts.build !== 'node scripts/gen-png-assets.mjs && node scripts/verify.mjs') {
+    console.error('package.json: scripts.build must generate PNG assets then verify'); failed = true;
   }
   if (!pkg.scripts || pkg.scripts.test !== 'node test.mjs') {
     console.error('package.json: scripts.test must be "node test.mjs"'); failed = true;

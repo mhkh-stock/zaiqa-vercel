@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "Zaiqa — Taste Pakistan",
+  "name": "Zaiqa \u2014 Taste Pakistan",
   "short_name": "Zaiqa",
   "description": "Zaiqa Pakistan food ordering and directory by Muhammad Hashir. Approved food businesses across Pakistan: restaurants, karahi houses, BBQ spots and sweet shops with menus, PKR prices, opening hours and honest halal status. Sample listings are clearly labelled and cannot take orders.",
   "lang": "en-PK",
@@ -24,6 +24,24 @@
   "prefer_related_applications": false,
   "related_applications": [],
   "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
     {
       "src": "/icon-192.svg",
       "sizes": "192x192",
@@ -57,6 +75,27 @@
   ],
   "screenshots": [
     {
+      "src": "/screenshot-home.png",
+      "sizes": "540x960",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Illustrative preview of the Zaiqa home screen layout (sample layout, not a real restaurant)"
+    },
+    {
+      "src": "/screenshot-vendor.png",
+      "sizes": "540x960",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Illustrative preview of a Zaiqa restaurant page layout (sample layout, not a real restaurant)"
+    },
+    {
+      "src": "/screenshot-wide.png",
+      "sizes": "1280x720",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Illustrative preview of the Zaiqa directory layout (sample layout, not a real restaurant)"
+    },
+    {
       "src": "/screenshot-home.svg",
       "sizes": "540x960",
       "type": "image/svg+xml",
@@ -86,9 +125,9 @@
       "url": "/#/",
       "icons": [
         {
-          "src": "/icon-192.svg",
+          "src": "/icon-192.png",
           "sizes": "192x192",
-          "type": "image/svg+xml"
+          "type": "image/png"
         }
       ]
     },
@@ -99,9 +138,9 @@
       "url": "/#/saved",
       "icons": [
         {
-          "src": "/icon-192.svg",
+          "src": "/icon-192.png",
           "sizes": "192x192",
-          "type": "image/svg+xml"
+          "type": "image/png"
         }
       ]
     },
@@ -112,9 +151,9 @@
       "url": "/#/account",
       "icons": [
         {
-          "src": "/icon-192.svg",
+          "src": "/icon-192.png",
           "sizes": "192x192",
-          "type": "image/svg+xml"
+          "type": "image/png"
         }
       ]
     }

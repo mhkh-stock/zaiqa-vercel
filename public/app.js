@@ -234,15 +234,21 @@ function statusLine(v){
 // Small non-blocking toast (Share/Save feedback) instead of alert().
 // It lives on <body>, so it stays visible across a hash navigation
 // (e.g. Save -> Login) instead of vanishing with the page paint.
-let toastTimer=null;
+let toastTimer=null, toastShownAt=0;
+function dismissToast(){ const t=document.getElementById('zqToast'); if(t)t.classList.remove('show'); if(toastTimer)clearTimeout(toastTimer); }
+window.dismissToast=dismissToast;
 function showToast(msg){
   let t=document.getElementById('zqToast');
   if(!t){ t=document.createElement('div'); t.id='zqToast'; t.className='zq-toast';
     t.setAttribute('role','status'); t.setAttribute('aria-live','polite'); document.body.appendChild(t); }
-  t.textContent=msg; t.classList.add('show');
+  t.innerHTML='<span>'+esc(msg)+'</span><button type="button" class="toast-close" aria-label="Dismiss message" onclick="dismissToast()">×</button>';
+  t.classList.add('show'); toastShownAt=Date.now();
   if(toastTimer) clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>t.classList.remove('show'),4200);
+  toastTimer=setTimeout(dismissToast,6000);
 }
+// Route change dismisses a stale toast, but not one just shown to
+// explain the navigation itself (e.g. Save -> Login).
+window.addEventListener('hashchange',()=>{ if(Date.now()-toastShownAt>1200) dismissToast(); });
 const app=document.getElementById('app');
 // Render generation: a slow page must never paint over a newer one.
 // render() bumps renderSeq on every navigation; each async page checks
@@ -273,6 +279,32 @@ login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot
 track:'Track order — Zaiqa',cart:'Your cart — Zaiqa',manager:'Manager — Zaiqa',staff:'Staff — Zaiqa',admin:'Admin — Zaiqa','admin-setup':'Admin setup — Zaiqa',vendor:'Restaurant — Zaiqa'};
 function syncHeaderHeight(){ const h=document.querySelector('.app-header'); if(h) document.documentElement.style.setProperty('--header-h',h.offsetHeight+'px'); }
 window.addEventListener('resize',syncHeaderHeight);
+
+// Password show/hide + inline hints on every password field
+// (login, register, reset, change, delete, setup, modal forms).
+function enhancePasswordFields(root){
+  (root||document).querySelectorAll('input[type="password"]:not([data-pw-enhanced])').forEach(inp=>{
+    inp.dataset.pwEnhanced='1';
+    const wrap=document.createElement('span'); wrap.className='pw-wrap';
+    inp.parentNode.insertBefore(wrap,inp); wrap.appendChild(inp);
+    const btn=document.createElement('button'); btn.type='button'; btn.className='pw-toggle';
+    btn.textContent='Show'; btn.setAttribute('aria-label','Show password'); btn.setAttribute('aria-pressed','false');
+    btn.onclick=()=>{ const show=inp.type==='password'; inp.type=show?'text':'password';
+      btn.textContent=show?'Hide':'Show'; btn.setAttribute('aria-pressed',String(show));
+      btn.setAttribute('aria-label',(show?'Hide':'Show')+' password'); inp.focus(); };
+    wrap.appendChild(btn);
+    const hint=document.createElement('small'); hint.className='pw-hint muted'; hint.setAttribute('aria-live','polite');
+    const isNew=(inp.autocomplete==='new-password')||/new|confirm/i.test(inp.name||'');
+    const min=Number(inp.minLength)>0?Number(inp.minLength):(isNew?8:0);
+    const update=()=>{ const v=inp.value;
+      if(/confirm/i.test(inp.name||'')){ const form=inp.form; const first=form&&[...form.querySelectorAll('input')].find(x=>x!==inp&&/password/i.test(x.name||''));
+        hint.textContent=!v?'Type the same password again.':(first&&v===first.value?'✓ Passwords match.':'Passwords do not match yet.'); return; }
+      if(min) hint.textContent=v.length>=min?'✓ Length is OK ('+v.length+' characters).':'Use at least '+min+' characters ('+v.length+'/'+min+').';
+      else hint.textContent='Tap Show to check what you typed.'; };
+    inp.addEventListener('input',update); update(); wrap.after(hint);
+  });
+}
+new MutationObserver(()=>enhancePasswordFields(document)).observe(document.body,{childList:true,subtree:true});
 async function render(){
   const my = ++renderSeq;
   // Clear the old page at once: without this, the previous page stays
@@ -346,10 +378,11 @@ async function loadVendors(){
 window.scrollToVendors=()=>{ const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth'}); };
 window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ el.focus(); el.scrollIntoView({behavior:'smooth',block:'center'}); } return false; };
 function goHome(){ if((location.hash.replace(/^#\//,'')||'')===''){ renderHome(); } else { location.hash='#/'; } }
-window.clearFilters=()=>{ state.q=''; state.cat=''; state.city=''; state.openOnly=false; state.sort='';
-  try{ localStorage.removeItem('zaiqa-city'); }catch(e){}
+// Clearing search/filters keeps the chosen city: city is a location
+// preference, not part of the search the user is clearing.
+window.clearSearch=()=>{ state.q=''; const s=document.getElementById('topSearch'); if(s)s.value=''; goHome(); };
+window.clearFilters=()=>{ state.q=''; state.cat=''; state.openOnly=false; state.sort='';
   const s=document.getElementById('topSearch'); if(s) s.value='';
-  const ct=document.getElementById('deliverCityText'); if(ct) ct.textContent='All Pakistan';
   goHome(); };
 window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; scrollToResults=true;
   // Search results live on the home page: from any other page, go home
@@ -414,7 +447,7 @@ function vendorCard(v, priceText, dishLine){
 function dealCard(plan, price, days, tagline, description, cta){
   const action=cta||{href:'#/register',label:'Register restaurant'};
   return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
-    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p>
+    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="muted">≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month</p>
     ${description?`<p>${esc(description)}</p>`:''}
     <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
@@ -476,7 +509,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   <div class="section-head"><h2>Categories</h2><button class="see-all" type="button" onclick="setCategory('')">See All</button></div>
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
-  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):hasFilters?' for current filters':''}</span>${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button>':''}
+  <div class="section-head" id="vendorsGrid"><h2>Restaurants</h2><span class="muted" id="resultCount">${shown.length} result${shown.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):hasFilters?' for current filters':''}</span>${state.q?'<button class="small ghost" type="button" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button>':''}
     <span style="display:flex;gap:8px;align-items:center"><button class="small${state.openOnly?'':' ghost'}" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
     <select id="sortSel" style="width:auto" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
@@ -484,7 +517,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="reviews"${sort==='reviews'?' selected':''}>Most reviewed</option>
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
     </select></span></div>
-  <div class="grid">${cards.length?cards.join(''):'<div class="panel"><p class="muted">No restaurants match your search yet.</p><button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button></div>'}</div>
+  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):'<div class="panel"><p class="muted">No restaurants match your search yet.</p><button class="small ghost" type="button" onclick="clearFilters()">Clear filters</button></div>'}</div>
   <div class="panel"><h3>Own a restaurant?</h3><p class="muted">See live <a href="#/offers">Plans &amp; pricing</a> — register as “I own a restaurant”, choose a plan, and go public after approval.</p><p><a class="btn" href="#/offers">Plans &amp; pricing</a></p></div>
   ${downloadPanel()}
   <div class="panel"><h3>Stay in the loop</h3><p class="muted">New restaurants and food updates, now and then.</p><form onsubmit="subscribe(event)"><label>Email</label><input name="email" type="email" required placeholder="you@example.com"><button class="btn" style="margin-top:10px">Subscribe</button><span id="nlMsg" class="muted"></span></form>
@@ -675,8 +708,9 @@ window.subscribe=async(e)=>{ e.preventDefault(); const email=e.target.email.valu
   try{ const j=await api('POST','/api/newsletter',{email}); document.getElementById('nlMsg').textContent=' ✓ '+(j.message||j.note||'Subscribed.'); }
   catch(err){ document.getElementById('nlMsg').textContent=' ✗ '+err.message; } };
 async function renderVendor(id, my){ my = my ?? ++renderSeq;
-  const j=await fetch('/api/vendors/'+encodeURIComponent(id)).then(r=>r.json());
-  if(j.error){ paint(my, `<div class="err">${esc(j.error)}</div>`); return; }
+  const j=await fetch('/api/vendors/'+encodeURIComponent(id)).then(r=>r.json()).catch(()=>({error:'network'}));
+  if(j.error||!j.vendor){ setSeo('Restaurant not found — Zaiqa');
+    paint(my, `<h1>Restaurant not found</h1><div class="panel"><p>This restaurant link is no longer available, or the restaurant is not public yet.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Own a restaurant?</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`); return; }
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
@@ -701,7 +735,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
       <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
-      <span class="map-pill">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
+      <span class="map-pill" title="${esc(v.name)}">${esc(v.name)}${v.is_sample?' · sample area only':''}</span>
       <span class="map-live status-${vendorStatus(v).kind}"><span class="status-dot" aria-hidden="true"></span>${esc(vendorStatus(v).text)}</span>
     </div>
   </div>
@@ -1006,7 +1040,7 @@ function renderTerms(){ renderStatic('Terms of Use',`
 <h3>Fair use and liability</h3>
 <p>Do not scrape, overload, attack or misuse the service or access others' accounts/private files. Zaiqa is provided “as is” without guarantee that a restaurant is open or details are error-free; confirm important details with the restaurant. To the extent allowed by law, Zaiqa is not liable for restaurants' food, delivery or payment handling.</p>`); }
 function renderContact(){
-  app.innerHTML=`<h1>Contact Zaiqa</h1><div class="panel"><form onsubmit="sendContact(event)">
+  app.innerHTML=`<h1>Contact Zaiqa</h1><div class="panel"><p>Support email: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> — or send the form below and we aim to reply within 7 days.</p><form onsubmit="sendContact(event)">
   <label>Name</label><input name="name" required><label>Email</label><input name="email" type="email" required>
   <label>Subject</label><input name="subject" required><label>Message (10+ characters)</label><textarea name="message" rows="4" required></textarea>
   <button class="btn" style="margin-top:10px">Send message</button><span id="cMsg" class="muted"></span></form></div>`;
