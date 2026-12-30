@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.53",
+  "version": "1.4.54",
   "buildDate": "2026-12-31",
-  "notes": "Live-inspect minor fixes: PC bottom nav removed, hero contrast, duplicate listings/photos reduced, search count/chips/persist, vendor menu before map with visible back, guest save return, hours, empty CTAs, login code focus/masked/expiry/resend, register single flow + confirm/strength, owner checklist/pricing value, dashboard tabs/logout/stats, theme sync, location/download/contact widths."
+  "notes": "Phone restaurant map moved to top like PC: back, restaurant header, Location & map, hours, then menu. Compact phone map, Open in Google Maps + Route grouped under map, menu flow clean."
 }

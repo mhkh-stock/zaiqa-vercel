@@ -970,3 +970,10 @@ a rewrite, so the Vercel function count stays at 11.
 
 ## v1.4.53 (2026-12-31) Live-inspect 21 minor fixes
 PC bottom-nav duplicate removed, hero contrast, duplicate listings/photos reduced, search disclosure/chips/persistence, vendor menu before map, auth/register/owner/dashboard/theme/location polish.
+
+## v1.4.54 (2026-12-31) Phone restaurant map on top
+Restaurant page map moved from the bottom (after menu) to the top
+section like PC: back, restaurant header, Location & map, opening
+hours, then menu. Compact phone map (230px), Open in Google Maps
+and Route from my location grouped under the map once, menu flow
+stays clean below.

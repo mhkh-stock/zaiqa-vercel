@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.52'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.54'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.52',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.54',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1411,11 +1411,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.53',version.version==='1.4.53'&&pkg.version==='1.4.53');
+  check('version in sync 1.4.54',version.version==='1.4.54'&&pkg.version==='1.4.54');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.53"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.54"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2799,9 +2799,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&appJs3.includes('active-chips')&&appJs3.includes('zaiqa-search-state')&&appJs3.includes('clearOneFilter'));
     check('v1453 filters clear does not clear search text',
       !/clearFilters=\(\)=>\{[^}]*state\.q=''/.test(appJs3));
-    check('v1453 vendor menu before map, back visible',
-      vendorFn.indexOf('Back to restaurants')<vendorFn.indexOf('<h3>Menu</h3>')
-      &&vendorFn.indexOf('<h3>Menu</h3>')<vendorFn.indexOf('Location &amp; map')
+    check('v1453 vendor back visible, map in top section',
+      vendorFn.indexOf('Back to restaurants')<vendorFn.indexOf('Location &amp; map')
       &&vendorFn.includes('vendor-back'));
     check('v1453 guest save explanation + return after login',
       appJs3.includes('zaiqa-after-login')&&appJs3.includes('you will come back here'));
@@ -2826,6 +2825,27 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       appJs3.includes("addEventListener('storage'")&&appJs3.includes('onchange="setTheme(this.value)"')
       &&css3.includes('#deliverCityText{max-width:180px')&&css3.includes('.narrow-page .panel{max-width:640px'));
   }
+  // v1.4.54 phone restaurant map on top like PC.
+  { const appJs4=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css4=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const vf=appJs4.slice(appJs4.indexOf('async function renderVendor'),appJs4.indexOf('window.loadVendorMap'));
+    check('v1454 map top: header -> map -> hours -> menu, not bottom',
+      vf.indexOf('sheet-head')<vf.indexOf('Location &amp; map')
+      &&vf.indexOf('Location &amp; map')<vf.indexOf('<h3>Opening hours</h3>')
+      &&vf.indexOf('<h3>Opening hours</h3>')<vf.indexOf('<h3>Menu</h3>')
+      &&vf.indexOf('Location &amp; map')<vf.indexOf('<h3>Reviews'));
+    check('v1454 map actions grouped under map once',
+      vf.includes('vendor-map-actions')
+      &&(vf.match(/Route from my location/g)||[]).length===2
+      &&(vf.match(/gpsRouteMap\(this\)/g)||[]).length===1
+      &&vf.indexOf('vendor-map-actions')>vf.indexOf('map-consent'));
+    check('v1454 compact phone map, clean menu flow',
+      css4.includes('@media(max-width:720px)')
+      &&css4.includes('.vendor-map-panel .map-wrap{min-height:230px')
+      &&css4.includes('.vendor-map-panel .map-wrap iframe{height:230px}')
+      &&css4.includes('.vendor-map-actions{display:grid;grid-template-columns:1fr 1fr'));
+  }
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
 process.exit(failures.length?1:0);
