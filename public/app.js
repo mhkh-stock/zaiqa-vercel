@@ -24,7 +24,7 @@ try{ const savedCart=JSON.parse(localStorage.getItem('zaiqa-cart')||'null');
 
 // ---- Professional account settings (v1.4.7): theme / language /
 // location persist on device for guests and in DB when signed in.
-const prefs={theme:'system',language:'en',location:true,notifications:true};
+const prefs={theme:'system',language:'en',location:true,notifications:true,ai:true};
 try{ prefs.theme=localStorage.getItem('zaiqa-theme')||'system';
   prefs.language=localStorage.getItem('zaiqa-language')||'en';
   prefs.location=localStorage.getItem('zaiqa-location')!=='off';
@@ -54,6 +54,7 @@ function syncPrefsFromUser(){ if(!me)return;
   if(me.language_preference)prefs.language=me.language_preference;
   if(me.location_enabled!==undefined)prefs.location=!!me.location_enabled;
   if(me.notifications_enabled!==undefined)prefs.notifications=!!me.notifications_enabled;
+  if(me.ai_enabled!==undefined)prefs.ai=!!me.ai_enabled;
   savePrefsLocal(); applyPrefs(); }
 applyPrefs();
 
@@ -745,7 +746,7 @@ async function render(){
     if(route==='offers') return await renderOffers(my);
     if(route==='download') return renderDownload();
     if(route==='saved') return await renderSaved(my);
-    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p>');
+    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register?role=manager">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p>');
     if(route==='contact') return renderContact();
     if(route==='privacy') return renderPrivacy();
     if(route==='terms') return renderTerms();
@@ -767,8 +768,23 @@ async function render(){
     paint(my, `<h1>Page not found</h1><div class="panel"><p>That page does not exist on Zaiqa. The link may be old or mistyped.</p><p><a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/offers" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Plans &amp; pricing</a></p><p class="muted">Need help? Email <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a>.</p></div>`);
   }catch(e){ paint(my, `<div class="err">${esc(e.message)}</div>`); }
 }
+let aiSearchInfo=null;
 async function loadVendors(over){
   const o=Object.assign({},state,over||{});
+  // Smart search understands Urdu/Roman Urdu intent (price, diet,
+  // halal, open, near) and ranks real menus. Offline or on any error
+  // it falls back to the normal cached search — never a dead end.
+  if(o.q&&offOnline){
+    try{
+      const j=await api('POST','/api/ai/search',{query:o.q,city:o.city||''});
+      if(!over) aiSearchInfo=j;
+      let list=(j.vendors||[]).map(normalizeVendor);
+      if(o.cat) list=list.filter(v=>v.category===o.cat);
+      if(!over) vendorsCache=list;
+      return list;
+    }catch(e){ /* fall through to normal search */ }
+  }
+  if(!over) aiSearchInfo=null;
   const params=new URLSearchParams();
   if(o.cat) params.set('category',o.cat);
   if(o.city) params.set('city',o.city);
@@ -778,6 +794,29 @@ async function loadVendors(over){
   if(!r.ok) throw new Error(j.error||'Could not load restaurants. Check your connection and try again.');
   const list=(j.vendors||[]).map(normalizeVendor); if(!over) vendorsCache=list; return list;
 }
+window.aiExampleSearch=(q)=>{ state.q=q; const s=document.getElementById('topSearch'); if(s)s.value=q; syncSearchClear(); goHome(); };
+window.aiReorder=async(vendorId,itemsJson)=>{
+  let items=[]; try{ items=JSON.parse(decodeURIComponent(itemsJson)); }catch(e){}
+  if(!items.length) return;
+  if(Object.keys(cart).length&&cartVendorId&&Number(cartVendorId)!==Number(vendorId)){
+    const vals=await openFormModal('Your cart has dishes from '+(cartVendorName||'another restaurant')+'. Reordering here clears that cart.',[],'Clear old cart and reorder');
+    if(!vals) return;
+    for(const k of Object.keys(cart)) delete cart[k];
+  }
+  try{
+    const j=await fetch('/api/vendors/'+vendorId).then(r=>r.json());
+    if(!j.vendor) throw new Error('Restaurant is not available right now.');
+    const v=normalizeVendor(j.vendor); window.__vendor=v; window.__menu=v.menu;
+    cartVendorId=v.id; cartVendorName=v.name||'';
+    let added=0;
+    for(const it of items){ const m=v.menu.find(x=>Number(x.id)===Number(it.menu_item_id)&&x.available);
+      if(m){ cart[m.id]=Math.min(20,(cart[m.id]||0)+Math.min(20,Number(it.qty)||1)); added++; } }
+    saveCart();
+    if(me&&me.role==='customer'&&prefs.ai) api('POST','/api/ai/event',{event_type:'reorder',vendor_id:v.id}).catch(()=>{});
+    showToast(added?('Added your last order from '+v.name+' — check the cart and order when ready.'):'Those dishes are unavailable right now.');
+    location.hash='#/cart';
+  }catch(e){ showToast(e.message); }
+};
 // Search state lives in the URL (#/?q=nihari&city=Lahore&cat=Desi) so
 // results are shareable, bookmarkable and survive back/forward + app
 // update restarts. replaceState avoids a hashchange render loop.
@@ -997,6 +1036,7 @@ function vendorCard(v, priceText, dishLine){
     <p class="vmeta">${ratingsLine(v)}</p>
     ${v._distanceKm!=null?`<p class="vmeta distance-line">◎ ${v._distanceApprox?'≈ ':''}${fmtKm(v._distanceKm)} away${v._distanceApprox?' (city centre)':''}</p>`:''}
     <p class="vmeta">${openLine}</p>
+    ${v.ai&&v.ai.why&&v.ai.why.length?`<p class="ai-why">✦ ${v.ai.why.map(esc).join(' · ')}</p>`:''}
     ${dishLine||''}
     <p class="vdesc">${esc((v.description||'').slice(0,110))}</p>
     <p><span class="price">${esc(priceText||'Prices on menu page')}</span> <span class="muted">· ${del}</span></p></div></div>`;
@@ -1037,6 +1077,13 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   if(seq!==homeSeq||my!==renderSeq) return;
   const list=await loadVendors();
   if(seq!==homeSeq||my!==renderSeq) return;
+  let aiHome=null;
+  if(!state.q&&offOnline){
+    try{ const hour=(new Date().getUTCHours()+5)%24;
+      aiHome=await api('GET','/api/ai/home?city='+encodeURIComponent(state.city||'')+'&hour='+hour);
+    }catch(e){ aiHome=null; }
+    if(seq!==homeSeq||my!==renderSeq) return;
+  }
   const sBusy=document.getElementById('topSearch'); if(sBusy)sBusy.removeAttribute('aria-busy');
   if(!state.cat&&!state.city&&!state.q) allVendorsCache=list;
   const q = state.q.toLowerCase();
@@ -1057,6 +1104,8 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   else if(sort==='reviews') shown.sort((a,b)=>b.v.ratings.count-a.v.ratings.count);
   else if(sort==='name') shown.sort((a,b)=>a.v.name.localeCompare(b.v.name));
   else if(sort==='distance') shown.sort((a,b)=>((a.v._distanceKm??Infinity)-(b.v._distanceKm??Infinity))||a.v.name.localeCompare(b.v.name));
+  else if(aiSearchInfo&&aiSearchInfo.intent&&aiSearchInfo.intent.near&&gpsFix)
+    shown.sort((a,b)=>((a.v._distanceKm??Infinity)-(b.v._distanceKm??Infinity))||a.v.name.localeCompare(b.v.name));
   const hasFilters=!!(state.cat||state.openOnly||state.sort);
   // Cross-city suggestion: nothing here, but the same search matches
   // elsewhere — say so and offer that city instead of a dead end.
@@ -1072,7 +1121,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   }
   const cards = shown.map(({v,d})=>{
     let dishLine='';
-    if(q){ const hit=d.dishes.find(di=>di.name.toLowerCase().includes(q)); if(hit) dishLine=`<p class="dish-match">Serves: ${esc(hit.name)} — PKR ${hit.price}</p>`; }
+    if(q){ const hit=d.dishes.find(di=>di.name.toLowerCase().includes(q))||d.dishes[0]; if(hit) dishLine=`<p class="dish-match">Serves: ${esc(hit.name)} — PKR ${hit.price}</p>`; }
     return vendorCard(v, d.priceText, dishLine);
   });
   const fast = shown.filter(({v})=>v.delivery_enabled);
@@ -1093,7 +1142,29 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" aria-label="${esc(aria)}" onclick="setCategory(decodeURIComponent('${encArg(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span>${countHtml}</button>`;
   }).join('');
   // Plans & pricing is public (#/offers); home only links to it.
+  const aiPanel=aiHome&&aiHome.recommendations&&aiHome.recommendations.length?`
+  <section class="ai-panel" aria-label="Zaiqa AI recommendations">
+    <div class="ai-head"><div><h2>✦ ${esc(aiHome.heading||'For you')}</h2>
+    <p class="muted">${esc(aiHome.explanation||'')}</p></div>
+    <span class="ai-badge">${aiHome.personal?'Personal · your data only':'Popular · cold start'}</span></div>
+    ${aiHome.reorder?`<div class="ai-reorder"><div><b>Order again from ${esc(aiHome.reorder.vendor_name)}</b>
+      <p class="muted">${aiHome.reorder.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')} · PKR ${Number(aiHome.reorder.total_pkr).toLocaleString()} at today's prices</p></div>
+      <button class="btn" type="button" onclick="aiReorder(${aiHome.reorder.vendor_id},'${encArg(JSON.stringify(aiHome.reorder.items))}')">Reorder</button></div>`:''}
+    <div class="hscroll ai-scroll">${aiHome.recommendations.map(v=>{const nv=normalizeVendor(v);
+      return vendorCard(nv,priceTextOf(nv),'');}).join('')}</div>
+    <p class="ai-note">Zaiqa AI learns only from real Zaiqa orders, reviews, saved places${me&&me.role==='customer'?' and your searches':''}. ${me&&me.role==='customer'?'<a href="#/account">AI settings / delete AI data</a>':'Log in for personal picks.'}</p>
+  </section>`:'';
+  const aiChips=!state.q?`<div class="ai-chips" aria-label="Smart search examples">
+    <span class="muted">Try smart search:</span>
+    ${['sasta chicken karahi','halal biryani under 800','sabzi under 500','meetha qareeb','nashta open now'].map(q=>`<button class="small ghost" type="button" onclick="aiExampleSearch(decodeURIComponent('${encArg(q)}'))">${esc(q)}</button>`).join('')}
+  </div>`:'';
+  const aiIntent=state.q&&aiSearchInfo&&aiSearchInfo.intent?`<div class="ai-intent" role="status">
+    <b>✦ Smart search</b> understood: ${aiSearchInfo.intent.understood.length?aiSearchInfo.intent.understood.map(x=>`<span class="ai-chip">${esc(x)}</span>`).join(' '):'your words'}
+    ${aiSearchInfo.intent.near&&!gpsFix?'<span class="muted">Tap location → Use my location for true distance sorting.</span>':''}
+    ${aiSearchInfo.exact_match?'':'<span class="muted">No exact match — closest places shown.</span>'}
+  </div>`:'';
   paint(my, `
+  ${aiPanel}${aiChips}${aiIntent}
   <div class="section-head"><h2>Categories</h2><button class="see-all" type="button" onclick="setCategory('')">See All</button></div>
   <div class="cat-row">${catRow}</div>
   ${fast.length?`<div class="section-head"><h2>Delivery available</h2></div><div class="hscroll">${fastCards.join('')}</div>`:''}
@@ -1201,7 +1272,7 @@ function renderCartBar(){
   else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
   const cartItems=(window.__menu||[]).filter(m=>cart[m.id]).map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartRemove(${m.id})">Remove</button></span></div>`).join('');
   bar.innerHTML=`<div style="flex:1;min-width:260px"><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = <b>PKR '+(total+fee)+'</b>':''}</b>
-  <div class="cart-lines">${cartItems}</div>
+  <div class="cart-lines">${cartItems}</div><div id="aiCartBox" class="ai-cart" aria-live="polite"></div>
   ${block?'':`<br><span class="muted">You\'ll finish your order with the restaurant on WhatsApp and pay them directly.</span>`}
   ${block}
   ${block?'':`<div style="display:grid;gap:6px;margin-top:8px">
@@ -1216,6 +1287,25 @@ function renderCartBar(){
   ${block?'':`<button class="btn" id="ordBtn" onclick="placeWhatsAppOrder()">${offOnline?'Order on WhatsApp':'📴 Save order draft — send when online'}</button>`}
   <button class="small ghost" onclick="cartClear()">Clear</button>`;
   bar.hidden=false;
+  loadAiCart(v);
+}
+let aiCartSeq=0;
+async function loadAiCart(v){
+  const box=document.getElementById('aiCartBox'); if(!box||!v||v.is_sample||!offOnline) return;
+  const seq=++aiCartSeq;
+  const items=Object.entries(cart).map(([id,qty])=>({menu_item_id:Number(id),qty}));
+  if(!items.length) return;
+  let distanceKm=null;
+  if(gpsFix&&v.latitude!=null&&v.longitude!=null)
+    distanceKm=Math.round(haversineKm(gpsFix.lat,gpsFix.lng,Number(v.latitude),Number(v.longitude))*2)/2;
+  try{
+    const j=await api('POST','/api/ai/cart',{vendor_id:v.id,items,distance_km:distanceKm});
+    if(seq!==aiCartSeq) return;
+    const eta=j.eta?`<p class="ai-eta"><b>✦ ETA ${j.eta.eta_min}–${j.eta.eta_max} min</b> <span class="muted">(${esc(j.eta.confidence)} confidence · ${esc(j.eta.basis)}. ${esc(j.eta.note)})</span></p>`:'';
+    const adds=(j.add_ons||[]).length?`<p class="ai-add-title"><b>Complete your meal</b> <span class="muted">from real orders here</span></p>
+      <div class="ai-add-row">${j.add_ons.map(m=>`<button class="ai-add" type="button" onclick="cartAdd(${m.id},1)"><b>+ ${esc(m.name)}</b><span>PKR ${m.price_pkr} · ${esc(m.why)}</span></button>`).join('')}</div>`:'';
+    box.innerHTML=eta+adds;
+  }catch(e){ /* cart works without AI */ }
 }
 window.gpsFillPin=async(btn)=>{
   const form=btn.closest('form'); const note=form?form.querySelector('.gps-fill-note'):null;
@@ -1409,6 +1499,8 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
+  if(me&&me.role==='customer'&&prefs.ai&&offOnline)
+    api('POST','/api/ai/event',{event_type:'view',vendor_id:v.id}).catch(()=>{});
   const cartElsewhere=Object.keys(cart).length&&cartVendorId&&Number(cartVendorId)!==Number(v.id);
   if(!Object.keys(cart).length){ cartVendorId=v.id; cartVendorName=v.name||''; saveCart(); }
   const img=v.primary_image_url||FALLBACK_IMG;
@@ -1529,7 +1621,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   // registering. Buying still needs a restaurant (manager) account.
   const plansJ=await fetchPlans();
   const plans = plansJ&&plansJ.plans && Object.keys(plansJ.plans).length ? plansJ.plans : null;
-  if(!plans){ paint(my, `<h1>Plans &amp; pricing</h1><p class="muted">No plans are published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/register">Register — I own a restaurant</a></p>`); return; }
+  if(!plans){ paint(my, `<h1>Plans &amp; pricing</h1><p class="muted">No plans are published right now. Please contact the Zaiqa team.</p><p><a class="btn" href="#/register?role=manager">Register — I own a restaurant</a></p>`); return; }
   const methods = plansJ&&Array.isArray(plansJ.methods) ? plansJ.methods : [];
   const dealTaglines={Basic:'LIST YOUR PLACE, START SMALL',Premium:'STAND OUT IN THE DIRECTORY',Featured:'TOP SPOT IN THE DIRECTORY'};
   const cta=!me?{href:'#/register',label:'Register restaurant'}
@@ -1543,7 +1635,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
     <li><b>1 · Register — “I own a restaurant”</b><span>Same easy Register as customers: name, email, password + emailed code. Then add your restaurant from your Profile.</span></li>
     <li><b>2 · Choose a plan &amp; pay</b><span>${esc(methods.join(' · '))} — submit the payment reference/proof from your dashboard.</span></li>
     <li><b>3 · We approve</b><span>Admin verifies payment and approves your restaurant; your plan starts and your listing goes public.</span></li>
-  </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/account">Open your Profile</a>':'<a class="btn" href="#/register">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Login</a>'}</p></div>`);
+  </ul><p>${me&&me.role==='manager'?'<a class="btn" href="#/account">Open your Profile</a>':'<a class="btn" href="#/register?role=manager">Register — I own a restaurant</a> <a class="btn" href="#/login" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Login</a>'}</p></div>`);
 }
 function renderAccount(){
   if(!me){ app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in to see your own account, orders, saved places and settings.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
@@ -1683,7 +1775,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   const lineHtml=lines.map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartPageQty(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartPageQty(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartPageRemove(${m.id})">Remove</button></span></div>`).join('');
   paint(my, `<h1>Your cart</h1>${offlinePanel()}
   <div class="panel"><h3><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
-  <div class="cart-lines">${lineHtml}</div>
+  <div class="cart-lines">${lineHtml}</div><div id="aiCartBox" class="ai-cart" aria-live="polite"></div>
   <p><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = PKR '+(total+fee):''}</b></p>
   ${block}
   ${block?'':`<h3>Checkout</h3>
@@ -1701,6 +1793,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   <p><a class="small ghost" href="#/vendor/${v.id}">Continue shopping</a>
   <a class="small ghost" href="#/track">Track order</a>
   <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
+  loadAiCart(v);
 }
 function renderTrack(){
   const snapT=offSnapshot(); const privT=offPrivateData();
@@ -1868,7 +1961,7 @@ window.doLoginVerify=async(e,email)=>{ e.preventDefault();
   try{ const j=await api('POST','/api/auth/login-verify',{email,code:e.target.code.value}); csrfToken=j.csrf_token||csrfToken; loginCreds=null;
     location.hash='#/account';
   }catch(err){ alert(err.message); } };
-async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_codes_available;
+async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false;
   app.innerHTML=`<h1>Forgot password</h1><div class="panel"><form onsubmit="doForgot(event)">
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
   <button class="btn" style="margin-top:10px">Email me a reset link</button><span id="fpMsg" class="muted"></span></form>
@@ -1895,33 +1988,34 @@ window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelec
     document.getElementById('rpMsg').innerHTML=' ✓ '+esc(j.note||'Password reset.')+' <a href="#/login">Log in</a>'; f.reset();
   }catch(err){ document.getElementById('rpMsg').textContent=' ✗ '+err.message; }
   finally{ btn.disabled=false; } };
-async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=!health.email_codes_available;
+async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false; const wantManager=/[?&]role=manager/.test(location.hash);
   app.innerHTML=`<h1>Register</h1>${offlinePanel()}${signedInNotice()}${offOnline?'':'<p class="err">📴 Register needs internet and an emailed code. Guests can browse saved restaurants, menus and plans offline meanwhile.</p>'}
   <div class="panel"><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--card);color:var(--green-dark);border:2px solid var(--green)" onclick="regChoice('manager')">I own a restaurant</button></p>
-  <p class="muted" id="regChoiceHelp">Customer account — order food, save places, track orders.</p>
+  <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Profile shows: 1 Add restaurant · 2 Choose plan · 3 Pay admin · 4 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
   <p class="muted">Restaurant owner? First see <a href="#/offers">Plans &amp; pricing</a> (live prices, no account needed).</p>
-  <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="customer">
+  <form onsubmit="doRegister(event)"><input type="hidden" name="role" id="regRole" value="${wantManager?'manager':'customer'}">
   ${paused?'<p class="err">New registration is paused right now. Existing accounts can still log in.</p>':'<p class="muted">We\'ll email you a verification code — same easy steps for customers and restaurant owners.</p>'}
-  <label>Name</label><input name="name" required autocomplete="name">
-  <label>Email</label><input name="email" type="email" required placeholder="you@example.com" autocomplete="email">
-  <label>Password (8+ characters)</label><input name="password" type="password" required autocomplete="new-password" minlength="8">
-  <button class="btn" style="margin-top:10px" id="regSubmit">Register — Order food</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
+  <label for="regName">Name</label><input id="regName" name="name" required autocomplete="name">
+  <label for="regEmail">Email</label><input id="regEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+  <label for="regPassword">Password (8+ characters)</label><input id="regPassword" name="password" type="password" required autocomplete="new-password" minlength="8" maxlength="128">
+  <button class="btn" style="margin-top:10px" id="regSubmit">${wantManager?'Register — I own a restaurant':'Register — Order food'}</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
   <p class="muted">Already registered but not verified yet? <a href="#" onclick="document.getElementById('verifyPanel').hidden=false;document.getElementById('verifyPanel').scrollIntoView({behavior:'smooth',block:'center'});return false">Verify your account / resend code</a></p>
   <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
   <label>Email used at registration</label><input name="identifier" required>
   <label>6-digit code</label><input name="code" required>
   <button class="btn" style="margin-top:10px">Verify</button><span id="vMsg" class="muted"></span></form>
   <p class="muted">Didn't get the code? <a href="#" onclick="doRequestCode();return false">Send a new one</a></p></div>
-  <div class="panel"><h3>Staff — invited by your manager?</h3><p class="muted">Staff do not register here. Your manager/admin invites you and emails a setup code — activate it here, then log in normally. Your Staff dashboard will be inside your Profile.</p>
+  <div class="panel"><h3>Invited by Zaiqa or your manager?</h3><p class="muted">Managers, staff and customers invited by admin/manager: activate your emailed setup code here and set your own password — no password was set for you. Then log in normally; your dashboard is inside your Profile.</p>
   <form onsubmit="doManagerSetup(event)">
   <label>Email</label><input name="email" type="email" required>
   <label>Setup code (6 digits, from the email)</label><input name="code" required>
   <label>Your new password (8+ characters)</label><input name="password" type="password" required>
-  <button class="btn" style="margin-top:10px">Activate staff account</button><span id="msMsg" class="muted"></span></form>
+  <button class="btn" style="margin-top:10px">Activate my account</button><span id="msMsg" class="muted"></span></form>
   <p class="muted">Setup code expired or never arrived? <a href="#" onclick="doResendSetupCode(this);return false">Send a new setup code</a></p></div>
   <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. Your Profile shows only your own dashboard.</p>`;
+  if(wantManager) regChoice('manager');
 }
 window.regChoice=(role)=>{
   document.getElementById('regRole').value=role;
@@ -1989,7 +2083,7 @@ window.dashGo = (k)=>{ dashAdmin = k; if(adminData) paintAdmin(); };
 window.dashMgrGo = (k)=>{ dashMgr = k; if(mgrData) paintManager(); };
 
 async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
-  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). Your Profile will show your restaurant dashboard and next steps.</p><p>New restaurant owner? <a href="#/register">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
+  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Login</h1><div class="panel"><p>Log in with your email and password (internet needed — dashboards are never shown from a saved copy). Your Profile will show your restaurant dashboard and next steps.</p><p>New restaurant owner? <a href="#/register?role=manager">Register — “I own a restaurant”</a>.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/register" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">Register</a></p></div>'; return; }
   if(me.role==='staff'){
     const j0=await api('GET','/api/manager/vendors').catch(e=>({error:e.message}));
     if(j0.error){ paint(my, `<div class="err">${esc(j0.error)}</div>`); return; }
@@ -2269,10 +2363,9 @@ function paintAdmin(){
     const manage=`<button class="manage-item" onclick="adminAssign(${v.id})">Assign manager</button><button class="manage-item" onclick="adminAssignStaff(${v.id})">Assign staff</button>${sample?'':plans.plans.some(p=>Number(p.published))?`<button class="manage-item" onclick="adminAssignPlan(${v.id})">Assign plan</button>`:`<button class="manage-item" disabled title="Publish a plan in the Plans tab first">Assign plan (publish a plan first)</button>`}<button class="manage-item" ${v.halal_verified?'disabled':''} onclick="adminVerifyHalal(${v.id})">${v.halal_verified?'Halal verified ✓':'Verify halal'}</button>${sample?`<button class="manage-item" onclick="adminMarkReal(${v.id})">Mark as real</button>`:''}<button class="manage-item" onclick="adminEmergencyEdit(${v.id})">Rename (emergency)</button>`;
     return `<tr><td><span class="cell-main">${esc(v.name)}</span>${sample?'<br>'+statusBadge('sample'):''}</td><td>${esc(v.city)}</td><td>${statusBadge(v.status)}</td><td>${sample?'<span class="cell-main">No plan needed</span><br><span class="muted">Public exception · ordering off</span>':esc(v.subscription_plan||'No plan')+(v.subscription_expires_at?'<br><span class="muted">until '+esc(v.subscription_expires_at.slice(0,10))+'</span>':'')+(v.subscription_pending_days?'<br><span class="muted">'+v.subscription_pending_days+' paid day(s) banked</span>':'')+'<br><span class="muted">'+(v.is_public?'Public':'Not public')+'</span>'}</td><td>${v.manager_id?('Manager #'+v.manager_id):'<span class="muted">Unassigned</span>'}</td><td class="actions-cell">${actionRow(primary,manage)}</td></tr>`;}).join('')}</tbody></table></div>
   <p class="muted">Rename (emergency) needs a safety reason (5+ characters).</p></div>`,
-  managers:`<div class="panel"><h3>Create an account</h3><p class="muted">Create manager, staff or customer accounts directly with a password — no email code needed. Staff can be assigned to a vendor ID; a manager assigned to a vendor ID becomes its manager.</p>
+  managers:`<div class="panel"><h3>Create an account</h3><p class="muted">Create manager, staff or customer accounts with name + email only — no password needed. A setup code is emailed and they set their own password on the Register page. Staff can be assigned to a vendor ID; a manager assigned to a vendor ID becomes its manager.</p>
   <form onsubmit="adminCreateAccount(event)"><div class="row"><div><label>Role</label><select name="role"><option value="manager">Manager</option><option value="staff">Staff</option><option value="customer">Customer</option></select></div>
   <div><label>Name</label><input name="name" required></div><div><label>Email</label><input name="email" type="email" required></div>
-  <div><label>Password (8+ characters)</label><input name="password" type="password" autocomplete="new-password" minlength="8" required></div>
   <div><label>Vendor ID (optional)</label><input name="vendor_id" type="number" min="1"></div></div>
   <button class="btn" style="margin-top:10px">Create account</button><span id="cmMsg" class="muted"></span></form></div>
   <div class="panel"><h3>Users</h3><p class="muted">Suspend = deactivate (sign-in blocked, sessions revoked). Delete removes the account; a manager's listings stay, unassigned and offline. Password reset is by the user via Forgot password.</p><label>Search accounts</label><input id="acctSearch" placeholder="name, email or role" oninput="document.querySelectorAll('[data-acct]').forEach(el=>el.style.display=el.dataset.acct.toLowerCase().includes(this.value.toLowerCase())?'':'none')">${users.users.map(u=>`<div class="dash-row" data-acct="${esc(u.name+' '+u.email+' '+u.role)}"><span class="dash-row-main"><span class="cell-main">${esc(u.name)}</span> <span class="muted">#${u.id} · ${esc(u.email||u.phone||'')} · ${esc(u.role)}</span> ${statusBadge(u.status)}</span>${u.role!=='owner'?actionRow(u.status==='suspended'?`<button class="small primary" onclick="adminUser(${u.id},'activate')">Activate</button>`:`<button class="small danger-ghost" onclick="adminUser(${u.id},'suspend')">Suspend</button>`,`<button class="manage-item danger-item" onclick="adminDeleteUser(${u.id})">Delete account</button>`):''}</div>`).join('')}</div>
@@ -2343,7 +2436,7 @@ function paintAdmin(){
     window.adminEmergencyEdit=async(id)=>{ const vals=await openFormModal('Emergency rename', [{key:'reason', label:'Safety reason (5+ characters, required)', type:'textarea', required:true}, {key:'name', label:'New vendor name', type:'text', required:true}], 'Save edit'); if(!vals) return; if(vals.reason.trim().length<5){ alert('Safety reason must be 5+ characters.'); return; } try{ await api('PATCH','/api/manager/vendors/'+id,{name:vals.name}); renderAdmin(); }catch(e){ alert(e.message); } };
   window.adminCreateAccount=async(e)=>{ e.preventDefault(); const f=e.target;
     try{ const j=await api('POST','/api/admin/accounts',{role:f.role.value,name:f.name.value,email:f.email.value,
-        password:f.password.value,vendor_id:f.vendor_id.value?Number(f.vendor_id.value):null});
+        vendor_id:f.vendor_id.value?Number(f.vendor_id.value):null});
       f.reset(); await renderAdmin();
       const el=document.getElementById('cmMsg'); if(el) el.textContent=' ✓ '+(j.note||'Account created.'); }
     catch(err){ const el=document.getElementById('cmMsg'); if(el) el.textContent=' ✗ '+err.message; } };

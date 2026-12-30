@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.30",
+  "version": "1.4.31",
   "buildDate": "2026-12-30",
-  "notes": "Hero fixed: full-cover food photo with headline, subtitle and Browse button clearly visible on PC and phone."
+  "notes": "Registration fixed: restaurant owners self-register easily, customer form consistent, admin creates accounts with emailed setup code — no password needed."
 }

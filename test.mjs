@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.30'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.31'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.30',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.31',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -685,6 +685,16 @@ async function handlerTests(){
     check('v144 draft plan not public/buyable list',!r.data.plans.some(x=>x.name==='ChainPlan'),r.data);
     r=await owner.req('PATCH','/api/admin/plans/'+chainPlanId,{published:true,description:'chain live'});
     check('v144 admin publishes plan',r.status===200,r.data);
+    // v1.4.31 admin creates manager with NO password: setup code emailed,
+    // manager sets own password, then signs in.
+    r=await owner.req('POST','/api/admin/accounts',{role:'manager',name:'Invite Mgr',email:'invite-mgr@restaurant.pk'});
+    check('v1431 admin create manager no password setup code',r.status===201&&r.data.setup_pending===true&&!!r.data.dev_code,r.data);
+    const inviteCode=r.data.dev_code; const im=client(handler);
+    r=await im.req('POST','/api/auth/manager-setup',{email:'invite-mgr@restaurant.pk',code:inviteCode,password:'invite-manager-123'});
+    check('v1431 invited manager sets own password',r.status===200,r.data);
+    r=await im.req('POST','/api/auth/login',{email:'invite-mgr@restaurant.pk',password:'invite-manager-123'});
+    r=await im.req('POST','/api/auth/login-verify',{email:'invite-mgr@restaurant.pk',code:r.data.dev_code});
+    check('v1431 invited manager signs in',r.status===200&&r.data.user.role==='manager',r.data);
     const cm=client(handler);
     r=await owner.req('POST','/api/admin/accounts',{role:'manager',name:'Chain Mgr',email:'chain-mgr@restaurant.pk',password:'chainmanager123'});
     check('v144 admin hires manager',r.status===201,r.data); const cmId=r.data.id;
@@ -1274,11 +1284,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.30',version.version==='1.4.30'&&pkg.version==='1.4.30');
+  check('version in sync 1.4.31',version.version==='1.4.31'&&pkg.version==='1.4.31');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.30"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.31"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1512,7 +1522,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.8 register choice Order food / I own a restaurant, no admin option',appJs.includes('>Order food</button>')&&appJs.includes('>I own a restaurant</button>')&&appJs.includes("'/api/auth/register-manager'")&&!appJs.includes('Register as admin')&&!appJs.includes('>Admin</button>'));
   check('v1.4.8 one Login routes all roles to Profile',appJs.includes("location.hash='#/account'; // one simple Login for all")&&!appJs.includes("j.user.role==='owner' ? '#/admin'"));
   check('v1.4.8 manager onboarding checklist EN+Urdu in Profile',appJs.includes('Your restaurant — next steps')&&appJs.includes('loadOnboarding')&&appJs.includes('/api/manager/onboarding')&&appJs.includes('ریسٹورنٹ شامل کریں'));
-  check('v1.4.8 staff invite-only copy + manager self-register backend',appJs.includes('Staff do not register here')&&coreJs.includes('MANAGER_SELF_REGISTER = true')&&coreJs.includes('manager_registered'));
+  check('v1431 register manager deep-link + health fail-open + admin no-password UI',appJs.includes('#/register?role=manager')&&appJs.includes('health.email_codes_available===false')&&appJs.includes('no password needed')&&!appJs.includes('Create manager, staff or customer accounts directly with a password'));
+  check('v1.4.8 staff invite-only copy + manager self-register backend',appJs.includes('Invited by Zaiqa or your manager?')&&coreJs.includes('MANAGER_SELF_REGISTER = true')&&coreJs.includes('manager_registered'));
   check('v1.4.9 public Plans page + links home/footer/register',appJs.includes('Plans &amp; pricing')&&appJs.includes('Live prices for restaurants')&&!appJs.includes('Plans are only for restaurant managers')&&indexHtml147.includes('#/offers')&&appJs.includes('Own a restaurant?')&&appJs.includes('no account needed'));
   check('v1.4.9 admin/dialog contrast both themes',styles147.includes('.dash-main .panel,.dash-main .card{background:var(--card);color:var(--ink)')&&styles147.includes('#zqModal>div,.zq-modal-card{background:var(--card) !important;color:var(--ink) !important}')&&appJs.includes("background:var(--card);color:var(--ink);border-radius:16px"));
   check('v1.4.9 search relevance + test hide backend',coreJs.includes('relevance[v.id]>=90')&&coreJs.includes('isTestVendor')&&appJs.includes('resultCount'));
@@ -1539,7 +1550,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     seq(login,['${codeCopy}','<label>Email</label>','<label>Password</label>','Forgot your password?','Register here']));
   const register=appJs.slice(appJs.indexOf('async function renderRegister()'),appJs.indexOf('window.regChoice='));
   check('v1.4.10 register note+fields order, verify before staff',
-    seq(register,['New registration is paused','<label>Name</label>','<label>Email</label>','<label>Password (8+ characters)</label>','id="verifyPanel"','Staff — invited by your manager?']));
+    seq(register,['New registration is paused','<label for="regName">Name</label>','<label for="regEmail">Email</label>','<label for="regPassword">Password (8+ characters)</label>','id="verifyPanel"','Invited by Zaiqa or your manager?']));
   check('v1.4.10 vendor call before contact, share before report',
     seq(appJs,['class="call"','✉ Contact Zaiqa'])&&seq(appJs,['shareVendor(${v.id})','reportListing(${v.id}']));
   check('v1.4.10 review rating order matches rating cards',
