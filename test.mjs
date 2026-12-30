@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.69'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.70'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.69',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.70',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.69',version.version==='1.4.69'&&pkg.version==='1.4.69');
+  check('version in sync 1.4.70',version.version==='1.4.70'&&pkg.version==='1.4.70');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.69"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.70"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1631,6 +1631,13 @@ async function aiTests(){
   check('v1432 sasta karahi in city closest first',r.status===200&&r.data.count>0&&r.data.vendors[0].city==='Peshawar',r.data);
   r=await anon.req('POST','/api/ai/search',{query:'sasta karahi',city:'Quetta'});
   check('v1432 sasta karahi empty city falls back everywhere',r.status===200&&r.data.count>0&&r.data.closest_match===true,r.data);
+  // v1.4.70 QA: halal hard filter, nonsense no-results, Popular city
+  r=await anon.req('POST','/api/ai/search',{query:'halal nihari',city:''});
+  check('v1470 halal search never shows unverified closest',r.status===200&&r.data.vendors.every(v=>v.halal_verified||v.halal_declared),r.data);
+  r=await anon.req('POST','/api/ai/search',{query:'xyzabc qwerty',city:''});
+  check('v1470 nonsense search honest no results',r.status===200&&r.data.count===0&&r.data.vendors.length===0&&r.data.closest_match===false&&/No restaurants match/.test(r.data.note),r.data);
+  r=await anon.req('GET','/api/ai/home?city=Peshawar&hour=20');
+  check('v1470 popular respects chosen city',r.status===200&&r.data.recommendations.length>0&&r.data.recommendations.every(v=>v.city==='Peshawar')&&/Peshawar/.test(r.data.heading),r.data);
   r=await anon.req('POST','/api/ai/event',{event_type:'view',vendor_id:2});
   check('v1431 guest event not recorded',r.status===200&&r.data.recorded===false&&(await store.list('ai_events')).length===0,r.data);
   for(const p of ['/api/manager/ai?vendor_id=2','/api/admin/ai','/api/ai/settings']){
@@ -3181,6 +3188,30 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&appJs19.includes('Open turn-by-turn route')
       &&appJs19.includes('Open in OpenStreetMap')&&appJs19.includes('Route from my location')
       &&css19.includes('v1.4.69 OpenStreetMap real map'));
+  }
+
+  // v1.4.70 QA static: offers contrast, stale theme/filters/banner,
+  // vendor scroll top, admin accounts/messages, truncation/sort/empty.
+  { const appJs20=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css20=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const upd20=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
+    const core20=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+    const tail20=css20.slice(css20.indexOf('v1.4.70 QA fixes'));
+    check('v1470 offers contrast photo static + solid CTA',
+      tail20.includes('.deal-card img{position:static')&&tail20.includes('.deal-card .claim-btn{background:#0b5a2a'));
+    check('v1470 stale theme sync once + filters clear + banner hide',
+      appJs20.includes('prefsSyncedFor')&&appJs20.includes('clearSearchAndFilters')
+      &&appJs20.includes('offOnline=true; renderOfflineBanner()')
+      &&upd20.includes('hideBanner(); dismissedVersion = null;'));
+    check('v1470 vendor scroll top + sort label + empty search feedback',
+      appJs20.includes("window.scrollTo({top:0,behavior:'instant'})")
+      &&appJs20.includes("rating:'Top rated'")
+      &&appJs20.includes('Type a restaurant or dish first'));
+    check('v1470 admin accounts empty/search + messages actions',
+      appJs20.includes('acctEmpty')&&appJs20.includes('adminDeleteContact')
+      &&appJs20.includes('Reply by email')&&core20.includes('contact_deleted'));
+    check('v1470 truncation city full + sort select width',
+      tail20.includes('#deliverCityText{max-width:none')&&tail20.includes('.filter-bar .filter-select{min-width:168px'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

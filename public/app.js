@@ -49,7 +49,7 @@ function closeThemeMenu(focusBack){ const menu=document.getElementById('themeMen
   const btn=document.getElementById('themeBtn');
   if(btn){ btn.setAttribute('aria-expanded','false'); if(focusBack) btn.focus(); } }
 window.setTheme=(value)=>{ if(!['light','dark','system'].includes(value)) return;
-  prefs.theme=value; savePrefsLocal(); applyTheme(); closeThemeMenu(true);
+  prefs.theme=value; if(me)prefsSyncedFor=String(me.id||me.email||''); savePrefsLocal(); applyTheme(); closeThemeMenu(true);
   if(me&&meServerVerified){ me.theme_preference=value;
     api('PATCH','/api/auth/profile',{theme_preference:value}).catch(()=>{ /* device choice stays saved; account sync retries next Settings save */ }); } };
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
@@ -91,7 +91,10 @@ function savePrefsLocal(){ try{ localStorage.setItem('zaiqa-theme',prefs.theme);
   localStorage.setItem('zaiqa-language',prefs.language);
   localStorage.setItem('zaiqa-location',prefs.location?'on':'off');
   localStorage.setItem('zaiqa-notifications',prefs.notifications?'on':'off'); }catch(e){} }
-function syncPrefsFromUser(){ if(!me)return;
+let prefsSyncedFor=null;
+function syncPrefsFromUser(force){ if(!me)return;
+  const key=String(me.id||me.email||'');
+  if(!force&&prefsSyncedFor===key)return; prefsSyncedFor=key;
   if(me.theme_preference)prefs.theme=me.theme_preference;
   if(me.language_preference)prefs.language=me.language_preference;
   if(me.location_enabled!==undefined)prefs.location=!!me.location_enabled;
@@ -388,7 +391,8 @@ window.fetch = async function(input, init){
         if(cached) return offJsonResponse(cached);
         return res;
       }
-      if(res.ok){ res.clone().json().then(j=>offRememberGet(path,url.searchParams,j)).catch(()=>{}); }
+      if(res.ok){ if(!offOnline){ offOnline=true; renderOfflineBanner(); }
+        res.clone().json().then(j=>offRememberGet(path,url.searchParams,j)).catch(()=>{}); }
       return res;
     }catch(e){
       offOnline=false; renderOfflineBanner();
@@ -1204,10 +1208,13 @@ window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ 
 function goHome(){ syncSearchUrl(); if((location.hash.replace(/^#\//,'')||'').split('?')[0]===''){ renderHome(); } else { location.hash='#/'+searchQueryString(); } }
 // Clearing search/filters keeps the chosen city: city is a location
 // preference, not part of the search the user is clearing.
-window.clearSearch=()=>{ state.q=''; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); goHome(); };
+window.clearSearch=()=>{ state.q=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
 window.clearFilters=()=>{ state.cat=''; state.openOnly=false; state.sort=''; persistSearchState(); goHome(); };
+window.clearSearchAndFilters=()=>{ state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
 window.clearOneFilter=(kind)=>{ if(kind==='cat')state.cat=''; if(kind==='open')state.openOnly=false; if(kind==='sort')state.sort=''; if(kind==='city'){state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} const ct=document.getElementById('deliverCityText'); if(ct)ct.textContent='All Pakistan';} persistSearchState(); goHome(); };
-window.applyFilters=()=>{ const s=document.getElementById('topSearch'); state.q=s?s.value.trim():''; if(s)s.setAttribute('aria-busy','true'); scrollToResults=true;
+window.applyFilters=()=>{ const s=document.getElementById('topSearch'); const typed=s?s.value.trim():'';
+  if(!typed&&!state.q){ showToast('Type a restaurant or dish first — for example karahi, biryani or nihari.'); if(s)s.focus(); return; }
+  state.q=typed; if(s)s.setAttribute('aria-busy','true'); scrollToResults=true;
   // Search results live on the home page: from any other page, go home
   // through the route instead of painting home content under a vendor URL
   // (which also left the page stuck when the URL never changed).
@@ -1384,7 +1391,7 @@ function vendorCard(v, priceText, dishLine){
     <p class="vmeta">${openLine}</p>
     ${v.ai&&v.ai.why&&v.ai.why.length?`<p class="ai-why">✦ ${v.ai.why.map(esc).join(' · ')}</p>`:''}
     ${dishLine||''}
-    <p class="vdesc">${esc((v.description||'').slice(0,110))}</p>
+    <p class="vdesc">${esc((v.description||'').slice(0,110))}${(v.description||'').length>110?'…':''}</p>
     <p><span class="price">${esc(priceText||'Prices on menu page')}</span> <span class="muted">· ${del}</span></p></div></div>`;
 }
 
@@ -1598,9 +1605,9 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
       <option value="distance"${sort==='distance'?' selected':''}>Nearest (GPS)</option>
     </select></div></div>
-  ${(state.q||state.cat||state.openOnly||state.sort||state.city)?`<div class="active-chips" aria-label="Active search and filters">${state.q?`<button type="button" class="active-chip" onclick="clearSearch()">Search: ${esc(state.q)} ×</button>`:''}${state.cat?`<button type="button" class="active-chip" onclick="clearOneFilter('cat')">${esc(state.cat)} ×</button>`:''}${state.openOnly?`<button type="button" class="active-chip" onclick="clearOneFilter('open')">Open now ×</button>`:''}${state.sort?`<button type="button" class="active-chip" onclick="clearOneFilter('sort')">Sort: ${esc(state.sort)} ×</button>`:''}${state.city?`<button type="button" class="active-chip" onclick="clearOneFilter('city')">${esc(state.city)} ×</button>`:''}</div>`:''}
+  ${(state.q||state.cat||state.openOnly||state.sort||state.city)?`<div class="active-chips" aria-label="Active search and filters">${state.q?`<button type="button" class="active-chip" onclick="clearSearch()">Search: ${esc(state.q)} ×</button>`:''}${state.cat?`<button type="button" class="active-chip" onclick="clearOneFilter('cat')">${esc(state.cat)} ×</button>`:''}${state.openOnly?`<button type="button" class="active-chip" onclick="clearOneFilter('open')">Open now ×</button>`:''}${state.sort?`<button type="button" class="active-chip" onclick="clearOneFilter('sort')">Sort: ${esc({rating:'Top rated',reviews:'Most reviewed',name:'Name A–Z',distance:'Nearest (GPS)'}[state.sort]||state.sort)} ×</button>`:''}${state.city?`<button type="button" class="active-chip" onclick="clearOneFilter('city')">${esc(state.city)} ×</button>`:''}</div>`:''}
   ${crossCity}
-  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel empty-state"><h3>No restaurants match yet</h3><p class="muted">Nothing matches${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} with these filters. Try one step wider — or use the filter bar above to widen the results:</p><p>${state.q?'<button class="btn" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="btn" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.city?'<button class="btn" type="button" onclick="clearOneFilter(\'city\')">Search all Pakistan</button>':'<a class="btn" href="#/offers">Own a restaurant? List it</a>'}</p></div>`}</div>
+  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel empty-state"><h3>No restaurants match yet</h3><p class="muted">Nothing matches${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} with these filters. Try one step wider — or use the filter bar above to widen the results:</p><p>${state.q?'<button class="btn" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="btn" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.q&&hasFilters?'<button class="btn" type="button" onclick="clearSearchAndFilters()">Clear search + filters</button> ':''}${state.city?'<button class="btn" type="button" onclick="clearOneFilter(\'city\')">Search all Pakistan</button>':'<a class="btn" href="#/offers">Own a restaurant? List it</a>'}</p></div>`}</div>
   ${homeFooter()}
 `);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
@@ -2031,6 +2038,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <p class="muted">Only customers with a delivered order from this restaurant can review — this keeps feedback real.</p>
     <button class="btn" style="margin-top:10px">Submit review</button><span id="revMsg" class="muted"></span></form>`}</div>`);
   renderCartBar();
+  if(!/[?&](order|review|dish|payment)=/.test(location.hash)) window.scrollTo({top:0,behavior:'instant'});
 }
 
 /* v1.4.69 map: OpenStreetMap keyless embed (Google unreachable on
@@ -2255,7 +2263,7 @@ window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
     language_preference:f.language_preference.value,
     location_enabled:!!f.location_enabled.checked,notifications_enabled:!!f.notifications_enabled.checked,
     ai_enabled:!!f.ai_enabled.checked};
-  try{ const j=await api('PATCH','/api/auth/profile',body); me=j.user; syncPrefsFromUser();
+  try{ const j=await api('PATCH','/api/auth/profile',body); me=j.user; syncPrefsFromUser(true);
     document.getElementById('profMsg').textContent=' ✓ Settings saved.';
     if(!prefs.location) render(); }
   catch(err){ document.getElementById('profMsg').textContent=' ✗ '+err.message; } };
@@ -3081,7 +3089,7 @@ function paintAdmin(){
   <div><label>Name</label><input name="name" required></div><div><label>Email</label><input name="email" type="email" required></div>
   <div><label>Vendor ID (optional)</label><input name="vendor_id" type="number" min="1"></div></div>
   <button class="btn" style="margin-top:10px">Create account</button><span id="cmMsg" class="muted"></span></form></div>
-  <div class="panel"><h3>Users</h3><p class="muted">Suspend = deactivate (sign-in blocked, sessions revoked). Delete removes the account; a manager's listings stay, unassigned and offline. Password reset is by the user via Forgot password.</p><label>Search accounts</label><input id="acctSearch" placeholder="name, email or role" oninput="document.querySelectorAll('[data-acct]').forEach(el=>el.style.display=el.dataset.acct.toLowerCase().includes(this.value.toLowerCase())?'':'none')">${users.users.map(u=>`<div class="dash-row" data-acct="${esc(u.name+' '+u.email+' '+u.role)}"><span class="dash-row-main"><span class="cell-main">${esc(u.name)}</span> <span class="muted">#${u.id} · ${esc(u.email||u.phone||'')} · ${esc(u.role)}</span> ${statusBadge(u.status)}</span>${u.role!=='owner'?actionRow(u.status==='suspended'?`<button class="small primary" onclick="adminUser(${u.id},'activate')">Activate</button>`:`<button class="small danger-ghost" onclick="adminUser(${u.id},'suspend')">Suspend</button>`,`<button class="manage-item danger-item" onclick="adminDeleteUser(${u.id})">Delete account</button>`):''}</div>`).join('')}</div>
+  <div class="panel"><h3>Users</h3><p class="muted">Suspend = deactivate (sign-in blocked, sessions revoked). Delete removes the account; a manager's listings stay, unassigned and offline. Password reset is by the user via Forgot password.</p><label>Search accounts</label><input id="acctSearch" placeholder="name, email or role" oninput="let n=0;document.querySelectorAll('[data-acct]').forEach(el=>{const hit=el.dataset.acct.toLowerCase().includes(this.value.toLowerCase());el.style.display=hit?'':'none';if(hit)n++});document.getElementById('acctCount').textContent=n+' accounts shown';document.getElementById('acctEmpty').hidden=n>0"><p class="muted" id="acctCount" role="status">${(users.users||[]).length} accounts shown</p><p class="muted" id="acctEmpty" ${(users.users||[]).length?'hidden':''}>No accounts match — clear the search, or create an account above. The admin/owner account itself is not listed here.</p>${(users.users||[]).map(u=>`<div class="dash-row" data-acct="${esc(u.name+' '+u.email+' '+u.role)}"><span class="dash-row-main"><span class="cell-main">${esc(u.name)}</span> <span class="muted">#${u.id} · ${esc(u.email||u.phone||'')} · ${esc(u.role)}</span> ${statusBadge(u.status)}</span>${u.role!=='owner'?actionRow(u.status==='suspended'?`<button class="small primary" onclick="adminUser(${u.id},'activate')">Activate</button>`:`<button class="small danger-ghost" onclick="adminUser(${u.id},'suspend')">Suspend</button>`,`<button class="manage-item danger-item" onclick="adminDeleteUser(${u.id})">Delete account</button>`):''}</div>`).join('')}</div>
   <div class="panel"><h3>Clean old test accounts</h3><p class="muted">Deletes only manager/staff/customer accounts that look like test/demo/sample accounts. Listings are kept and unassigned; your admin account is never touched.</p><p class="muted"><b>Test-residue cleanup order:</b> 1) Vendors: suspend TEST listings (test-named ones are already hidden publicly). 2) Plans: unpublish any TEST plan. 3) Orders/Reviews: check TEST orders/reviews and soft-delete test reviews. 4) Here: delete old test accounts. 5) Audit log: confirm the cleanup entries. SAMPLE listings stay labelled with ordering off unless you convert one with Mark as real.</p>
   <button class="btn danger" onclick="adminDeleteTestAccounts()">Delete old test accounts</button><span id="dtMsg" class="muted"></span></div>`,
   plans:`<div class="panel"><h3>Subscription plans — published by you</h3><p class="muted">Only published plans appear on the public Plans &amp; pricing page and can be bought by restaurant managers. Unpublishing a plan stops new sales; payments already submitted for it still work.</p>
@@ -3104,7 +3112,7 @@ function paintAdmin(){
   reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)} ${r.status==='pending'?`<button class="small primary" onclick="adminReport(${r.id},'resolve')">Resolve</button> <button class="small ghost" onclick="adminReport(${r.id},'dismiss')">Dismiss</button>`:''}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,
   orders:`<div class="panel"><h3>Order intents (${(ordersJ.order_intents||[]).length})</h3>${(ordersJ.order_intents||[]).map(o=>`<p data-focus="order-${o.id}"><b>ZQ-${o.id}</b> Vendor #${o.vendor_id} — ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — ${esc(statusLabel(o))}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join('')||'<p class="muted">No orders yet. Customer WhatsApp orders are recorded here; the restaurant updates status (confirmed → preparing → on the way → delivered) from its dashboard.</p>'}</div>`,
   reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3><p class="muted">Reviews come only from delivered orders. Food photos stay hidden until you approve them here.</p>${reviews.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:8px 0"><p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))}${Number(r.verified_order)?' · Verified order':''} — ★ ${r.overall==null?'no rating':esc(r.overall)+'/5'} — ${esc(r.status)}${Number(r.flag_count||r.flag_score||0)?' · '+Number(r.flag_count||r.flag_score)+' report(s)':''} — ${esc(String(r.comment||'').slice(0,160))} ${r.photo_url&&r.photo_status==='pending'?`<br>${imgTag(r.photo_url,'review-photo','Customer food photo awaiting approval')} <button class="small primary" onclick="adminReviewPhoto(${r.id},'photo-approve')">Approve photo</button> <button class="small ghost" onclick="adminReviewPhoto(${r.id},'photo-reject')">Reject photo</button>`:r.photo_status==='approved'?'· Photo approved':r.photo_status==='rejected'?'· Photo rejected':''} ${actionRow('',(r.status!=='active'?`<button class="manage-item" type="button" onclick="adminReview(${r.id},'restore')">Restore (clears reports)</button>`:'')+(r.status!=='deleted'?`<button class="manage-item danger-item" type="button" onclick="adminReview(${r.id},'delete')">Soft-delete review</button>`:''))}</p>${r.manager_reply?`<p class="muted">↩ Restaurant reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<form onsubmit="replyReview(event,${r.id})" style="display:flex;gap:8px;flex-wrap:wrap"><input name="reply" required maxlength="1000" placeholder="Reply as Zaiqa…" aria-label="Reply to this review as Zaiqa" style="flex:1;min-width:200px"><button class="small primary" type="submit">${r.admin_reply?'Update reply':'Reply'}</button></form></div>`).join('')||'<p class="muted">No reviews yet. After a customer order is marked delivered, their review (and any food photo for your approval) will appear here.</p>'}</div>`,
-  messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.map(c=>`<p><b>${esc(c.name)}</b> (${esc(c.email)}) — ${esc(c.subject)}<br>${esc(c.message)}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
+  messages:`<div class="panel"><h3>Contact messages (${(contacts.contacts||[]).length})</h3><p class="muted">Reply opens your email app addressed to the sender. Delete removes the message from Zaiqa after confirmation.</p>${(contacts.contacts||[]).map(c=>`<div class="dash-row" style="align-items:flex-start"><span class="dash-row-main"><span class="cell-main">${esc(c.subject||'No subject')}</span> <span class="muted">from ${esc(c.name)} (${esc(c.email)})${c.created_at?' · '+esc(String(c.created_at).replace('T',' ').slice(0,16)):''}</span><br>${esc(c.message)}</span>${actionRow(`<a class="small primary" href="mailto:${esc(c.email)}?subject=${encodeURIComponent('Re: '+(c.subject||'Your Zaiqa message'))}">Reply by email</a>`,`<button class="manage-item danger-item" type="button" onclick="adminDeleteContact(${c.id})">Delete message</button>`)}</div>`).join('')||'<p class="muted">No contact messages yet. Messages from the Contact page will appear here with Reply and Delete actions.</p>'}</div>`,
   ai:`<div class="panel"><h3>✦ AI risk signals</h3>
   ${aiJ?`<p class="muted">${esc(aiJ.note)} Model: ${esc(aiJ.model.name)} ${esc(aiJ.model.version)} — trained on ${aiJ.training_signals.delivered_orders} delivered order(s), ${aiJ.training_signals.active_reviews} active review(s), ${aiJ.training_signals.opted_in_ai_events} opted-in AI event(s). No fake training claim: scores update as real data grows.</p>
   ${aiJ.risks.length?aiJ.risks.map(r=>`<div class="ai-risk"><p><b>${esc(r.title)}</b> <span class="status-badge ${r.level==='high'?'sb-bad':r.level==='medium'?'sb-warn':'sb-muted'}">${esc(r.level)} · score ${r.score}</span></p>
@@ -3128,6 +3136,9 @@ function paintAdmin(){
   window.adminCert=async(id,act)=>{ const body={}; if(act==='reject'){ const vals=await openFormModal('Reject certificate', [{key:'reason', label:'Rejection reason', type:'textarea', required:true}], 'Reject certificate'); if(!vals) return; body.reason=vals.reason; } await api('POST',`/api/admin/certificates/${id}/${act}`,body); renderAdmin(); };
   window.adminGallery=async(id,act)=>{ await api('POST',`/api/admin/gallery/${id}/${act}`,{}); renderAdmin(); };
   window.adminUser=async(id,act)=>{ await api('POST',`/api/admin/users/${id}/${act}`,{}); renderAdmin(); };
+  window.adminDeleteContact=async(id)=>{ const vals=await openFormModal('Delete this contact message?',[{key:'confirm',label:'Type DELETE to confirm',type:'text',required:true}],'Delete message');
+    if(!vals)return; if(vals.confirm.trim()!=='DELETE'){alert('Type DELETE to confirm.');return;}
+    try{ await api('DELETE','/api/admin/contacts/'+id,{}); renderAdmin(); }catch(e){ alert(e.message); } };
   window.adminVerifyHalal=async(id)=>{ await api('POST',`/api/admin/vendors/${id}/verify-halal`,{}); renderAdmin(); };
   window.adminMarkReal=async(id)=>{ const v=(adminData?.vendors?.vendors||[]).find(x=>Number(x.id)===Number(id))||{};
     const cleanName=String(v.name||'').replace(/^SAMPLE\s*[—-]?\s*/i,'');

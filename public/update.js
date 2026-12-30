@@ -1,4 +1,4 @@
-// Zaiqa real-app update system (v1.4.69), like hasho/MHSI:
+// Zaiqa real-app update system (v1.4.70), like hasho/MHSI:
 // backend-connected check (GET /api/version, fallback /version.json) on
 // load + every 30 min + manual (header Update button),
 // banner when a newer version is live, press Update -> service worker
@@ -6,7 +6,7 @@
 // hash route and cart (localStorage) preserved -> "Updated to vX" toast.
 (function () {
   'use strict';
-  const APP_VERSION="1.4.69";
+  const APP_VERSION="1.4.70";
   var CHECK_MS = 30 * 60 * 1000;
   var dismissedVersion = null;
   var banner = null;
@@ -278,6 +278,7 @@
         return true;
       }
       try { sessionStorage.removeItem('zaiqa-auto-update-attempted'); } catch (e) {}
+      hideBanner(); dismissedVersion = null;
       setHeader('Update', false, false);
       if (manual) {
         setHeader('Up to date \u2713', true, false);

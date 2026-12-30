@@ -1884,3 +1884,31 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
    clear tap target under the map actions. */
 .vendor-map-panel .map-wrap iframe{background:#e8f0e6}
 .gps-route-note a{font-weight:650}
+
+/* ---------- v1.4.70 QA fixes ---------- */
+/* Offers contrast: photo is a real top image (was absolute over the
+   text), body text on card with strong muted + solid CTA. */
+.deal-card{padding:0;background:var(--card);color:var(--ink)}
+.deal-card img{position:static;opacity:1;height:170px;flex:none}
+.deal-card::after{display:none}
+.deal-body{background:var(--card);color:var(--ink);text-shadow:none}
+.deal-body p{opacity:1;color:var(--ink)}
+.deal-body .muted{color:#42503f}
+:root[data-theme="dark"] .deal-body .muted{color:#c3d2bf}
+.deal-value{color:#0b5a2a}
+:root[data-theme="dark"] .deal-value{color:#9fe3ae}
+.deal-card .claim-btn{background:#0b5a2a;color:#fff;border:2px solid #0b5a2a}
+.deal-card .claim-btn:hover{background:#083f1e;color:#fff}
+/* Truncation: city name fully readable on phone (Peshawar, not Pesha…) */
+.deliver-city{min-width:0}
+#deliverCityText{max-width:none}
+@media(max-width:720px){
+  .deliver-city{max-width:none;flex:1 1 auto;padding-inline:10px}
+  #deliverCityText{max-width:none;font-size:13.5px}
+  .deliver-label{font-size:10px}
+  .wordmark{font-size:18px}
+}
+@media(max-width:400px){ .wordmark{display:none} #deliverCityText{font-size:13px} }
+/* Sort label never clipped */
+.filter-bar .filter-select{min-width:168px;text-overflow:ellipsis}
+.vendor h3,.sheet-head h1{overflow-wrap:anywhere}

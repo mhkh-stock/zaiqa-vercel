@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.69",
+  "version": "1.4.70",
   "buildDate": "2026-12-31",
-  "notes": "Real working restaurant map on OpenStreetMap (no Google, no key): map on top PC and phone, open and route buttons work."
+  "notes": "QA fixes: offers contrast, halal + nonsense search, Popular city, vendor scroll, admin messages."
 }
