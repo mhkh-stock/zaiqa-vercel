@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.63",
+  "version": "1.4.64",
   "buildDate": "2026-12-31",
-  "notes": "Hero refined to a natural professional look: full food photo, calm typography and spacing, readable words."
+  "notes": "Hero food photo now loads from Zaiqa itself on PC and phone (full picture, no plain green)."
 }

@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.63'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.64'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.63',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.64',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.63',version.version==='1.4.63'&&pkg.version==='1.4.63');
+  check('version in sync 1.4.64',version.version==='1.4.64'&&pkg.version==='1.4.64');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.63"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.64"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -3040,7 +3040,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&tail11.includes('min-height:clamp(560px,calc(100vh - 180px),800px)')
       &&tail11.includes('object-fit:cover;object-position:center center')
       &&tail11.includes('.hero-text{background:rgba(3,28,15,.30)')
-      &&html11.includes('w=2400')&&html11.includes('sizes="100vw"'));
+      &&html11.includes('/hero-wide.jpg'));
   }
 
   // v1.4.62 hero food visible above text, phone+PC same composition.
@@ -3061,6 +3061,19 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       tail13.includes('.hero-text{background:transparent;border:0;backdrop-filter:none')
       &&tail13.includes('font-weight:650')
       &&tail13.includes('line-height:1.55'));
+  }
+
+  // v1.4.64 hero self-hosted, no 2400w remote dependency.
+  { const html14=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+    const css14=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const gen14=fs.readFileSync(path.join(DIR,'scripts/gen-png-assets.mjs'),'utf8');
+    const sw14=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
+    check('v1464 hero local wide+phone, fallback w1200 only, precached',
+      html14.includes('src="/hero-wide.jpg"')&&html14.includes('srcset="/hero-phone.jpg"')
+      &&!html14.includes('w=2400')&&html14.includes('w=1200')
+      &&gen14.includes("'hero-wide.jpg'")&&gen14.includes("'hero-phone.jpg'")
+      &&sw14.includes("'/hero-wide.jpg'")&&sw14.includes("'/hero-phone.jpg'")
+      &&css14.includes('.hero-art picture img{position:absolute;inset:0'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
