@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.28'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.29'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.28',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.29',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1274,11 +1274,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.28',version.version==='1.4.28'&&pkg.version==='1.4.28');
+  check('version in sync 1.4.29',version.version==='1.4.29'&&pkg.version==='1.4.29');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.28"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.29"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1657,6 +1657,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1426 admin locations tab + manager dropdown',appJs.includes("['locations','Locations']")&&appJs.includes('adminCreateLocation')&&appJs.includes('adminLocationDelete')&&appJs.includes('<select name="city" required>${cityOptionsHtml'));
   check('v1428 GPS tap-only nearest city + distance sort',appJs.includes('Use my location')&&appJs.includes('navigator.geolocation.getCurrentPosition')&&appJs.includes('nearestPublishedCity')&&appJs.includes('value="distance"')&&appJs.includes('haversineKm')&&!appJs.includes("localStorage.setItem('zaiqa-gps'"));
   check('v1428 GPS checkout pin + route + profile + privacy',appJs.includes('gpsDeliveryPin')&&appJs.includes('Show route from my location')&&appJs.includes('gpsProfile')&&appJs.includes('exact position stays on this device')&&appJs.includes('Location permission was denied'));
+  check('v1429 full-bleed hero background',stylesCss.includes('v1.4.29 full-bleed hero')&&stylesCss.includes('.hero-art{position:absolute;inset:0')&&stylesCss.includes('object-position:center 58%')&&indexHtml.includes('w=1600'));
   check('v1428 admin/manager GPS pin fields',appJs.includes('City centre latitude')&&appJs.includes('Restaurant latitude')&&appJs.includes('gpsFillPin')&&stylesCss.includes('v1.4.28 GPS'));
   check('v1423 offline compact subtle',stylesCss.includes('.offline-panel{border:1px solid var(--line)')&&!stylesCss.includes('.offline-panel{border:2px solid #ffca28;background:#fffdf5}\\nbody')&&appJs.includes('saved copy'));
 }

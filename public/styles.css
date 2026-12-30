@@ -831,3 +831,20 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
  .gps-pin-note{min-width:0;flex-basis:100%}
  .map-consent-actions .btn{flex:1;min-height:48px}
 }
+
+/* ---------- v1.4.29 full-bleed hero: food photo covers whole green area ---------- */
+.hero{position:relative;isolation:isolate;overflow:hidden;background:#0b3d22}
+.hero-art{position:absolute;inset:0;z-index:0;margin:0;max-width:none;flex:none}
+.hero-art img{width:100%;height:100%;object-fit:cover;object-position:center 58%;border-radius:0;box-shadow:none;display:block}
+.hero::after{content:"";position:absolute;inset:0;z-index:1;background:linear-gradient(90deg,rgba(4,32,18,.88) 0%,rgba(4,32,18,.72) 42%,rgba(4,32,18,.28) 72%,rgba(4,32,18,.12) 100%),linear-gradient(0deg,rgba(4,32,18,.45),transparent 55%)}
+.hero-inner{position:relative;z-index:2;min-height:340px;align-items:center}
+.hero-text{max-width:560px}
+.hero-text h1,.hero-text p{text-shadow:0 2px 16px rgba(0,0,0,.45)}
+.hero-art figcaption{position:absolute;right:12px;bottom:10px;left:auto;z-index:3;background:rgba(4,32,18,.62);color:rgba(255,255,255,.92);font-size:10.5px;font-weight:500;padding:3px 8px;border-radius:999px;backdrop-filter:blur(4px)}
+:root[data-theme="dark"] .hero{background:#061f12}
+@media(max-width:640px){
+ .hero-inner{min-height:300px;padding:30px 16px 38px;flex-direction:row}
+ .hero::after{background:linear-gradient(0deg,rgba(4,32,18,.9) 0%,rgba(4,32,18,.62) 55%,rgba(4,32,18,.25) 100%)}
+ .hero-art img{object-position:center 45%}
+ .hero-text h1{font-size:34px}
+}
