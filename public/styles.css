@@ -714,3 +714,9 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
 :root[data-theme="dark"] .offline-panel,:root[data-theme="dark"] #offlineBanner{background:var(--card);border-color:var(--line)}
 :root[data-theme="dark"] .panel,:root[data-theme="dark"] .card{border:1px solid var(--line)}
 @media(max-width:640px){.offline-panel{padding:11px 14px}.offline-panel p{font-size:13px}h1{font-size:25px}}
+
+/* v1.4.25 single-position nav: bottom-nav Search is a button, styled like links */
+.bottomnav .bnav-btn{display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--muted);font-size:11.5px;font-weight:600;padding:5px 4px;border-radius:13px;background:none;border:0;cursor:pointer;flex:1;min-width:0;min-height:48px;justify-content:center;font-family:inherit}
+.bottomnav .bnav-btn:active{color:var(--green-dark)}
+.bell-btn{width:auto;border-radius:999px;padding:0 14px;gap:7px;font-weight:600;font-size:13.5px;color:#fff}
+@media(max-width:900px){.account-label{display:none}.bell-btn{width:44px;padding:0}}

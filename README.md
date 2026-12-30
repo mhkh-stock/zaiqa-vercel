@@ -592,3 +592,10 @@ session with the matching role, checked on every dashboard open. Legacy
 privileged snapshots saved by older versions are purged on load. Only a
 customer's own profile/saved/orders snapshot remains for offline use.
 Session expiry (401) or logout wipes all private device data.
+
+## v1.4.25 (2026-12-30) Single-position navigation
+No duplicate buttons: header = logo/location/search + Cart, Orders and
+one Login/Profile button (desktop also Home/Saved); phone bottom nav =
+Home, Search, Cart, Orders, Profile/Login only; footer = About, Contact,
+For restaurants, Download, Privacy, Terms, Delete account. Register lives
+on the Login page; Saved lives in Profile on phone.

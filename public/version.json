@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.24",
+  "version": "1.4.25",
   "buildDate": "2026-12-30",
-  "notes": "Security: manager/admin dashboards need a live sign-in, never a saved copy."
+  "notes": "Single-position navigation: no duplicate buttons in header, bottom nav or footer."
 }

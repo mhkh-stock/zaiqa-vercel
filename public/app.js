@@ -34,8 +34,8 @@ function applyTheme(){ const dark=prefs.theme==='dark'||(prefs.theme==='system'&
   document.documentElement.dataset.themePref=prefs.theme;
   const m=document.querySelector('meta[name="theme-color"]'); if(m)m.setAttribute('content',dark?'#12251a':'#2e7d32'); }
 if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',()=>{ if(prefs.theme==='system')applyTheme(); });
-const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈر ٹریک کریں',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'پلان اور قیمتیں',download:'ایپ انسٹال کریں'};
-const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Track order',login:'Login',register:'Register',profile:'Profile',offers:'Plans & pricing',download:'Download app'};
+const NAV_UR={home:'ہوم',saved:'محفوظ',cart:'کارٹ',track:'آرڈرز',search:'تلاش',login:'لاگ ان',register:'رجسٹر',profile:'پروفائل',offers:'پلان اور قیمتیں',download:'ایپ انسٹال کریں'};
+const NAV_EN={home:'Home',saved:'Saved',cart:'Cart',track:'Orders',search:'Search',login:'Login',register:'Register',profile:'Profile',offers:'Plans & pricing',download:'Download app'};
 function applyLanguage(){ const ur=prefs.language==='ur';
   document.documentElement.lang=ur?'ur':'en'; document.documentElement.dir=ur?'rtl':'ltr';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const k=a.dataset.bnav; const dict=ur?NAV_UR:NAV_EN; if(!dict[k])return;
@@ -573,6 +573,12 @@ async function updateBellDot(){
 document.getElementById('bellBtn').onclick = ()=>{
   location.hash = me ? '#/account' : '#/login';
 };
+// Phone bottom-nav Search: one search position — the header search box.
+document.getElementById('bnavSearch')?.addEventListener('click',()=>{
+  if(location.hash && location.hash!=='#/' && !location.hash.startsWith('#/?')) location.hash='#/';
+  window.scrollTo({top:0,behavior:'smooth'});
+  setTimeout(()=>document.getElementById('topSearch')?.focus({preventScroll:true}),350);
+});
 async function logout(){ try{ await api('POST','/api/auth/logout',{}); }catch(e){} offClearPrivate(); me=null; csrfToken=null; meServerVerified=false; savedIds=new Set(); try{ sessionStorage.removeItem('zaiqa-mgr-vendor'); sessionStorage.removeItem('zaiqa-order-req'); }catch(e){} location.hash='#/'; render(); }
 function animateCounters(){
   document.querySelectorAll('[data-count]').forEach(el=>{
@@ -716,6 +722,7 @@ async function render(){
   // nav or footer — the matching dashboard link lives inside Profile.
   document.querySelectorAll('[data-guest-only]').forEach(n=>n.style.display=me?'none':'');
   document.querySelectorAll('[data-user-only]').forEach(n=>n.style.display=me?'':'none');
+  const al=document.getElementById('accountLabel'); if(al)al.textContent=me?'Profile':'Login';
   applyLanguage();
   document.querySelectorAll('[data-bnav="saved"]').forEach(n=>n.style.display=(!me||me.role==='customer')?'':'none');
   // Cart + Track order are for the public / customers; keep them visible
