@@ -2,5 +2,5 @@
   "app": "Zaiqa",
   "version": "1.4.35",
   "buildDate": "2026-12-30",
-  "notes": "Restaurant map panel now matches the dark green theme — readable name/status pills, visible back button, no pin over the buttons."
+  "notes": "Phone filter buttons now sit in a clean equal grid — Clear filters, All Pakistan, Open now and sort in proper sequence."
 }
