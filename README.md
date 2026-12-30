@@ -634,6 +634,25 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.47 (2026-12-30) Notifications flow — bell, unread, exact item
+- One bell in the header before the account button (signed-in only;
+  a certificate-pending owner keeps only the pending-page bell).
+  Unread count badge, dropdown list, mark-all-read, refresh on
+  focus/return and every minute while open.
+- Customer: order recorded + every status change, review posted,
+  restaurant/Zaiqa reply to their comment, review photo/hide/restore,
+  listing-report outcome, and saved-restaurant offers (new dish,
+  price drop, saved place approved/listed). Manager: new order,
+  review, report, payment/certificate/vendor decisions, plan offers.
+  Staff: new order, added/removed. Admin: orders, reviews, reports,
+  payments, certificates, registrations, contact messages.
+- Every notification carries a deep link; tapping marks that one
+  read and opens the exact order/review/dish/payment, highlighted.
+  Restaurant managers and Zaiqa admin can now reply to a review from
+  their dashboard; the customer is notified and the reply shows
+  under the comment. Notifications off in Settings still stops new
+  in-app notifications.
+
 ## v1.4.46 (2026-12-30) Every-button proper workflow audit
 - Enumerated every clickable (header, search/chips, categories/filters,
   cards, vendor, cart/checkout/WhatsApp, track, account/notifications,

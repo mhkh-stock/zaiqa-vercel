@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.46",
+  "version": "1.4.47",
   "buildDate": "2026-12-30",
-  "notes": "Every button checked: plan cards open restaurant registration, resend-code actions are real buttons, one GPS route button, no duplicate clear/See-All buttons, order button locks after recording, unread bell opens notifications, newsletter subscribe in footer."
+  "notes": "Notifications bell with unread count: order, comment/review reply and saved-restaurant offer alerts open the exact item for customer, manager, staff and admin."
 }

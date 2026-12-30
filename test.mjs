@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.46'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.47'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.46',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.47',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1399,11 +1399,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.46',version.version==='1.4.46'&&pkg.version==='1.4.46');
+  check('version in sync 1.4.47',version.version==='1.4.47'&&pkg.version==='1.4.47');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.46"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.47"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1737,7 +1737,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.6 Cart + Track order links in header and bottom nav',indexHtml146.split('#/cart').length===3&&indexHtml146.split('#/track').length===3&&indexHtml146.includes('data-bnav="cart"')&&indexHtml146.includes('data-bnav="track"')&&indexHtml146.includes('>Orders</span>'));
   check('v1.4.6 cart/track nav public+customer, active state',appJs.includes('[data-bnav="cart"],[data-bnav="track"]')&&appJs.includes("'cart':'cart'")&&appJs.includes("'track':'track'")&&appJs.includes('updateCartNav'));
   check('v1.4.2 state-aware buttons',appJs.includes('aria-pressed')&&appJs.includes("v.status==='pending'")&&appJs.includes('Make unavailable'));
-  check('v1.4.2 sticky header offset + title first',appJs.includes('syncHeaderHeight')&&stylesCss.includes('top:calc(var(--header-h)')&&appJs.indexOf('Title first')<appJs.indexOf('await refreshMe()'));
+  check('v1.4.2 sticky header offset + title first',appJs.includes('syncHeaderHeight')&&stylesCss.includes('top:calc(var(--header-h)')&&appJs.slice(appJs.indexOf('async function render()')).indexOf('Title first')<appJs.slice(appJs.indexOf('async function render()')).indexOf('await refreshMe()'));
 
   const indexHtml147=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
   const styles147=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
@@ -2073,8 +2073,10 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&appJs.includes('id="pendingBellBtn"')&&appJs.includes('pending-top-actions')
     &&appJs.includes('This is your only page until admin approves')
     &&css.includes('body.manager-pending-lock header')&&css.includes('.pending-bell{'));
-  check('v1445 no notification bell on front page markup',
-    !indexHtml.includes('pendingBellBtn')&&!indexHtml.includes('aria-label="Notifications"'));
+  check('v1447 signed-in bell in header, pending bell only on pending page',
+    !indexHtml.includes('pendingBellBtn')&&indexHtml.includes('id="notifBtn"')
+    &&indexHtml.indexOf('id="notifBtn"')<indexHtml.indexOf('id="bellBtn"')
+    &&appJs.includes('managerPending(me)')&&css.includes('body.manager-pending-lock header'));
 }
 {
   // v1.4.46 every-button workflow audit: statically enumerate EVERY
@@ -2138,8 +2140,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&appJs.includes('window.directWhatsAppOrder=async'));
   check('v1446 hero Browse waits for restaurants grid',
     appJs.includes('Restaurants are still loading'));
-  check('v1446 unread bell goes to notifications, mark-read only when unread',
-    appJs.includes('window.__unreadNotifs')&&appJs.includes('id="markReadRow" hidden'));
+  check('v1447 bell badge opens notifications, mark-read only when unread',
+    appJs.includes('notifUnread')&&appJs.includes('id="markReadRow" hidden')
+    &&appJs.includes('paintNotifBadge'));
   check('v1446 newsletter subscribe/unsubscribe wired in footer',
     indexHtml.includes('onsubmit="subscribe(event)"')
     &&indexHtml.includes('onclick="unsubscribe(event)"')
@@ -2149,6 +2152,100 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1446 manager overview plan button, cart browse-more route',
     appJs.includes("dashMgrGo(\\'payments\\')")&&appJs.includes('Browse more restaurants'));
 }
+
+{
+  // v1.4.47 notifications flow: order/comment/saved-offer -> bell ->
+  // exact item, for customer + manager + admin.
+  const store=seedStore();
+  const handler=createHandler({store,env:{ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'},
+    now:()=>NOW,sendEmail:async()=>{},
+    blobStore:async()=>({set:async()=>{},get:async()=>null,delete:async()=>{}})});
+  const owner=client(handler), mgr=client(handler), cust=client(handler), other=client(handler);
+  let r=await owner.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
+  r=await owner.req('POST','/api/auth/login-verify',{email:'owner@example.com',code:r.data.dev_code});
+  r=await mgr.req('POST','/api/auth/register-manager',{name:'Notif Mgr',email:'notifmgr@example.com',password:'notifpass123',...CERT});
+  r=await mgr.req('POST','/api/auth/verify',{email:'notifmgr@example.com',code:r.data.dev_code});
+  const mgrUser=await store.find('users',{email:'notifmgr@example.com'});
+  const cert=(await store.list('certificates',{manager_id:mgrUser.id}))[0];
+  await owner.req('POST','/api/admin/certificates/'+cert.id+'/approve',{});
+  r=await owner.req('POST','/api/admin/vendors/2/assign-manager',{manager_id:mgrUser.id});
+  check('v1447 setup manager assigned vendor',r.status===200,r.data);
+  r=await cust.req('POST','/api/auth/register-customer',{name:'Notif Cust',email:'notifcust@example.com',password:'notifpass123'});
+  r=await cust.req('POST','/api/auth/verify',{email:'notifcust@example.com',code:r.data.dev_code});
+  r=await other.req('POST','/api/auth/register-customer',{name:'Other',email:'notifother@example.com',password:'notifpass123'});
+  r=await other.req('POST','/api/auth/verify',{email:'notifother@example.com',code:r.data.dev_code});
+  const notifsOf=async(c)=>(await c.req('GET','/api/notifications')).data;
+  // Saved-restaurant offers: new dish + price drop notify the saver only.
+  await cust.req('POST','/api/saved/2',{});
+  r=await mgr.req('POST','/api/manager/vendors/2/menu',{name:'Notif Special',price_pkr:900,category:'Karahi',available:true});
+  check('v1447 manager adds dish',r.status===201,r.data);
+  const dishId=r.data.id;
+  let cn=await notifsOf(cust);
+  check('v1447 saved offer new dish exact link',cn.notifications.some(n=>n.type==='saved_offer'&&n.link==='#/vendor/2?dish='+dishId)&&cn.unread>=1,cn);
+  check('v1447 non-saver gets no saved offer',!(await notifsOf(other)).notifications.some(n=>n.type==='saved_offer'));
+  r=await mgr.req('PATCH','/api/manager/vendors/2/menu',{menu_item_id:dishId,price_pkr:700});
+  cn=await notifsOf(cust);
+  check('v1447 saved offer price drop',cn.notifications.some(n=>n.type==='saved_offer'&&/Price drop/.test(n.title)&&/700/.test(n.body)),cn.notifications.map(n=>n.title));
+  // Order: customer + manager + admin notified with exact links.
+  r=await cust.req('POST','/api/order-intents',{vendor_id:2,customer_name:'Notif Cust',customer_phone:'03001234567',
+    delivery_address:'Street 1 Lahore',payment_method:'Cash on Delivery',items:[{menu_item_id:dishId,qty:1}]});
+  check('v1447 order placed',r.status===201,r.data);
+  const oid=r.data.id;
+  cn=await notifsOf(cust);
+  check('v1447 customer order recorded exact link',cn.notifications.some(n=>n.type==='order_placed'&&n.link==='#/account?order='+oid),cn.notifications.map(n=>[n.type,n.link]));
+  const mn=await notifsOf(mgr);
+  check('v1447 manager new order exact link',mn.notifications.some(n=>n.type==='order_intent'&&n.link==='#/manager?tab=orders&order='+oid),mn.notifications.map(n=>[n.type,n.link]));
+  const an=await notifsOf(owner);
+  check('v1447 admin new order exact link',an.notifications.some(n=>n.type==='order_intent'&&n.link==='#/admin?tab=orders&order='+oid),an.notifications.map(n=>[n.type,n.link]));
+  // Status flow to delivered notifies customer each step.
+  for(const st of ['confirmed','preparing','on_the_way','delivered']){
+    r=await mgr.req('PATCH','/api/manager/order-intents/'+oid,{status:st});
+    check('v1447 order status '+st,r.status===200,r.data);
+  }
+  cn=await notifsOf(cust);
+  check('v1447 customer status notifications',cn.notifications.filter(n=>n.type==='order_status'&&n.link==='#/account?order='+oid).length===4,cn.notifications.map(n=>n.type));
+  // Comment: manager notified, customer confirmation, replies notify.
+  r=await cust.req('POST','/api/reviews',{vendor_id:2,order_id:oid,food:5,hygiene:5,value_rating:4,overall:5,comment:'Great karahi, fresh and hot.'});
+  check('v1447 review posted',r.status===201,r.data);
+  const rid=r.data.id;
+  check('v1447 manager review exact link',(await notifsOf(mgr)).notifications.some(n=>n.type==='review'&&n.link==='#/manager?tab=reviews&review='+rid));
+  check('v1447 customer review confirmation exact link',(await notifsOf(cust)).notifications.some(n=>n.type==='review_posted'&&n.link==='#/vendor/2?review='+rid));
+  r=await other.req('POST','/api/reviews/'+rid+'/reply',{reply:'spam reply here'});
+  check('v1447 customer cannot reply to review',r.status===403,r.data);
+  r=await mgr.req('POST','/api/reviews/'+rid+'/reply',{reply:'Thank you! See you again.'});
+  check('v1447 manager replies to comment',r.status===200&&!!r.data.manager_reply,r.data);
+  cn=await notifsOf(cust);
+  const replyN=cn.notifications.find(n=>n.type==='review_reply');
+  check('v1447 customer reply notification exact link',!!replyN&&replyN.link==='#/vendor/2?review='+rid,cn.notifications.map(n=>n.type));
+  r=await owner.req('POST','/api/reviews/'+rid+'/reply',{reply:'Zaiqa thanks you too.'});
+  check('v1447 admin replies to comment',r.status===200&&!!r.data.admin_reply,r.data);
+  r=await cust.req('GET','/api/vendors/2');
+  const pubReview=(r.data.vendor.reviews||[]).find(x=>x.id===rid);
+  check('v1447 replies show under comment',!!pubReview&&/Thank you/.test(pubReview.manager_reply||'')&&/Zaiqa thanks/.test(pubReview.admin_reply||''),pubReview);
+  // Single read: only own notification, unread drops by one.
+  const before=(await notifsOf(cust)).unread;
+  r=await other.req('POST','/api/notifications/'+replyN.id+'/read',{});
+  check('v1447 cannot mark another user notification read',r.status===404,r.data);
+  r=await cust.req('POST','/api/notifications/'+replyN.id+'/read',{});
+  check('v1447 mark one read returns exact link',r.status===200&&r.data.link==='#/vendor/2?review='+rid,r.data);
+  check('v1447 unread drops by one',(await notifsOf(cust)).unread===before-1);
+  r=await cust.req('POST','/api/notifications/read',{});
+  check('v1447 mark all read unread zero',(await notifsOf(cust)).unread===0);
+  // Plan offer notifies managers.
+  r=await owner.req('POST','/api/admin/plans',{name:'Notif Plan',days:30,price_pkr:999,published:true});
+  check('v1447 admin publishes plan',r.status===201,r.data);
+  check('v1447 manager plan offer notification',(await notifsOf(mgr)).notifications.some(n=>n.type==='plan_offer'&&n.link==='#/offers'));
+  // Bell UI statics.
+  const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+  const indexHtml=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+  const css=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+  check('v1447 bell badge panel exact-open UI',
+    indexHtml.includes('id="notifBadge"')&&indexHtml.includes('id="notifPanel"')
+    &&appJs.includes('window.openNotification')&&appJs.includes('highlightFocusTarget')
+    &&appJs.includes("'/api/notifications/'+id+'/read'")&&appJs.includes('setInterval')
+    &&css.includes('.notif-panel{position:absolute')&&css.includes('.focus-flash{'));
+}
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
 process.exit(failures.length?1:0);

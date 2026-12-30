@@ -1343,3 +1343,38 @@ body.manager-pending-lock .layout{padding-top:18px}
 .footer-newsletter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
 .footer-newsletter label{font-weight:600}
 .footer-newsletter input{flex:1 1 220px;max-width:340px;min-height:44px}
+/* v1.4.47 notifications bell: header, before account, signed-in only.
+   Unread count badge + dropdown; item tap opens the exact item. */
+.notif-wrap{position:relative;flex:0 0 auto}
+.notif-btn{position:relative;width:44px;height:44px;border-radius:50%;border:0;
+  background:rgba(255,255,255,.18);color:#fff;display:flex;align-items:center;
+  justify-content:center;cursor:pointer}
+.notif-btn:hover{background:rgba(255,255,255,.3)}
+.notif-badge{position:absolute;top:-4px;inset-inline-end:-4px;min-width:20px;height:20px;
+  padding:0 5px;border-radius:999px;background:#d32f2f;color:#fff;font-size:11px;
+  font-weight:700;line-height:20px;text-align:center;border:2px solid #fff;box-sizing:border-box}
+.notif-panel{position:absolute;top:calc(100% + 10px);inset-inline-end:0;z-index:95;
+  width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);display:flex;flex-direction:column;
+  background:var(--card,#fff);color:var(--ink,#14261a);border:1.5px solid var(--line,#d7e2d9);
+  border-radius:16px;box-shadow:0 18px 44px rgba(0,0,0,.28);overflow:hidden}
+.notif-panel[hidden]{display:none}
+.notif-head{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:12px 14px;border-bottom:1px solid var(--line,#d7e2d9);font-size:16px}
+.notif-list{overflow-y:auto}
+.notif-item{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:start;
+  padding:12px 14px;border:0;border-bottom:1px solid var(--line,#e3ece4);cursor:pointer;
+  background:var(--card,#fff);color:var(--ink,#14261a);font:inherit}
+.notif-item:hover{background:var(--btn-secondary-bg,#e7f5ec)}
+.notif-item.unread{background:var(--btn-secondary-bg,#e7f5ec)}
+.notif-ico{font-size:19px;line-height:1.3;flex:0 0 auto}
+.notif-main{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.notif-title{font-weight:600;font-size:14.5px}
+.notif-body{font-size:13.5px;color:var(--muted,#5a6d5f);overflow-wrap:anywhere}
+.notif-when{font-size:12px;color:var(--muted,#5a6d5f)}
+.notif-unread-dot{flex:0 0 auto;width:10px;height:10px;border-radius:50%;background:#d32f2f;margin-top:6px}
+.pending-bell-dot{width:auto;height:auto;min-width:20px;padding:1px 5px;border-radius:999px;
+  color:#fff;font-size:11px;font-weight:700;line-height:16px;text-align:center;top:-4px;right:-4px}
+.focus-flash{outline:3px solid #f2b705;outline-offset:3px;border-radius:10px;
+  transition:outline-color .4s}
+@media(max-width:640px){.notif-panel{position:fixed;top:calc(var(--header-h,118px) + 6px);
+  inset-inline:12px;width:auto;max-height:72vh}}
