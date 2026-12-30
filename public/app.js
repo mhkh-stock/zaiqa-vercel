@@ -684,7 +684,7 @@ document.getElementById('notifBtn')?.addEventListener('click',async e=>{
   e.stopPropagation();
   const panel=document.getElementById('notifPanel'); if(!panel) return;
   const opening=panel.hidden;
-  closeThemeMenu(false);
+  closeThemeMenu(false); closeMenus(null,false);
   panel.hidden=!opening;
   e.currentTarget.setAttribute('aria-expanded',opening?'true':'false');
   if(opening){ paintNotifPanel(); await updateBellDot(); }
@@ -718,9 +718,115 @@ window.openNotification=async(id)=>{
 setInterval(()=>{ if(me&&!document.hidden) updateBellDot(); },60000);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) updateBellDot(); });
 window.addEventListener('focus',()=>updateBellDot());
+// ---- Grouped menus (v1.4.51): one specific button, options inside ----
+// Secondary/distributed actions live inside ONE clearly labelled menu
+// (header Account menu; Manage/More menus on cards, rows and profile).
+// Primary actions (Browse, Cart, Orders, Search, location, For
+// restaurants, approve/reject, order next-step) stay visible outside.
+// Every menu: aria-haspopup/expanded/controls, Esc + outside-tap close
+// with focus return, arrow/Home/End keys, one open at a time.
+let menuSeq=0;
+function menuButton(label, itemsHtml, cls){
+  const id='zqMenu'+(++menuSeq);
+  return `<span class="manage-menu"><button type="button" class="small ghost manage-btn ${cls||''}" aria-haspopup="menu" aria-expanded="false" aria-controls="${id}" data-menu-btn="${id}">${esc(label)}<span aria-hidden="true"> ▾</span></button><span class="manage-list" id="${id}" role="menu" hidden>${itemsHtml}</span></span>`;
+}
+function actionRow(primary,manage,label){return `<span class="action-row">${primary||''}${manage?menuButton(label||'Manage',manage):''}</span>`;}
+function closeMenus(exceptId,focusBack){
+  document.querySelectorAll('.manage-list:not([hidden])').forEach(list=>{
+    if(exceptId&&list.id===exceptId) return;
+    list.hidden=true; list.removeAttribute('style');
+    const btn=document.querySelector('[data-menu-btn="'+list.id+'"]');
+    if(btn){ btn.setAttribute('aria-expanded','false'); if(focusBack) btn.focus(); }
+  });
+  const am=document.getElementById('accountMenu');
+  if(am&&!am.hidden&&exceptId!=='accountMenu'){ am.hidden=true;
+    const b=document.getElementById('bellBtn');
+    if(b){ b.setAttribute('aria-expanded','false'); if(focusBack) b.focus(); } }
+}
+function menuItems(list){ return [...list.querySelectorAll('button:not(:disabled),a[href]')]; }
+document.addEventListener('click',e=>{
+  const btn=e.target.closest('[data-menu-btn]');
+  if(btn){
+    const list=document.getElementById(btn.dataset.menuBtn); if(!list) return;
+    const opening=list.hidden;
+    closeMenus(opening?list.id:null,false);
+    closeThemeMenu(false); closeNotifPanel();
+    list.hidden=!opening;
+    btn.setAttribute('aria-expanded',opening?'true':'false');
+    // Desktop: fixed placement so table/card overflow never clips the
+    // menu; phone uses the bottom-sheet CSS instead.
+    if(opening&&window.innerWidth>640){ const r=btn.getBoundingClientRect();
+      list.style.position='fixed'; list.style.top=(r.bottom+6)+'px';
+      list.style.left=Math.max(12,Math.min(r.right-260,window.innerWidth-272))+'px';
+      list.style.right='auto'; }
+    else if(!opening){ list.removeAttribute('style'); }
+    if(opening){ menuItems(list).forEach(i=>i.setAttribute('role','menuitem'));
+      const first=menuItems(list)[0]; if(first) first.focus(); }
+    return;
+  }
+  const item=e.target.closest('.manage-list button,.manage-list a,.account-menu button,.account-menu a');
+  if(item&&item.id!=='updateBtn'){ closeMenus(null,false); return; }
+  if(!e.target.closest('.manage-menu')&&!e.target.closest('#accountWrap')) closeMenus(null,false);
+});
+document.addEventListener('keydown',e=>{
+  const list=e.target.closest&&e.target.closest('.manage-list,.account-menu');
+  if(e.key==='Escape'){ const open=document.querySelector('.manage-list:not([hidden]),.account-menu:not([hidden])');
+    if(open){ closeMenus(null,true); } return; }
+  if(!list||list.hidden) return;
+  const items=menuItems(list); if(!items.length) return;
+  const i=items.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'){ e.preventDefault(); items[(i+1)%items.length].focus(); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); items[(i-1+items.length)%items.length].focus(); }
+  else if(e.key==='Home'){ e.preventDefault(); items[0].focus(); }
+  else if(e.key==='End'){ e.preventDefault(); items[items.length-1].focus(); }
+  else if(e.key==='Tab'){ closeMenus(null,false); }
+});
+// Header Account menu: signed-in only (guest tap = Login directly;
+// certificate-pending owner keeps only the pending-page bell, header
+// is locked away). Sequence: role home, profile/settings, role tools,
+// About & help, Check for updates, Log out last. No delete here —
+// delete stays signed-in only in Profile's Danger zone, last.
+function paintAccountMenu(){
+  const btn=document.getElementById('bellBtn'), menu=document.getElementById('accountMenu');
+  const head=document.getElementById('accountMenuHead'), items=document.getElementById('accountMenuItems');
+  if(!btn||!menu||!head||!items) return;
+  const signedIn=!!me&&!managerPending(me);
+  if(!signedIn){ menu.hidden=true;
+    btn.removeAttribute('aria-haspopup'); btn.removeAttribute('aria-expanded'); btn.removeAttribute('aria-controls');
+    head.innerHTML=''; items.innerHTML=''; return; }
+  btn.setAttribute('aria-haspopup','menu');
+  btn.setAttribute('aria-expanded',menu.hidden?'false':'true');
+  btn.setAttribute('aria-controls','accountMenu');
+  head.innerHTML=`<b>${esc(me.name||'')}</b><span>${esc(roleLabelOf(me))} account</span>`;
+  const item=(href,label)=>`<a class="manage-item account-menu-item" role="menuitem" href="${href}">${esc(label)}</a>`;
+  let rows='';
+  if(me.role==='customer'){
+    rows=item('#/account','My account')+item('#/saved','Saved places')+item('#/track','Track order');
+  }else if(me.role==='manager'){
+    rows=item('#/manager','Manager dashboard')+item('#/manager?tab=orders','Orders')
+      +item('#/manager?tab=menu','Menu')+item('#/manager?tab=payments','Plan & payments')
+      +item('#/account','Profile & settings');
+  }else if(me.role==='staff'){
+    rows=item('#/manager','Staff dashboard')+item('#/manager?tab=orders','Orders')
+      +item('#/manager?tab=menu','Menu availability')+item('#/account','Profile & settings');
+  }else{
+    rows=item('#/admin','Admin dashboard')+item('#/admin?tab=approvals','Approvals')
+      +item('#/admin?tab=vendors','Restaurants')+item('#/admin?tab=payments','Payments')
+      +item('#/account','Profile & settings');
+  }
+  items.innerHTML=rows+item('#/about','About & help');
+}
+document.getElementById('accountLogout')?.addEventListener('click',()=>{ closeMenus(null,false); logout(); });
 document.getElementById('bellBtn').onclick = ()=>{
-  // Account button = role home. Notifications have their own bell.
-  location.hash = me ? roleHomeHash(me) : '#/login';
+  if(!me||managerPending(me)){ location.hash = me ? roleHomeHash(me) : '#/login'; return; }
+  const menu=document.getElementById('accountMenu'); if(!menu){ location.hash=roleHomeHash(me); return; }
+  const opening=menu.hidden;
+  closeMenus(opening?'accountMenu':null,false);
+  closeThemeMenu(false); closeNotifPanel();
+  paintAccountMenu();
+  menu.hidden=!opening;
+  document.getElementById('bellBtn').setAttribute('aria-expanded',opening?'true':'false');
+  if(opening){ const first=menu.querySelector('#accountMenuItems a,button:not(:disabled)'); if(first) first.focus(); }
 };
 // Header theme button (v1.4.36): one icon position before Account on
 // PC + phone; menu Light / Dark / System, same saved preference as
@@ -728,6 +834,7 @@ document.getElementById('bellBtn').onclick = ()=>{
 document.getElementById('themeBtn')?.addEventListener('click',e=>{
   e.stopPropagation();
   const menu=document.getElementById('themeMenu'); if(!menu) return;
+  closeMenus(null,false); closeNotifPanel();
   const city=document.getElementById('cityMenu'); if(city) city.hidden=true;
   document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false');
   menu.hidden=!menu.hidden;
@@ -818,7 +925,7 @@ const app=document.getElementById('app');
 // render() bumps renderSeq on every navigation; each async page checks
 // its token right before writing #app and bails if a newer render began.
 let renderSeq = 0;
-function paint(my, html){ if (my !== renderSeq) return; app.innerHTML = html;
+function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false); app.innerHTML = html;
   const tab=app.querySelector('.dash-side button.active');
   if(tab) requestAnimationFrame(()=>tab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}));
   highlightFocusTarget(); }
@@ -918,6 +1025,7 @@ async function render(){
   if(al)al.textContent=!me?'Login':me.role==='customer'?'Profile':roleLabelOf(me);
   const bell=document.getElementById('bellBtn');
   if(bell){ const bl=!me?'Login':roleHomeLabel(me); bell.title=bl; bell.setAttribute('aria-label',bl); }
+  closeMenus(null,false); paintAccountMenu();
   document.querySelectorAll('[data-bnav="profile"]').forEach(n=>{ n.setAttribute('href',me?roleHomeHash(me):'#/login');
     const lbl=n.querySelector('span:last-child'); if(lbl&&me) lbl.textContent=me.role==='customer'?'Profile':roleLabelOf(me); });
   document.querySelectorAll('[data-bnav="offers"]').forEach(n=>n.style.display=teamRole?'none':'');
@@ -1834,13 +1942,11 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <p class="muted">${v.is_sample?'Ordering is off for sample listings.':v.delivery_enabled?('Accepts: '+esc(v.payment_methods||'Cash on Delivery')):'Payment: pay at the restaurant (dine-in / takeaway).'}</p>
     <div class="rider-actions">
       ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<span class="msg no-phone" aria-disabled="true" title="This restaurant has not listed a phone number">No phone listed</span>`}
-      <a class="msg" href="#/contact">✉ Contact Zaiqa</a>
     </div>
     <p id="vendorDistance" class="muted" aria-live="polite">${gpsFix&&v.latitude!=null?('◎ '+fmtKm(haversineKm(gpsFix.lat,gpsFix.lng,Number(v.latitude),Number(v.longitude)))+' from your GPS location.'):''}</p>
     <p>${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}
     <button class="small ghost" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button> <span class="muted gps-route-note" aria-live="polite">GPS only on tap; Google Maps then receives your start point.</span>
-    <button class="small ghost" onclick="shareVendor(${v.id})">Share</button>
-    <button class="small ghost" onclick="reportListing(${v.id},'wrong_info',null)">Report</button></p>
+    ${menuButton('More',`<button class="manage-item" type="button" onclick="shareVendor(${v.id})">Share this restaurant</button><a class="manage-item" href="#/contact">Contact Zaiqa</a><button class="manage-item" type="button" onclick="reportListing(${v.id},'wrong_info',null)">Report listing</button>`)}</p>
   </div>
   <div class="panel"><h3>Opening hours</h3>
   ${v.hours && v.hours.length?`<table class="hours-table">${v.hours.map(h=>`<tr${h.day===pktDay?' class="today"':''}><td>${DAY_NAMES[h.day]}</td><td>${h.closed?'Closed':esc(h.open)+' – '+esc(h.close)}</td></tr>`).join('')}</table>`:'<p class="muted">Opening hours not set yet.</p>'}
@@ -1949,13 +2055,14 @@ function renderAccount(){
   // Quick sequence per role: only this role's tools, in working order,
   // Settings near the end and Log out last in the page sequence below.
   const ghost='style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)"';
+  const mi=(href,label)=>`<a class="manage-item" href="${href}">${label}</a>`;
   const quick=me.role==='customer'
-    ?`<a class="btn" href="#/">Browse restaurants</a> <a class="btn" href="#/saved" ${ghost}>Saved places</a> <a class="btn" href="#/cart" ${ghost}>Cart</a> <a class="btn" href="#/track" ${ghost}>Track order</a>`
+    ?`<a class="btn" href="#/">Browse restaurants</a> ${menuButton('More',mi('#/saved','Saved places')+mi('#/cart','Cart')+mi('#/track','Track order'))}`
     :me.role==='manager'
-    ?`${dashLink} <a class="btn" href="#/manager?tab=orders" ${ghost}>Orders</a> <a class="btn" href="#/manager?tab=menu" ${ghost}>Menu</a> <a class="btn" href="#/manager?tab=payments" ${ghost}>Plan &amp; payments</a> <a class="btn" href="#/manager?tab=ai" ${ghost}>AI insights</a>`
+    ?`${dashLink} ${menuButton('More',mi('#/manager?tab=orders','Orders')+mi('#/manager?tab=menu','Menu')+mi('#/manager?tab=payments','Plan &amp; payments')+mi('#/manager?tab=ai','AI insights'))}`
     :me.role==='staff'
-    ?`${dashLink} <a class="btn" href="#/manager?tab=orders" ${ghost}>Orders</a> <a class="btn" href="#/manager?tab=menu" ${ghost}>Menu availability</a>`
-    :`${dashLink} <a class="btn" href="#/admin?tab=approvals" ${ghost}>Approvals</a> <a class="btn" href="#/admin?tab=vendors" ${ghost}>Restaurants</a> <a class="btn" href="#/admin?tab=payments" ${ghost}>Payments</a> <a class="btn" href="#/admin?tab=ai" ${ghost}>AI risk</a>`;
+    ?`${dashLink} ${menuButton('More',mi('#/manager?tab=orders','Orders')+mi('#/manager?tab=menu','Menu availability'))}`
+    :`${dashLink} ${menuButton('More',mi('#/admin?tab=approvals','Approvals')+mi('#/admin?tab=vendors','Restaurants')+mi('#/admin?tab=payments','Payments')+mi('#/admin?tab=ai','AI risk'))}`;
   const pageTitle=me.role==='customer'?'My account':roleLabel+' profile';
   const sel=(v,cur)=>v===cur?' selected':'';
   app.innerHTML=`<h1>${pageTitle}</h1>${offlinePanel()}
@@ -2114,7 +2221,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   <p><button class="btn" id="ordBtn" type="button" onclick="placeWhatsAppOrder()">${offOnline?'Order on WhatsApp':'📴 Save order draft — send when online'}</button></p>`}
   <p><a class="small ghost" href="#/">Browse more restaurants</a>
   <a class="small ghost" href="#/track">Track order</a>
-  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
+  ${menuButton('More',`<button class="manage-item danger-item" type="button" onclick="cartPageClear()">Clear cart</button>`)}</p></div>`);
   loadAiCart(v);
 }
 function renderTrack(){
@@ -2535,7 +2642,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     const ordJ=await api('GET','/api/manager/order-intents?vendor_id='+sv.id+'&limit=100').catch(()=>({order_intents:[]}));
     const myOrders=ordJ.order_intents||[];
     const nextOf={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'};
-    const ordersHtml=`<div class="panel"><h3>Orders — ${esc(sv.name)}</h3><p class="muted">Update each order as it moves. The customer sees the new status in My orders / Track order.</p>${myOrders.length?myOrders.map(o=>`<p data-focus="order-${o.id}"><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> ${nextOf[o.status]?`<button class="small primary" onclick="orderNext(${o.id},'${nextOf[o.status]}')">Mark ${nextOf[o.status].replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="orderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join(''):'<p class="muted">No orders yet. New WhatsApp orders will appear here.</p>'}</div>`;
+    const ordersHtml=`<div class="panel"><h3>Orders — ${esc(sv.name)}</h3><p class="muted">Update each order as it moves. The customer sees the new status in My orders / Track order.</p>${myOrders.length?myOrders.map(o=>`<p data-focus="order-${o.id}"><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> ${actionRow(nextOf[o.status]?`<button class="small primary" onclick="orderNext(${o.id},'${nextOf[o.status]}')">Mark ${nextOf[o.status].replace(/_/g,' ')}</button>`:'',['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="manage-item danger-item" type="button" onclick="orderNext(${o.id},'cancelled')">Cancel order</button>`:'')}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join(''):'<p class="muted">No orders yet. New WhatsApp orders will appear here.</p>'}</div>`;
     const menuHtml = `<div class="panel"><h3>Menu availability — ${esc(sv.name)}</h3><p class="muted">Staff can change dish availability and order status for the assigned restaurant only.</p>${sv.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span class="dash-row-actions">${statusBadge(m.available?'active':'hidden')}<button class="small ghost" aria-pressed="${m.available}" onclick="staffToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button></span></div>`).join('')}</div>`;
     paint(my, dashShell('Staff dashboard', sv.name+' — orders and dish availability only', [['orders','Orders',myOrders.length],['menu','Menu availability',sv.menu.length]], dashMgr==='menu'?'menu':'orders', 'dashStaffGo', dashMgr==='menu'?menuHtml:ordersHtml));
     window.dashStaffGo = (k)=>{ dashMgr=k; renderManager(); };
@@ -2665,7 +2772,7 @@ function paintManager(){
   <h4>Gallery</h4><div class="gallery-row">${v.gallery.map(g=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||'Gallery photo')}<figcaption>${esc(g.caption||'')} ${esc(g.status||'')}</figcaption></figure>`).join('')||'<p class="muted">No gallery photos yet.</p>'}</div></div>`,
     reviews:`<div class="panel"><h3>Reviews for ${esc(v.name)}</h3><p class="muted">Reply to a customer comment — they get a notification and your reply shows under their review.</p>${v.reviews.length?v.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:10px 0"><p><b>${esc(r.customer_name||'Customer')}</b> — ★ ${esc(r.overall)}/5 — ${esc(r.comment||'')} <span class="muted">${esc(String(r.created_at||'').slice(0,10))}</span></p>${r.manager_reply?`<p class="muted">↩ Your reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<form onsubmit="replyReview(event,${r.id})" style="display:flex;gap:8px;flex-wrap:wrap"><input name="reply" required maxlength="1000" placeholder="Reply to this customer…" aria-label="Reply to this review" style="flex:1;min-width:200px"><button class="small primary" type="submit">${r.manager_reply?'Update reply':'Reply'}</button></form></div>`).join(''):'<p class="muted">No reviews yet.</p>'}</div>`,
   reports:`<div class="panel"><h3>Reports about your listing</h3>${v.reports.length?v.reports.map(r=>`<p>#${r.id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)}</p>`).join(''):'<p class="muted">No reports about your listing.</p>'}</div>`,
-  orders:`<div class="panel"><h3>Orders</h3><p class="muted">Move each order forward as you confirm, prepare and deliver it. Customers see the status in My orders / Track order, and can review only after delivery.</p>${(v.orders||[]).length?v.orders.map(o=>{const nx={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'}[o.status];return `<p data-focus="order-${o.id}"><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — <b>${esc(statusLabel(o))}</b> ${nx?`<button class="small primary" onclick="mgrOrderNext(${o.id},'${nx}')">Mark ${nx.replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="mgrOrderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`;}).join(''):'<p class="muted">No orders yet. When a customer orders on WhatsApp, the order appears here for status updates.</p>'}</div>`,
+  orders:`<div class="panel"><h3>Orders</h3><p class="muted">Move each order forward as you confirm, prepare and deliver it. Customers see the status in My orders / Track order, and can review only after delivery.</p>${(v.orders||[]).length?v.orders.map(o=>{const nx={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'}[o.status];return `<p data-focus="order-${o.id}"><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — <b>${esc(statusLabel(o))}</b> ${actionRow(nx?`<button class="small primary" onclick="mgrOrderNext(${o.id},'${nx}')">Mark ${nx.replace(/_/g,' ')}</button>`:'',['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="manage-item danger-item" type="button" onclick="mgrOrderNext(${o.id},'cancelled')">Cancel order</button>`:'')}<br><span class="muted">${esc(o.delivery_address)}</span></p>`;}).join(''):'<p class="muted">No orders yet. When a customer orders on WhatsApp, the order appears here for status updates.</p>'}</div>`,
   ai:`<div class="panel"><h3>✦ AI insights — ${esc(v.name)}</h3>
   ${v.ai&&v.ai.insights?(()=>{const a=v.ai.insights,d=a.demand,sent=a.review_sentiment;
     const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
@@ -2696,7 +2803,7 @@ function paintManager(){
   <button class="btn" style="margin-top:10px">Draft description</button><span id="aiDescMsg" class="muted" aria-live="polite"></span></form>
   <div id="aiDescOut"></div></div>`,
   staff:`<div class="panel"><h3>Your staff</h3>
-  ${(v.staff||[]).length?v.staff.map(u=>`<p><b>${esc(u.name)}</b> (${esc(u.email)}) — ${u.setup_pending?'setup code pending — not activated yet':u.status==='suspended'?'suspended':'active'} <button class="small danger-ghost" type="button" onclick="revokeStaff(${u.id},decodeURIComponent('${encArg(u.name)}'))">Revoke access</button></p>`).join(''):'<p class="muted">No staff yet. Add a staff member below — they only see orders and dish availability for this restaurant.</p>'}
+  ${(v.staff||[]).length?v.staff.map(u=>`<p><b>${esc(u.name)}</b> (${esc(u.email)}) — ${u.setup_pending?'setup code pending — not activated yet':u.status==='suspended'?'suspended':'active'} ${menuButton('Manage',`<button class="manage-item danger-item" type="button" onclick="revokeStaff(${u.id},decodeURIComponent('${encArg(u.name)}'))">Revoke access</button>`)}</p>`).join(''):'<p class="muted">No staff yet. Add a staff member below — they only see orders and dish availability for this restaurant.</p>'}
   <p class="muted">Revoking removes their access to this restaurant at once and signs them out. If they have no other restaurant, their account is suspended.</p></div>
   <div class="panel"><h3>Add staff (orders + dish availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page. Code expired? They can request a new setup code there.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can update order status and dish availability for your restaurant only — no prices, payments or settings.</p></div>`,
@@ -2822,7 +2929,6 @@ async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
 /* v1.4.27 dashboard action sequence: status = badge (never a button),
    primary actions first in fixed order, secondary actions in Manage menu. */
 function statusBadge(st){const map={approved:['Approved','ok'],active:['Active','ok'],pending:['Pending','warn'],pending_update:['Update pending','warn'],suspended:['Suspended','bad'],rejected:['Rejected','bad'],delivered:['Delivered','ok'],cancelled:['Cancelled','bad'],published:['Published','ok'],hidden:['Hidden','muted'],sample:['Sample','muted']};const m=map[String(st||'').toLowerCase()]||[String(st||''),'muted'];return `<span class="status-badge sb-${m[1]}">${esc(m[0])}</span>`;}
-function actionRow(primary,manage){return `<div class="action-row">${primary||''}${manage?`<details class="manage-menu"><summary class="small ghost" aria-haspopup="menu">Manage</summary><div class="manage-list" role="menu">${manage}</div></details>`:''}</div>`;}
 function paintAdmin(){
   const my=adminMy, d=adminData; if(!d) return;
   const {rep, vendors, pays, reqs, reviews, auditLog, certs, gallery, users, contacts, activity, lreports, plans, locationsJ, ordersJ, aiJ}=d;
@@ -2882,7 +2988,7 @@ function paintAdmin(){
   <div class="panel"><h3>Update requests</h3>${reqs.requests.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.status)} — ${esc(r.fields_json)} ${r.status==='pending'?`<button class="small primary" onclick="adminUpd(${r.id},'approve')">Approve</button> <button class="small ghost" onclick="adminUpd(${r.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No update requests. Name/phone/link changes by managers wait here for approval.</p>'}</div>`,
   reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)} ${r.status==='pending'?`<button class="small primary" onclick="adminReport(${r.id},'resolve')">Resolve</button> <button class="small ghost" onclick="adminReport(${r.id},'dismiss')">Dismiss</button>`:''}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,
   orders:`<div class="panel"><h3>Order intents (${(ordersJ.order_intents||[]).length})</h3>${(ordersJ.order_intents||[]).map(o=>`<p data-focus="order-${o.id}"><b>ZQ-${o.id}</b> Vendor #${o.vendor_id} — ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — ${esc(statusLabel(o))}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join('')||'<p class="muted">No orders yet. Customer WhatsApp orders are recorded here; the restaurant updates status (confirmed → preparing → on the way → delivered) from its dashboard.</p>'}</div>`,
-  reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3><p class="muted">Reviews come only from delivered orders. Food photos stay hidden until you approve them here.</p>${reviews.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:8px 0"><p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))}${Number(r.verified_order)?' · Verified order':''} — ★ ${r.overall==null?'no rating':esc(r.overall)+'/5'} — ${esc(r.status)}${Number(r.flag_count||r.flag_score||0)?' · '+Number(r.flag_count||r.flag_score)+' report(s)':''} — ${esc(String(r.comment||'').slice(0,160))} ${r.photo_url&&r.photo_status==='pending'?`<br>${imgTag(r.photo_url,'review-photo','Customer food photo awaiting approval')} <button class="small primary" onclick="adminReviewPhoto(${r.id},'photo-approve')">Approve photo</button> <button class="small ghost" onclick="adminReviewPhoto(${r.id},'photo-reject')">Reject photo</button>`:r.photo_status==='approved'?'· Photo approved':r.photo_status==='rejected'?'· Photo rejected':''} ${r.status!=='active'?`<button class="small" onclick="adminReview(${r.id},'restore')">Restore (clears reports)</button>`:''} ${r.status!=='deleted'?`<button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button>`:''}</p>${r.manager_reply?`<p class="muted">↩ Restaurant reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<form onsubmit="replyReview(event,${r.id})" style="display:flex;gap:8px;flex-wrap:wrap"><input name="reply" required maxlength="1000" placeholder="Reply as Zaiqa…" aria-label="Reply to this review as Zaiqa" style="flex:1;min-width:200px"><button class="small primary" type="submit">${r.admin_reply?'Update reply':'Reply'}</button></form></div>`).join('')||'<p class="muted">No reviews yet. After a customer order is marked delivered, their review (and any food photo for your approval) will appear here.</p>'}</div>`,
+  reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3><p class="muted">Reviews come only from delivered orders. Food photos stay hidden until you approve them here.</p>${reviews.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:8px 0"><p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))}${Number(r.verified_order)?' · Verified order':''} — ★ ${r.overall==null?'no rating':esc(r.overall)+'/5'} — ${esc(r.status)}${Number(r.flag_count||r.flag_score||0)?' · '+Number(r.flag_count||r.flag_score)+' report(s)':''} — ${esc(String(r.comment||'').slice(0,160))} ${r.photo_url&&r.photo_status==='pending'?`<br>${imgTag(r.photo_url,'review-photo','Customer food photo awaiting approval')} <button class="small primary" onclick="adminReviewPhoto(${r.id},'photo-approve')">Approve photo</button> <button class="small ghost" onclick="adminReviewPhoto(${r.id},'photo-reject')">Reject photo</button>`:r.photo_status==='approved'?'· Photo approved':r.photo_status==='rejected'?'· Photo rejected':''} ${actionRow('',(r.status!=='active'?`<button class="manage-item" type="button" onclick="adminReview(${r.id},'restore')">Restore (clears reports)</button>`:'')+(r.status!=='deleted'?`<button class="manage-item danger-item" type="button" onclick="adminReview(${r.id},'delete')">Soft-delete review</button>`:''))}</p>${r.manager_reply?`<p class="muted">↩ Restaurant reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<form onsubmit="replyReview(event,${r.id})" style="display:flex;gap:8px;flex-wrap:wrap"><input name="reply" required maxlength="1000" placeholder="Reply as Zaiqa…" aria-label="Reply to this review as Zaiqa" style="flex:1;min-width:200px"><button class="small primary" type="submit">${r.admin_reply?'Update reply':'Reply'}</button></form></div>`).join('')||'<p class="muted">No reviews yet. After a customer order is marked delivered, their review (and any food photo for your approval) will appear here.</p>'}</div>`,
   messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.map(c=>`<p><b>${esc(c.name)}</b> (${esc(c.email)}) — ${esc(c.subject)}<br>${esc(c.message)}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
   ai:`<div class="panel"><h3>✦ AI risk signals</h3>
   ${aiJ?`<p class="muted">${esc(aiJ.note)} Model: ${esc(aiJ.model.name)} ${esc(aiJ.model.version)} — trained on ${aiJ.training_signals.delivered_orders} delivered order(s), ${aiJ.training_signals.active_reviews} active review(s), ${aiJ.training_signals.opted_in_ai_events} opted-in AI event(s). No fake training claim: scores update as real data grows.</p>

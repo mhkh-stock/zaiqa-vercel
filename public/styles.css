@@ -1375,3 +1375,59 @@ body.manager-pending-lock .layout{padding-top:18px}
 .home-footer .newsletter-form{margin-top:14px}
 .home-footer-copy{margin-top:16px}
 .newsletter-form{margin-top:10px}
+
+/* ---------- v1.4.51 grouped menus: one specific button, options inside ----------
+   Header Account menu + Manage/More menus (cards, rows, profile, vendor,
+   cart). Primary actions stay visible; secondary options sit inside one
+   labelled menu in proper sequence, Log out last in the account menu.
+   Phone: clean bottom sheet above the bottom nav; PC: dropdown. Colours
+   use the theme variables so light/dark/System stay readable. */
+.account-wrap{position:relative;flex:0 0 auto}
+.account-menu{position:absolute;top:calc(100% + 10px);inset-inline-end:0;z-index:96;
+  width:min(280px,calc(100vw - 24px));background:var(--card);color:var(--ink);
+  border:1.5px solid var(--control-border);border-radius:18px;
+  box-shadow:0 18px 44px rgba(0,0,0,.28);padding:8px}
+.account-menu[hidden]{display:none}
+.account-menu-head{display:flex;flex-direction:column;gap:1px;padding:8px 12px 10px;
+  border-bottom:1px solid var(--line);margin-bottom:6px;min-width:0}
+.account-menu-head b{font-size:15px;font-weight:600;overflow-wrap:anywhere}
+.account-menu-head span{font-size:12.5px;color:var(--muted)}
+.account-menu-item{display:flex;align-items:center;gap:8px;text-decoration:none}
+.account-menu-item:hover{text-decoration:none}
+.account-menu .account-logout{color:var(--danger-text);border-top:1px solid var(--line);
+  border-radius:0 0 9px 9px;margin-top:6px}
+.account-menu .account-logout:hover{background:var(--danger-soft-bg);color:var(--danger-text)}
+.account-menu #updateBtn{width:100%;text-align:start;background:none;border:0;cursor:pointer;
+  font-family:inherit;position:relative}
+.account-menu #updateBtn .update-dot{display:none;width:9px;height:9px;border-radius:50%;
+  background:#d32f2f;margin-inline-start:auto;flex:none}
+.account-menu #updateBtn.update-available .update-dot{display:block}
+.account-menu #updateBtn.update-available{font-weight:700;color:var(--btn-secondary-text)}
+.account-dot{display:none;width:9px;height:9px;border-radius:50%;background:#ffb703;
+  border:1.5px solid #231600;flex:none}
+.account-wrap:has(#updateBtn.update-available) .account-dot{display:block}
+.bell-btn[aria-expanded="true"]{background:#fff;color:#0d4a28}
+.manage-menu{position:relative;display:inline-block;vertical-align:middle}
+.manage-btn{display:inline-flex;align-items:center;gap:2px;min-height:44px;cursor:pointer}
+.manage-btn[aria-expanded="true"]{background:var(--btn-secondary-hover);
+  color:var(--btn-secondary-text);border-color:var(--btn-primary-bg)}
+.manage-list[hidden]{display:none}
+.manage-list{z-index:94;max-height:min(70vh,480px);overflow-y:auto;
+  width:min(260px,calc(100vw - 32px));min-width:210px}
+.manage-list .manage-item{text-decoration:none}
+.manage-list .manage-item:hover,.manage-list .manage-item:focus-visible{
+  background:var(--btn-secondary-bg);color:var(--btn-secondary-text);outline:none}
+.manage-list .manage-item.danger-item:hover{background:var(--danger-soft-bg);color:var(--danger-text)}
+.role-quick .manage-menu .manage-btn{min-height:48px;padding:10px 18px;border-radius:999px;font-size:15px}
+@media(max-width:640px){
+  .account-menu{position:fixed;top:auto;inset-inline:12px;width:auto;
+    bottom:calc(84px + env(safe-area-inset-bottom,0px));max-height:72vh;overflow-y:auto;
+    border-radius:20px;padding:10px}
+  .manage-list{position:fixed;inset-inline:12px;width:auto;min-width:0;
+    bottom:calc(84px + env(safe-area-inset-bottom,0px));top:auto;
+    max-height:70vh;border-radius:20px;padding:10px;
+    box-shadow:0 18px 44px rgba(0,0,0,.32)}
+  .manage-item{min-height:48px;font-size:15px}
+  .role-quick .manage-menu{flex:1 1 42%}
+  .role-quick .manage-menu .manage-btn{width:100%;justify-content:center}
+}

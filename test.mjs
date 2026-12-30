@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.50'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.51'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.50',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.51',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1403,11 +1403,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.50',version.version==='1.4.50'&&pkg.version==='1.4.50');
+  check('version in sync 1.4.51',version.version==='1.4.51'&&pkg.version==='1.4.51');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.50"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.51"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1437,7 +1437,7 @@ async function scriptTests(){
   const swJs=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
   check('SW cache-first shell network-first API',swJs.includes("zaiqa-v")&&swJs.includes('cache.addAll(SHELL)')&&swJs.includes("url.pathname.indexOf('/api/')")&&swJs.includes('SKIP_WAITING')&&swJs.includes('clients.claim'));
   check('update backend check + fallback',updateJs.includes('/api/version')&&updateJs.includes('/version.json')&&updateJs.includes('fetchVersion(attempt + 1)'));
-  check('header Update button visible',indexHtml.includes('id="updateBtn"')&&indexHtml.includes('update-label')&&updateJs.includes("getElementById('updateBtn')")&&stylesCss.includes('.update-btn.update-available'));
+  check('update grouped inside account menu (one control)',indexHtml.includes('id="updateBtn"')&&indexHtml.indexOf('id="accountMenu"')<indexHtml.indexOf('id="updateBtn"')&&indexHtml.includes('update-label')&&updateJs.includes("getElementById('updateBtn')")&&stylesCss.includes('.update-btn.update-available'));
   check('update restart preserves hash+cart toast',updateJs.includes('zaiqa-updated-to')&&updateJs.includes('location.hash')&&updateJs.includes('Zaiqa is updated')&&updateJs.includes('Updating Zaiqa'));
   check('SW registered + waiting worker apply',updateJs.includes("serviceWorker.register('/sw.js')")&&updateJs.includes('reg.update()')&&updateJs.includes("postMessage({ type: 'SKIP_WAITING' })")&&updateJs.includes('controllerchange'));
   check('cart persists localStorage across restart',appJs.includes("localStorage.setItem('zaiqa-cart'")&&appJs.includes("localStorage.getItem('zaiqa-cart')")&&appJs.includes('saveCart()'));
@@ -1783,8 +1783,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const register=appJs.slice(appJs.indexOf('async function renderRegister()'),appJs.indexOf('window.regChoice='));
   check('v1.4.10 register note+fields order, verify before staff',
     seq(register,['New registration is paused','<label for="regName">Name</label>','<label for="regEmail">Email</label>','<label for="regPassword">Password (8+ characters)</label>','id="verifyPanel"','Invited by Zaiqa or your manager?']));
-  check('v1.4.10 vendor call before contact, share before report',
-    seq(appJs,['class="call"','✉ Contact Zaiqa'])&&seq(appJs,['shareVendor(${v.id})','reportListing(${v.id}']));
+  check('v1.4.10 vendor call primary, share/contact/report grouped in More in sequence',
+    seq(appJs,['class="call"',"menuButton('More'"])&&seq(appJs,['shareVendor(${v.id})','Contact Zaiqa</a>','reportListing(${v.id}']));
   check('v1.4.10 review rating order matches rating cards',
     seq(appJs,['<label>Overall (1-5)</label>','<label>Food (1-5)</label>','<label>Hygiene (1-5)</label>','<label>Value (1-5)</label>','<label>Delivery (1-5)</label>']));
   const payIdx=[...appJs.matchAll(/id="ordPay"/g)].map(m=>m.index);
@@ -1792,8 +1792,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.10 checkout payment before optional instructions (vendor + cart page)',
     payIdx.length===2&&noteIdx.length===2&&payIdx[0]<noteIdx[0]&&payIdx[1]<noteIdx[1]
     && seq(appJs,['<input id="ordName"','<input id="ordPhone"','<input id="ordAddress"','<select id="ordPay"','<input id="ordNotes"']));
-  check('v1.4.10 cart actions continue/track before clear',
-    appJs.includes('Browse more restaurants</a>\n  <a class="small ghost" href="#/track">Track order</a>\n  <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button>'));
+  check('v1.4.10 cart actions continue/track visible, clear grouped in More after',
+    seq(appJs,['Browse more restaurants</a>','Track order</a>',"menuButton('More'",'Clear cart</button>']));
   const tabKeys=(fn)=>{ const a=appJs.indexOf('const items=[',appJs.indexOf(fn)); const line=appJs.slice(a,appJs.indexOf('];',a));
     return [...line.matchAll(/\['([a-z]+)','[A-Z]/g)].map(m=>m[1]).join(','); };
   check('v1.4.40 manager tab order status-orders-menu-plan-ai',
@@ -2120,7 +2120,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       else if(!t.includes('onclick')&&!t.includes('disabled')&&depth===0){
         const id=(t.match(/id="([^"]+)"/)||[])[1];
         const wiredById=id&&(appJs.includes("getElementById('"+id+"')")||updateJs.includes("getElementById('"+id+"')"));
-        const wiredByData=t.includes('data-theme-choice')&&appJs.includes('[data-theme-choice]');
+        const wiredByData=(t.includes('data-theme-choice')&&appJs.includes('[data-theme-choice]'))||(t.includes('data-menu-btn')&&appJs.includes("[data-menu-btn]"));
         if(!wiredById&&!wiredByData) deadButtons.push(t.slice(0,100));
       }
     }
@@ -2676,6 +2676,75 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     appJs.includes("managerPending(me)&&route!=='manager-pending'")
     &&appJs.includes('[data-bnav="cart"],[data-bnav="track"]')
     &&appJs.includes('data-download-cta')&&stylesCss.includes('html[data-zaiqa-installed="1"] [data-download-cta]'));
+  // v1.4.51 grouped menus: one specific button, options inside.
+  check('v1451 account menu exists once, update+logout inside, logout last',
+    (indexHtml.match(/id="accountMenu"/g)||[]).length===1
+    &&(indexHtml.match(/id="updateBtn"/g)||[]).length===1
+    &&(indexHtml.match(/id="accountLogout"/g)||[]).length===1
+    &&indexHtml.indexOf('id="accountMenu"')<indexHtml.indexOf('id="updateBtn"')
+    &&indexHtml.indexOf('id="updateBtn"')<indexHtml.indexOf('id="accountLogout"')
+    &&indexHtml.includes('role="menu" aria-label="Account"'));
+  check('v1451 primary header actions stay visible outside menus',
+    indexHtml.includes('data-bnav="cart"')&&indexHtml.includes('data-bnav="track"')
+    &&indexHtml.includes('nav-restaurants')&&indexHtml.includes('header-download')
+    &&indexHtml.includes('id="deliverCityBtn"')&&indexHtml.includes('id="topSearch"')
+    &&indexHtml.indexOf('id="themeBtn"')<indexHtml.indexOf('id="notifWrap"')
+    &&indexHtml.indexOf('id="notifWrap"')<indexHtml.indexOf('id="bellBtn"')
+    &&indexHtml.includes('hero-action-restaurants')&&indexHtml.includes('Browse restaurants'));
+  check('v1451 account menu role sequence, guest direct login, pending locked out',
+    appJs.includes('function paintAccountMenu()')
+    &&appJs.includes("const signedIn=!!me&&!managerPending(me)")
+    &&appJs.includes("if(!me||managerPending(me)){ location.hash = me ? roleHomeHash(me) : '#/login'; return; }")
+    &&appJs.includes("item('#/manager','Manager dashboard')")
+    &&appJs.includes("item('#/admin','Admin dashboard')")
+    &&appJs.includes("item('#/account','My account')")
+    &&appJs.includes("item('#/about','About & help')")
+    &&!appJs.includes('accountMenuItems')===false);
+  check('v1451 menu aria + Esc/outside/arrow/focus-return/one-open',
+    appJs.includes('aria-haspopup="menu" aria-expanded="false"')
+    &&appJs.includes("btn.setAttribute('aria-expanded',opening?'true':'false')")
+    &&appJs.includes("e.key==='Escape'")&&appJs.includes('closeMenus(null,true)')
+    &&appJs.includes("e.key==='ArrowDown'")&&appJs.includes("e.key==='ArrowUp'")
+    &&appJs.includes("e.key==='Home'")&&appJs.includes("e.key==='End'")
+    &&appJs.includes("i.setAttribute('role','menuitem')")
+    &&appJs.includes('function closeMenus(exceptId,focusBack)'));
+  check('v1451 no details/summary pseudo-menus left, actionRow primary+manage',
+    !appJs.includes('<details class="manage-menu">')&&!appJs.includes('<summary')
+    &&appJs.includes('function actionRow(primary,manage,label)')
+    &&appJs.includes('function menuButton(label, itemsHtml, cls)'));
+  check('v1451 vendor secondary grouped, call/maps/route/WhatsApp primary',
+    appJs.includes("menuButton('More',`<button class=\"manage-item\" type=\"button\" onclick=\"shareVendor(")
+    &&appJs.includes('Report listing')&&appJs.includes('Contact Zaiqa</a>')
+    &&appJs.includes('Route from my location')&&appJs.includes('Open in Google Maps')
+    &&appJs.includes('Direct WhatsApp order')
+    &&(appJs.match(/onclick="shareVendor\(/g)||[]).length===1
+    &&(appJs.match(/reportListing\(\$\{v\.id\}/g)||[]).length===1);
+  check('v1451 profile quick primary visible, secondary in one More menu',
+    appJs.includes("menuButton('More',mi('#/saved','Saved places')")
+    &&appJs.includes("menuButton('More',mi('#/manager?tab=orders','Orders')")
+    &&appJs.includes("menuButton('More',mi('#/admin?tab=approvals','Approvals')")
+    &&appJs.includes('Browse restaurants</a> ${menuButton'));
+  check('v1451 order next-step primary, Cancel inside Manage (manager+staff)',
+    appJs.includes("Cancel order</button>`:'')}")
+    &&(appJs.match(/Cancel order/g)||[]).length===2
+    &&appJs.includes('Mark ${nx.replace')&&appJs.includes("Mark ${nextOf[o.status].replace"));
+  check('v1451 staff revoke + admin review moderation inside Manage, approve/reject primary',
+    appJs.includes("menuButton('Manage',`<button class=\"manage-item danger-item\" type=\"button\" onclick=\"revokeStaff(")
+    &&appJs.includes('Soft-delete review')
+    &&appJs.includes("adminPay(${p.id},'approve')")&&appJs.includes("adminCert(${c.id},'approve')")
+    &&appJs.includes("adminVendor(${v.id},'approve')"));
+  check('v1451 cart clear grouped, browse/track visible; delete only profile danger last',
+    appJs.includes("menuButton('More',`<button class=\"manage-item danger-item\" type=\"button\" onclick=\"cartPageClear()\">Clear cart</button>`)")
+    &&appJs.includes('Browse more restaurants')&&appJs.includes('Track order</a>')
+    &&!indexHtml.includes('Delete my account')
+    &&appJs.includes('Danger zone — Delete my account'));
+  check('v1451 menu CSS phone bottom-sheet + desktop dropdown + theme colours',
+    stylesCss.includes('v1.4.51 grouped menus')
+    &&stylesCss.includes('.account-menu{position:absolute')
+    &&stylesCss.includes('bottom:calc(84px + env(safe-area-inset-bottom,0px))')
+    &&stylesCss.includes('.manage-list[hidden]{display:none}')
+    &&stylesCss.includes('.account-wrap:has(#updateBtn.update-available) .account-dot')
+    &&stylesCss.includes('background:var(--card);color:var(--ink)'));
 }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

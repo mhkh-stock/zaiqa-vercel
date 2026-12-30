@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.50",
+  "version": "1.4.51",
   "buildDate": "2026-12-31",
-  "notes": "Home-only public footer: About, Contact, Privacy, Terms, Account deletion, newsletter and copyright now appear once at the bottom of Home only \u2014 inner pages end with their own specific content, with no repeated bottom block."
+  "notes": "Grouped menus: secondary actions now live inside one labelled menu \u2014 header Account menu (role tools, About & help, Check for updates, Log out last), Manage/More menus on vendor, profile, cart and dashboard rows. Primary actions stay visible; menus close with Esc or outside tap."
 }

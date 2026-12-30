@@ -634,6 +634,26 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.51 (2026-12-31) Grouped menus — one specific button, options inside
+- Header: signed-in Account button opens ONE account menu (role home,
+  role tools in sequence, Profile & settings, About & help, Check for
+  updates, Log out last). The standalone header Update button moves
+  inside it (update-available dot shows on the Account button); guest
+  tap still goes straight to Login, and a certificate-pending owner
+  keeps only the pending-page bell. Theme icon stays before the bell
+  and account; Cart, Orders, location, Search, For restaurants and
+  Download stay visible (Download still hides once installed).
+- Manage/More menus are now real menus everywhere (admin/manager rows,
+  dish delete, order Cancel, staff Revoke, admin review moderation,
+  vendor Share/Contact/Report, cart Clear cart, profile quick tools):
+  primary action stays visible outside, secondary options inside one
+  labelled button. aria-haspopup/expanded/controls, role=menu/menuitem,
+  Esc + outside-tap close with focus return, arrow/Home/End keys, one
+  menu open at a time, phone bottom sheet above the bottom nav, desktop
+  dropdown that table overflow cannot clip, light/dark/System readable.
+- Delete stays signed-in only in Profile's Danger zone, last, after
+  Log out; no delete/logout duplicates were added to menus.
+
 ## v1.4.50 (2026-12-31) Public footer on Home only
 - About / Contact / Privacy / Terms / Account deletion / newsletter /
   copyright render once, at the bottom of Home only. Inner pages
