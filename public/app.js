@@ -906,7 +906,7 @@ async function render(){
   if (my !== renderSeq) return;
   // Public/customer UI is simple: guests see Login/Register only.
   // Admin/Manager/Staff dashboard links NEVER appear in header/bottom
-  // nav or footer — the matching dashboard link lives inside Profile.
+  // nav — the matching dashboard link lives inside Profile.
   document.querySelectorAll('[data-guest-only]').forEach(n=>n.style.display=me?'none':'');
   document.querySelectorAll('[data-user-only]').forEach(n=>n.style.display=me?'':'none');
   applyLanguage();
@@ -957,7 +957,7 @@ async function render(){
     if(route==='offers') return await renderOffers(my);
     if(route==='download') return renderDownload();
     if(route==='saved') return await renderSaved(my);
-    if(route==='about') return renderStatic('About Zaiqa','<p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register?role=manager">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p>');
+    if(route==='about') return renderAbout();
     if(route==='contact') return renderContact();
     if(route==='privacy') return renderPrivacy();
     if(route==='terms') return renderTerms();
@@ -1976,8 +1976,7 @@ function renderAccount(){
   <label>New password (8+ characters)</label><input name="new_password" type="password" required autocomplete="new-password" minlength="8">
   <button class="btn" style="margin-top:10px">Change password</button><span id="cpMsg" class="muted" aria-live="polite"></span></form></div>
   <div class="panel" style="margin-top:16px"><h3>Privacy &amp; terms</h3>
-  <p><a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="#/contact">Contact Zaiqa</a></p></div>
-  ${downloadPanel()}
+  <p><a href="#/about">About &amp; help</a> · <a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="#/contact">Contact Zaiqa</a></p></div>
   <div class="panel" style="margin-top:16px"><h3>Log out</h3><p class="muted">Signed in as ${esc(me.name)} (${esc(me.email||'')}).</p>
   <p><button class="btn" type="button" onclick="logout()">Log out</button></p></div>
   ${deleteBox}`;
@@ -2170,6 +2169,26 @@ function renderTerms(){ renderStatic('Terms of Use',`
 <p>Listings must be real businesses you may represent, with accurate details and truthful halal claims. Name/phone/link changes need approval. Listing plans are paid manually by reference/proof for verification — no card gateway — and start/extend only after approval. If a plan payment is not approved or the plan has not started, it is refunded in full; duplicate/mistaken payments are refunded; once a plan is live the fee is not refundable for the period already used (unused part refunded pro-rata if Zaiqa ends a listing without the manager breaking these terms). Food-order refunds are from the restaurant, which took the payment. Full refund terms: <a href="/terms.html">terms page</a>.</p>
 <h3>Fair use and liability</h3>
 <p>Do not scrape, overload, attack or misuse the service or access others' accounts/private files. Zaiqa is provided “as is” without guarantee that a restaurant is open or details are error-free; confirm important details with the restaurant. To the extent allowed by law, Zaiqa is not liable for restaurants' food, delivery or payment handling.</p>`); }
+// v1.4.49: About is the ONE help/legal/newsletter page. The old global
+// footer repeated About/Contact/Privacy/Terms/Account deletion +
+// newsletter at the bottom of every page; now each page shows only its
+// own content and these live here once (Profile links here too, and
+// signed-in delete stays in Profile's Danger zone, last).
+function renderAbout(){
+  app.innerHTML=`<h1>About Zaiqa</h1><div class="panel"><p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register?role=manager">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p></div>
+  <div class="panel" style="margin-top:16px"><h3>Help &amp; legal</h3>
+  <p><a href="#/contact">Contact Zaiqa</a> · <a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="/delete-account.html">Account deletion</a></p>
+  <p class="muted">To delete your account, sign in, then open Profile → Danger zone (bottom) → Delete my account. Guests cannot delete an account — the account deletion page only explains the process.</p></div>
+  <div class="panel" style="margin-top:16px"><h3>Zaiqa newsletter</h3>
+  <form class="newsletter-form" onsubmit="subscribe(event)">
+    <label for="nlEmail">Email for Zaiqa news and offers</label>
+    <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+    <button class="small primary" type="submit">Subscribe</button>
+    <button class="small ghost" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
+    <span id="nlMsg" class="muted" aria-live="polite"></span>
+  </form></div>
+  <p class="muted" style="margin-top:16px">© Zaiqa Pakistan by Muhammad Hashir</p>`;
+}
 function renderContact(){
   app.innerHTML=`<h1>Contact Zaiqa</h1>${offlinePanel()}<div class="panel"><p>Support email: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> — or send the form below and we aim to reply within 7 days.</p><form onsubmit="sendContact(event)">
   <label>Name</label><input name="name" required><label>Email</label><input name="email" type="email" required>
@@ -2211,7 +2230,7 @@ async function renderLogin(){
   <label>Password</label><input name="password" type="password" required>
   <button class="btn" style="margin-top:10px">Log in</button><span id="lMsg" class="muted"></span></form>
   <div id="otpBox"></div>
-  <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p></div>`;
+  <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p><p class="muted"><a href="#/about">About &amp; help</a></p></div>`;
 }
 window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target; if(f.dataset.busy)return; f.dataset.busy='1'; const btn=f.querySelector('button'); if(btn)btn.disabled=true;
   document.getElementById('otpBox').innerHTML=''; // never leave a stale code box from an earlier attempt
@@ -2323,6 +2342,7 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <label for="regCertExpiry">Certificate expiry date</label><input id="regCertExpiry" name="certificate_expires_at" type="date">
   <label for="regCertFile">Certificate file (PNG/JPEG/WebP/PDF, under 5 MB)</label><input id="regCertFile" name="certificate_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf">
   </div>
+  <p class="muted">By registering you agree to the <a href="#/terms">Terms of Use</a> and <a href="#/privacy">Privacy Policy</a>.</p>
   <button class="btn" style="margin-top:10px" id="regSubmit">${wantManager?'Register — I own a restaurant':'Register — Order food'}</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
   <p class="muted">Already registered but not verified yet? <button type="button" class="link-btn" onclick="document.getElementById('verifyPanel').hidden=false;document.getElementById('verifyPanel').scrollIntoView({behavior:'smooth',block:'center'})">Verify your account / resend code</button></p>
   <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">

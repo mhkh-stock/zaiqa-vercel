@@ -92,7 +92,6 @@ th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertic
 th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4px}
 .menu-item{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .menu-item:last-child{border-bottom:0}
-footer.footer{max-width:1080px;margin:26px auto 0;padding:0 16px 10px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:14px}
 
 /* ---------- home sections (reel: categories, deals, fast delivery, grid) ---------- */
 .section-head{display:flex;justify-content:space-between;align-items:baseline;margin:26px 0 12px}
@@ -255,7 +254,6 @@ body{padding-bottom:158px}
 .main{padding-top:16px}
 .hero-inner{padding-top:34px}
 #vendorsGrid,.section-head,h1,h2{scroll-margin-top:158px}
-footer.footer{padding-bottom:96px}
 .vendor-placeholder{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;background:linear-gradient(135deg,var(--mint) 0%,var(--mint-2) 55%,#b9dcb0 100%);color:var(--green-deep);text-align:center;padding:14px}
 .vendor-placeholder.vimg{width:100%;height:170px}
 .vendor-placeholder.sheet-thumb{width:64px;height:64px;border-radius:18px;flex:0 0 auto;padding:4px}
@@ -276,13 +274,11 @@ footer.footer{padding-bottom:96px}
 /* ---------- v1.2.1 real-user fixes ---------- */
 /* R2: fixed bottom nav (~76px incl. offset) must never trap content:
    scroll-padding-bottom lets anchored/focused content scroll clear of it,
-   and end-of-page padding exceeds nav height + safe-area so footer links
-   are fully reachable. The version chip now lives in the footer flow
-   (update.js), so it no longer overlays content at all. */
+   and end-of-page padding exceeds nav height + safe-area so the last
+   page content is fully reachable above the bottom nav. */
 html{scroll-padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
 body{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
 .main{padding-bottom:20px}
-footer.footer{padding-bottom:28px}
 .city-note{padding:8px 12px 6px;font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);margin-top:4px}
 /* R5: vendor hero fallback was oversized (220px + info) */
 .vendor-placeholder.detail-hero{height:140px}
@@ -349,7 +345,6 @@ img{height:auto}
 .float-order .fo-close{width:44px;height:44px;flex:0 0 auto}
 .bottomnav{bottom:calc(12px + env(safe-area-inset-bottom,0px))}
 .bottomnav a{flex:1;min-width:44px;min-height:48px;justify-content:center}
-footer.footer a{display:inline-flex;align-items:center;min-height:44px}
 input,select,textarea{min-height:44px}
 input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;vertical-align:middle;accent-color:var(--green)}
 /* home filter row (title + count + Clear + Open-now + sort) must wrap */
@@ -424,7 +419,6 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;verti
 body{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 html{scroll-padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
 .main{padding-bottom:28px}
-footer.footer{padding-bottom:36px}
 .dash-wrap{padding-bottom:24px}
 .cart-bar,.float-order{bottom:calc(100px + env(safe-area-inset-bottom,0px))}
 .bottomnav{z-index:60}
@@ -447,7 +441,6 @@ button:disabled{opacity:.55;cursor:not-allowed;transform:none !important}
   .bottomnav{display:none}
   body{padding-bottom:36px}
   html{scroll-padding-bottom:36px}
-  footer.footer{padding-bottom:24px}
   .cart-bar,.float-order{bottom:24px}
   .desktop-nav{display:flex;align-items:center;gap:4px;margin:0 auto}
   .desktop-nav a{color:rgba(255,255,255,.88);font-weight:600;font-size:14px;padding:9px 14px;border-radius:999px;white-space:nowrap}
@@ -596,7 +589,6 @@ body.is-offline button:disabled{opacity:.55;cursor:not-allowed}
 .hero h1{color:#14532d;text-shadow:none}
 .hero .hero-accent{color:#c2410c}
 body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
-.footer{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
 .section-head,.panel,h1,h2,h3{scroll-margin-top:calc(var(--header-h,156px) + 12px)}
 .market-cta{text-align:center;color:var(--muted);margin:22px 0 6px}
 .zq-toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}
@@ -606,7 +598,7 @@ body{padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
 :root{--green:#1f8a4c;--green-dark:#146c3a;--green-deep:#0b3d22;--orange:#e85d04;--orange-dark:#c2410c;--ink:#17211a;--muted:#5f6f63;--line:#e3e9e1;--bg:#f7f8f6;--radius:18px;--shadow:0 16px 40px rgba(11,61,34,.12);--shadow-sm:0 4px 18px rgba(11,61,34,.08);--header-h:118px}
 html{scroll-padding-top:calc(var(--header-h) + 14px);scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;line-height:1.5;padding-bottom:calc(92px + env(safe-area-inset-bottom,0px));-webkit-font-smoothing:antialiased}
-.layout,.header-inner,.search-wrap,.hero-inner,footer.footer{max-width:1180px}
+.layout,.header-inner,.search-wrap,.hero-inner{max-width:1180px}
 .app-header{background:linear-gradient(120deg,#0b3d22,#146c3a 58%,#1f8a4c);padding-top:10px;box-shadow:0 8px 28px rgba(11,61,34,.22)}
 .header-inner{min-height:52px}
 .avatar{width:40px;height:40px;border-radius:13px;background:#fff;color:#0b3d22}
@@ -650,8 +642,6 @@ input:focus,select:focus,textarea:focus{outline:3px solid rgba(31,138,76,.22);bo
 .map-wrap{border-radius:20px}
 .deal-card{border-radius:20px;min-height:168px}
 .stat-chip{border:1px solid var(--line);box-shadow:none}
-footer.footer{border-top:1px solid var(--line);margin-top:36px;padding-top:20px;color:var(--muted)}
-footer.footer a{color:var(--ink);font-weight:650}
 #offlineBanner{max-width:1180px;margin:12px auto 0;padding:10px 14px;border-width:1px;border-radius:13px;font-size:13.5px}
 .bottomnav{left:0;right:0;bottom:0;transform:none;width:100%;max-width:none;border-radius:18px 18px 0 0;border-top:1px solid var(--line);box-shadow:0 -10px 32px rgba(11,61,34,.14);padding:7px 8px calc(7px + env(safe-area-inset-bottom,0px));z-index:70}
 .bottomnav a{border-radius:13px;padding:5px 4px;font-size:11.5px}
@@ -677,7 +667,6 @@ th{background:var(--mint)}
  .panel{padding:17px;border-radius:18px}.section-head{margin-top:24px}
  .sheet-card{margin:-26px 0 0;padding:17px}.detail-hero{max-height:250px}
  .menu-thumb{width:60px;height:60px}.cart-bar{width:calc(100% - 24px)}
- footer.footer{padding-left:14px;padding-right:14px;gap:8px 16px}
 }
 @media(max-width:400px){.hero-text h1{font-size:32px}.bottomnav a{font-size:10.5px}.search-go{padding:11px 14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
@@ -1026,21 +1015,17 @@ html:not([data-theme-pref]) .theme-ico-system{display:block}
 .legal-panel li{margin:0 0 9px;line-height:1.65;font-size:15.5px;padding-left:2px}
 .legal-panel li:last-child{margin-bottom:0}
 .legal-panel a{text-underline-offset:3px}
-footer.footer{justify-content:flex-start;gap:6px 18px}
-footer.footer .muted{margin-left:auto}
 @media(max-width:640px){
  .legal-panel{padding:20px 18px}
  .legal-panel p,.legal-panel li{font-size:15px;line-height:1.65}
  .legal-panel h3{margin-top:24px;font-size:17px}
- footer.footer{gap:4px 16px}
- footer.footer .muted{margin-left:0;flex-basis:100%}
 }
 
 /* ---------- v1.4.39 key actions: restaurants + download ----------
-   One visible set per device, no footer/bottom duplicates:
+   One visible set per device, no top/bottom duplicates:
    PC = highlighted For restaurants in main nav + Download app pill
    in header actions; phone/tablet = both as clean hero buttons
-   under Browse restaurants. Footer stays help/legal only. */
+   under Browse restaurants (home only). Help/legal live on About. */
 .desktop-nav .nav-restaurants{display:inline-flex;align-items:center;gap:7px;background:#ffb703;color:#231600;box-shadow:0 8px 20px rgba(0,0,0,.18);margin-inline-start:6px}
 .desktop-nav .nav-restaurants:hover{background:#ffc933;color:#231600;text-decoration:none}
 .desktop-nav .nav-restaurants.active{background:#ffb703;color:#231600;box-shadow:0 0 0 2px #fff inset,0 8px 20px rgba(0,0,0,.18)}
@@ -1318,10 +1303,10 @@ a{color:var(--link)}
 .app-header :focus-visible,.hero :focus-visible,.map-wrap :focus-visible{
   outline:3px solid #ffd54f;outline-offset:2px}
 
-/* v1.4.45 manager pending-only page: no front/header/nav/footer,
+/* v1.4.45 manager pending-only page: no front/header/nav,
    notification bell top-right on this specific page only. */
 body.manager-pending-lock header,body.manager-pending-lock .hero,
-body.manager-pending-lock .footer,body.manager-pending-lock .bottomnav,
+body.manager-pending-lock .bottomnav,
 body.manager-pending-lock .float-order{display:none!important}
 body.manager-pending-lock .layout{padding-top:18px}
 .pending-page{max-width:680px;margin:0 auto}
@@ -1337,12 +1322,12 @@ body.manager-pending-lock .layout{padding-top:18px}
 .pending-notifs{margin-bottom:14px}
 
 /* v1.4.46 every-button workflow: link-styled real buttons (resend-code
-   actions were href="#" pseudo-links) + footer newsletter form. */
+   actions were href="#" pseudo-links) + newsletter form (now About). */
 .link-btn{background:none;border:0;padding:0;font:inherit;color:var(--link,#1565c0);text-decoration:underline;cursor:pointer;min-height:44px;display:inline-flex;align-items:center}
 .link-btn:hover{text-decoration:none}
-.footer-newsletter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
-.footer-newsletter label{font-weight:600}
-.footer-newsletter input{flex:1 1 220px;max-width:340px;min-height:44px}
+.newsletter-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;width:100%}
+.newsletter-form label{font-weight:600}
+.newsletter-form input{flex:1 1 220px;max-width:340px;min-height:44px}
 /* v1.4.47 notifications bell: header, before account, signed-in only.
    Unread count badge + dropdown; item tap opens the exact item. */
 .notif-wrap{position:relative;flex:0 0 auto}
@@ -1378,3 +1363,10 @@ body.manager-pending-lock .layout{padding-top:18px}
   transition:outline-color .4s}
 @media(max-width:640px){.notif-panel{position:fixed;top:calc(var(--header-h,118px) + 6px);
   inset-inline:12px;width:auto;max-height:72vh}}
+
+/* ---------- v1.4.49 each page its own content ----------
+   Global footer removed: no About/Contact/Privacy/Terms/Account
+   deletion/newsletter block repeating under every page. Those live
+   once on the About page; Profile keeps its legal links + Danger
+   zone delete last; header + phone bottom nav are the only chrome. */
+.newsletter-form{margin-top:10px}

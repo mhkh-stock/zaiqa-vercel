@@ -634,6 +634,29 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.49 (2026-12-31) Each page its own content — no repeated bottom block
+- The global footer is removed: About / Contact / Privacy / Terms /
+  Account deletion / newsletter / copyright no longer repeat at the
+  bottom of every page. Each page now ends with its own content only.
+- Those links live in ONE place: the About page is the help & legal
+  hub (Contact, Privacy, Terms, Account deletion explanation,
+  newsletter subscribe/unsubscribe, copyright). Guests reach it from
+  one "About & help" link on Login; signed-in users from Profile's
+  Privacy & terms panel. Register shows the Terms/Privacy agreement
+  line at signup. Standalone /privacy.html, /terms.html and
+  /delete-account.html stay for app stores, cross-linked there and
+  from the Privacy page; signed-in delete stays in Profile's Danger
+  zone, last, after Log out.
+- Duplicate download panel removed from Profile (Download lives in
+  the PC header / phone home hero, one visible set per device, plus
+  its own Download page; still hides once installed). A duplicated
+  notifications bell block in the header (same IDs twice) is removed
+  — one bell, before the account button, signed-in only.
+- Kept as required navigation only: header (logo, location, search,
+  theme, bell, account/login, cart/orders, For restaurants,
+  Download) and phone bottom nav (Home/Search/Cart/Orders/
+  Profile-Login), plus page-specific actions and back links.
+
 ## v1.4.48 (2026-12-31) One-login role routing hardened
 - One Login for customer / manager / staff / admin; the server sends
   each account's own home (`#/account`, `#/manager`,

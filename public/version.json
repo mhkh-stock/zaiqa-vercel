@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.48",
+  "version": "1.4.49",
   "buildDate": "2026-12-31",
-  "notes": "One-login role routing hardened: customer, manager, staff and admin each land on their own home; wrong-role areas stay closed without signing you out; pending managers stay on the approval page; codes and sessions expire and revoke cleanly."
+  "notes": "Each page its own content: the repeated bottom block (About, Contact, Privacy, Terms, Account deletion, newsletter) is gone from every page \u2014 help/legal/newsletter now live once on the About page, Profile keeps its legal links with delete-account last, and the duplicate header bell is removed."
 }
