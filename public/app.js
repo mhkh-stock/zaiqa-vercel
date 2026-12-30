@@ -13,13 +13,13 @@ try{ state.city = localStorage.getItem('zaiqa-city')||''; }catch(e){}
 let scrollToResults=false, allVendorsCache=null;
 let savedIds = new Set();
 const cart = {};
-let cartVendorId = null;
+let cartVendorId = null, cartVendorName = '';
 // Cart persists in localStorage so an app update restart (and any
 // reload) keeps the user's cart exactly as it was.
-function saveCart(){ try{ localStorage.setItem('zaiqa-cart',JSON.stringify({vendorId:cartVendorId,items:cart})); }catch(e){} updateCartNav(); }
+function saveCart(){ try{ localStorage.setItem('zaiqa-cart',JSON.stringify({vendorId:cartVendorId,vendorName:cartVendorName,items:cart})); }catch(e){} updateCartNav(); }
 function updateCartNav(){ const n=Object.values(cart).reduce((a,b)=>a+b,0); document.querySelectorAll('.cart-count').forEach(el=>el.textContent=n?' ('+n+')':''); }
 try{ const savedCart=JSON.parse(localStorage.getItem('zaiqa-cart')||'null');
-  if(savedCart&&savedCart.items){ cartVendorId=savedCart.vendorId||null;
+  if(savedCart&&savedCart.items){ cartVendorId=savedCart.vendorId||null; cartVendorName=savedCart.vendorName||'';
     for(const [k,v] of Object.entries(savedCart.items)){ const q=Math.min(20,Math.max(0,Number(v)||0)); if(q) cart[k]=q; } } }catch(e){}
 
 // ---- Professional account settings (v1.4.7): theme / language /
@@ -206,10 +206,15 @@ function stars(n){ if(n==null) return '<span class="muted">No ratings yet</span>
 // reviews" duplication, and sample listings (reviews off) never imply
 // reviews are merely missing.
 function reviewCountText(n){ n=Number(n)||0; return n===0?'No reviews yet':(n===1?'1 review':n+' reviews'); }
+// Honest order status wording: 'sent_to_whatsapp' only means recorded
+// here — the restaurant has not confirmed anything yet.
+const ORDER_STATUS_LABELS={sent_to_whatsapp:'Recorded — waiting for the restaurant to confirm on WhatsApp',confirmed:'Confirmed by the restaurant',preparing:'Preparing',on_the_way:'On the way',delivered:'Delivered',cancelled:'Cancelled'};
+function statusLabel(o){ if(o&&typeof o==='object') return o.status_label||ORDER_STATUS_LABELS[o.status]||String(o.status||'').replace(/_/g,' '); return ORDER_STATUS_LABELS[o]||String(o||'').replace(/_/g,' '); }
 function ratingsLine(v){
   if(v.is_sample) return '<span class="muted">Sample listing — reviews off</span>';
   const n=Number(v.ratings&&v.ratings.count)||0;
   if(!n) return '<span class="muted">No reviews yet</span>';
+  if(v.ratings.overall==null) return '<span class="muted">'+reviewCountText(n)+' · no star rating</span>';
   return stars(v.ratings.overall)+' · '+reviewCountText(n);
 }
 // One honest open/closed status everywhere: green pulsing dot only
@@ -574,9 +579,20 @@ window.toggleSave=async(id, ev)=>{
     if((location.hash.replace(/^#\//,'')||'')==='saved') render();
   }catch(e){ showToast(e.message); }
 };
-window.cartAdd=(id, delta)=>{
+window.cartAdd=async(id, delta)=>{
   const item=(window.__menu||[]).find(m=>m.id===id); if(!item) return;
   if(delta>0 && window.__vendor && window.__vendor.is_sample){ alert('Sample listing — ordering is off, so dishes cannot be added to the cart.'); return; }
+  // Never silently wipe a cart from another restaurant.
+  if(delta>0 && window.__vendor && cartVendorId && Number(cartVendorId)!==Number(window.__vendor.id)
+     && Object.keys(cart).length){
+    const vals=await openFormModal('Your cart has dishes from '+(cartVendorName||'another restaurant')+'. Adding a dish here clears that cart — keep it instead and finish that order first?', [],
+      'Clear old cart and add');
+    if(!vals){ showToast('Kept your cart from '+(cartVendorName||'the other restaurant')+' — open Cart to finish it.'); return; }
+    for(const k of Object.keys(cart)) delete cart[k];
+    cartVendorId=window.__vendor.id; cartVendorName=window.__vendor.name||'';
+    saveCart(); render();
+  }
+  if(window.__vendor && !Object.keys(cart).length){ cartVendorId=window.__vendor.id; cartVendorName=window.__vendor.name||''; }
   if(delta>0 && !item.available){ alert('This dish is currently unavailable.'); return; }
   cart[id]=Math.min(20,Math.max(0,(cart[id]||0)+delta));
   if(cart[id]===0) delete cart[id];
@@ -584,10 +600,13 @@ window.cartAdd=(id, delta)=>{
   saveCart(); renderCartBar();
 };
 window.cartRemove=(id)=>{ delete cart[id]; saveCart(); const el=document.getElementById('qty-'+id); if(el) el.textContent='0'; renderCartBar(); };
-window.cartClear=()=>{ for(const k of Object.keys(cart)) delete cart[k]; saveCart(); document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0'); renderCartBar(); };
+window.cartClear=()=>{ for(const k of Object.keys(cart)) delete cart[k]; if(window.__vendor){ cartVendorId=window.__vendor.id; cartVendorName=window.__vendor.name||''; } saveCart(); document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0'); renderCartBar(); };
 window.directWhatsAppOrder=(menuId)=>{
   const v=window.__vendor; if(!v) return;
   if(v.is_sample){ alert('Sample listing — WhatsApp ordering is off. This is not a real restaurant.'); return; }
+  if(menuId && Object.keys(cart).length && cartVendorId && Number(cartVendorId)!==Number(v.id)){
+    cartAdd(menuId,1); return; // warns about the other restaurant's cart first
+  }
   if(menuId) cartAdd(menuId,1);
   if(!Object.keys(cart).length){ alert('Add a dish first, then tap Direct WhatsApp order.'); return; }
   renderCartBar();
@@ -599,7 +618,7 @@ function renderCartBar(){
   const bar=document.getElementById('cartBar'); if(!bar) return;
   const n=Object.values(cart).reduce((a,b)=>a+b,0);
   const v=window.__vendor;
-  if(!n || !v){ bar.hidden=true; return; }
+  if(!n || !v || (cartVendorId && Number(cartVendorId)!==Number(v.id))){ bar.hidden=true; return; }
   const total=cartTotal();
   const fee = v.delivery_enabled ? (Number(v.delivery_fee_pkr)||0) : 0;
   const methods=String(v.payment_methods||'Cash on Delivery').split(',').map(x=>x.trim()).filter(Boolean);
@@ -632,9 +651,19 @@ window.placeWhatsAppOrder=async()=>{
   if(btn){ btn.disabled=true; btn.textContent='Recording order…'; }
   try{
     if(me&&!csrfToken) await getCsrf();
+    // One client request id per checkout attempt: a double-tap or a
+    // retry after a network drop returns the same recorded order
+    // instead of creating a second one. A changed cart = a new id.
+    const fingerprint=v.id+'|'+items.map(i=>i.menu_item_id+'x'+i.qty).join(',')+'|'+document.getElementById('ordPhone').value;
+    let reqId=null;
+    try{ const saved=JSON.parse(sessionStorage.getItem('zaiqa-order-req')||'null');
+      if(saved&&saved.fingerprint===fingerprint) reqId=saved.id; }catch(e){}
+    if(!reqId){ reqId=(window.crypto&&crypto.randomUUID)?crypto.randomUUID()
+      :('zq-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,12));
+      try{ sessionStorage.setItem('zaiqa-order-req',JSON.stringify({id:reqId,fingerprint})); }catch(e){} }
     const r=await fetch('/api/order-intents',{method:'POST',credentials:'include',
       headers:{'Content-Type':'application/json',...(csrfToken?{'X-CSRF-Token':csrfToken}:{})},body:JSON.stringify({
-      vendor_id:v.id, items,
+      vendor_id:v.id, items, client_request_id:reqId,
       customer_name:document.getElementById('ordName').value,
       customer_phone:document.getElementById('ordPhone').value,
       delivery_address:document.getElementById('ordAddress').value,
@@ -642,8 +671,14 @@ window.placeWhatsAppOrder=async()=>{
       payment_method:document.getElementById('ordPay').value })});
     const j=await r.json();
     if(!r.ok){ if(msg) msg.innerHTML='<p>'+esc(j.error||'Order could not be placed.')+'</p>'; return; }
-    if(msg) msg.innerHTML='<p>✅ Order recorded — the restaurant will confirm on WhatsApp.</p><p>Reference <b>'+esc(j.reference||'')+'</b> · Tracking code <b>'+esc(j.tracking_code||'')+'</b> — keep both, then check status at <a href="#/track">Track order</a>.</p>'
+    if(msg) msg.innerHTML=(j.duplicate
+        ?'<p>✅ This order was already recorded — no second order was created.</p>'
+        :'<p>✅ Order recorded — <b>not confirmed yet</b>. Open WhatsApp below and press Send; the restaurant confirms availability, price and delivery there.</p>')
+      +'<p>Reference <b>'+esc(j.reference||'')+'</b>'
+      +(j.tracking_code?' · Tracking code <b>'+esc(j.tracking_code)+'</b> — keep both':' — use the tracking code from your first attempt')
+      +', then check status at <a href="#/track">Track order</a>. Status now: <b>'+esc(statusLabel(j))+'</b></p>'
       +(j.whatsapp_url?'<p><a class="btn" href="'+esc(j.whatsapp_url)+'" target="_blank" rel="noopener">Open WhatsApp to send it</a></p>':'');
+    try{ sessionStorage.removeItem('zaiqa-order-req'); }catch(e){}
     for(const k of Object.keys(cart)) delete cart[k]; saveCart();
     document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0');
     if(j.whatsapp_url) window.open(j.whatsapp_url,'_blank','noopener');
@@ -739,7 +774,8 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
-  if(cartVendorId!==v.id||v.is_sample){ for(const k of Object.keys(cart)) delete cart[k]; cartVendorId=v.id; saveCart(); }
+  const cartElsewhere=Object.keys(cart).length&&cartVendorId&&Number(cartVendorId)!==Number(v.id);
+  if(!Object.keys(cart).length){ cartVendorId=v.id; cartVendorName=v.name||''; saveCart(); }
   const img=v.primary_image_url||FALLBACK_IMG;
   const addrParts=[v.address,v.area,v.city,'Pakistan'].filter(Boolean);
   const mapParts=addrParts.filter((part,i)=>!addrParts.some((other,j)=>j!==i && other.toLowerCase().includes(part.toLowerCase()) && other.length>part.length));
@@ -755,6 +791,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const pktDay=new Date(Date.now()+5*3600*1000).getUTCDay();
   const hasRealAddress=!v.is_sample && !!(v.address&&v.address.trim());
   paint(my, `
+  ${cartElsewhere?`<div class="panel" role="status"><b>Your cart is from ${esc(cartVendorName||'another restaurant')}.</b> <span class="muted">It is kept as-is. Adding a dish here will ask before clearing it.</span> <a class="btn" href="#/cart">View cart</a> <button class="small ghost" type="button" onclick="cartSwitchClear(${v.id})">Clear it and order here</button></div>`:''}
   <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
     <div class="map-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span> Loading map…</div>
     <iframe src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
@@ -776,7 +813,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     </div>
     <p style="margin:14px 0 4px">${esc(v.description||'')}</p>
     <p class="muted">${esc(v.address||'')} ${v.area?('· '+esc(v.area)):''}</p>
-    <p>${v.is_sample?'<span class="badge">Sample — not a real restaurant</span>':''}${halalBadge(v)} ${v.certificates&&v.certificates.length?v.certificates.map(c=>`<span class="badge halal">✓ ${esc(c.cert_type)} verified</span>`).join(' '):''}</p>
+    <p>${v.is_sample?'<span class="badge">Sample — not a real restaurant</span>':''}${halalBadge(v)} ${v.certificates&&v.certificates.length?v.certificates.map(c=>`<span class="badge halal">✓ ${esc(c.cert_type)} — certificate approved by Zaiqa</span>`).join(' '):''}</p>
     <p class="muted">${v.is_sample?'Ordering is off for sample listings.':v.delivery_enabled?('Accepts: '+esc(v.payment_methods||'Cash on Delivery')):'Payment: pay at the restaurant (dine-in / takeaway).'}</p>
     <div class="rider-actions">
       ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<span class="msg no-phone" aria-disabled="true" title="This restaurant has not listed a phone number">No phone listed</span>`}
@@ -817,7 +854,10 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   renderCartBar();
 }
 
-window.flagReview=async(id)=>{ try{ await api('POST','/api/reviews/'+id+'/flag',{reason:'Flagged by visitor'}); alert('Thanks — we\'ll review it.'); render(); }catch(e){ alert(e.message); } };
+window.cartSwitchClear=(vid)=>{ for(const k of Object.keys(cart)) delete cart[k];
+  cartVendorId=vid; cartVendorName=(window.__vendor&&window.__vendor.name)||''; saveCart();
+  showToast('Old cart cleared — add dishes from this restaurant.'); render(); };
+window.flagReview=async(id)=>{ try{ const j=await api('POST','/api/reviews/'+id+'/flag',{reason:'Flagged by visitor'}); alert(j.note||'Thanks — reported.'); render(); }catch(e){ alert(e.message); } };
 window.postReview=async(e,id,delEnabled)=>{ e.preventDefault(); const f=e.target;
   const body={vendor_id:id, order_id:+f.order_id.value, food:+f.food.value, hygiene:+f.hygiene.value, value_rating:+f.value.value, overall:+f.overall.value, comment:f.comment.value};
   if(delEnabled && f.delivery.value) body.delivery=+f.delivery.value;
@@ -933,7 +973,7 @@ window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
   catch(err){ document.getElementById('profMsg').textContent=' ✗ '+err.message; } };
 async function loadMyOrders(){ const box=document.getElementById('myOrders'); if(!box) return;
   try{ const j=await api('GET','/api/account/orders');
-    box.innerHTML=j.orders.length?j.orders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(String(o.status).replace(/_/g,' '))}</b>${o.can_review?' — <a href="#/vendor/'+o.vendor_id+'">Review this delivered order</a> (order number '+o.id+')':''} <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span><br><span class="muted">${o.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')}</span></p>`).join('')
+    box.innerHTML=j.orders.length?j.orders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b>${o.can_review?' — <a href="#/vendor/'+o.vendor_id+'">Review this delivered order</a> (order number '+o.id+')':''} <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span><br><span class="muted">${o.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')}</span></p>`).join('')
       :'<p class="muted">No orders yet. Orders you place while signed in will appear here.</p>';
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
 window.doChangePassword=async(e)=>{ e.preventDefault(); const f=e.target;
@@ -1008,7 +1048,7 @@ function renderTrack(){
   <button class="btn" style="margin-top:10px">Check status</button><span id="trackMsg" class="muted"></span></form><div id="trackOut"></div></div>`;
   window.doTrack=async(e)=>{ e.preventDefault(); const f=e.target;
     try{ const j=await api('POST','/api/order-track',{reference:f.reference.value,customer_phone:f.phone.value,tracking_code:f.tracking_code.value});
-      document.getElementById('trackOut').innerHTML='<p><b>'+esc(j.reference)+'</b> — '+esc(j.vendor_name)+' — PKR '+Number(j.grand_total_pkr).toLocaleString()+'</p><p>Status: <b>'+esc(String(j.status).replace(/_/g,' '))+'</b></p><p class="muted">'+j.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')+'</p>';
+      document.getElementById('trackOut').innerHTML='<p><b>'+esc(j.reference)+'</b> — '+esc(j.vendor_name)+' — PKR '+Number(j.grand_total_pkr).toLocaleString()+'</p><p>Status: <b>'+esc(statusLabel(j))+'</b></p><p class="muted">'+j.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')+'</p>';
     }catch(err){ document.getElementById('trackMsg').textContent=' ✗ '+err.message; } };
 }
 function renderStaff(){
@@ -1122,7 +1162,34 @@ window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target;
       return;
     }
     csrfToken=j.csrf_token||csrfToken; document.getElementById('lMsg').textContent=' ✓ Logged in as '+j.user.role; location.hash='#/account'; // one simple Login for all — Profile shows your own dashboard
-  }catch(err){ document.getElementById('lMsg').textContent=' ✗ '+err.message; } };
+  }catch(err){ document.getElementById('lMsg').textContent=' ✗ '+err.message;
+    const email=window.__loginCreds?window.__loginCreds.email:'';
+    if(/setup code/i.test(err.message)){
+      document.getElementById('otpBox').innerHTML=`<div class="panel"><h3>Activate your account</h3>
+      <p class="muted">Your account was invited by Zaiqa or your manager. Set your password with the setup code on the <a href="#/register">Register page setup form</a>.</p>
+      <p><a href="#" onclick="doResendCode('${esc(email)}');return false">Setup code expired or missing? Send a new setup code</a></p></div>`;
+    } else if(/not verified/i.test(err.message)){
+      document.getElementById('otpBox').innerHTML=`<div class="panel"><h3>Verify your email</h3>
+      <p class="muted">Enter the 6-digit code we emailed you. No code, or it expired? Request a new one.</p>
+      <form onsubmit="doLoginVerifyEmail(event)"><label>Email</label><input name="identifier" required value="${esc(email)}">
+      <label>6-digit code</label><input name="code" required>
+      <button class="btn" style="margin-top:10px">Verify &amp; log in</button><span id="lvMsg" class="muted"></span></form>
+      <p class="muted"><a href="#" onclick="doResendCode('${esc(email)}');return false">Send a new verification code</a></p></div>`;
+    }
+  } };
+window.doResendCode=async(email)=>{
+  const vals=email?{identifier:email}:await openFormModal('Send a new code', [
+    {key:'identifier', label:'Email used at registration / invite', type:'text', required:true, placeholder:'you@example.com'}], 'Send new code');
+  if(!vals) return;
+  try{ const j=await api('POST','/api/auth/request-code',{email:vals.identifier});
+    alert(j.dev_code ? 'Your code: '+j.dev_code : 'If an unverified account exists for that email, a new code was sent. Wait a minute between requests.');
+  }catch(err){ alert(err.message); }
+};
+window.doLoginVerifyEmail=async(e)=>{ e.preventDefault(); const f=e.target;
+  try{ const j=await api('POST','/api/auth/verify',{email:f.identifier.value,code:f.code.value});
+    csrfToken=j.csrf_token||csrfToken; document.getElementById('lvMsg').textContent=' ✓ Verified — you are signed in.';
+    location.hash='#/account'; render();
+  }catch(err){ document.getElementById('lvMsg').textContent=' ✗ '+err.message; } };
 window.doLoginResend=async()=>{
   try{ const j=await api('POST','/api/auth/login',window.__loginCreds||{});
     const note = j.dev_code ? 'Your code: <b>'+esc(j.dev_code)+'</b>' : 'A new login code was emailed to you.';
@@ -1175,6 +1242,7 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com" autocomplete="email">
   <label>Password (8+ characters)</label><input name="password" type="password" required autocomplete="new-password" minlength="8">
   <button class="btn" style="margin-top:10px" id="regSubmit">Register — Order food</button><span id="rcMsg" class="muted"></span></form><div id="rcCode"></div></div>
+  <p class="muted">Already registered but not verified yet? <a href="#" onclick="document.getElementById('verifyPanel').hidden=false;document.getElementById('verifyPanel').scrollIntoView({behavior:'smooth',block:'center'});return false">Verify your account / resend code</a></p>
   <div class="panel" id="verifyPanel" hidden><h3>Verify your account</h3><p class="muted">Enter the 6-digit code we sent to your email.</p><form onsubmit="doVerify(event)">
   <label>Email used at registration</label><input name="identifier" required>
   <label>6-digit code</label><input name="code" required>
@@ -1185,7 +1253,8 @@ async function renderRegister(){ const health=await fetch('/api/health').then(r=
   <label>Email</label><input name="email" type="email" required>
   <label>Setup code (6 digits, from the email)</label><input name="code" required>
   <label>Your new password (8+ characters)</label><input name="password" type="password" required>
-  <button class="btn" style="margin-top:10px">Activate staff account</button><span id="msMsg" class="muted"></span></form></div>
+  <button class="btn" style="margin-top:10px">Activate staff account</button><span id="msMsg" class="muted"></span></form>
+  <p class="muted">Setup code expired or never arrived? <a href="#" onclick="doResendSetupCode(this);return false">Send a new setup code</a></p></div>
   <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. Your Profile shows only your own dashboard.</p>`;
 }
 window.regChoice=(role)=>{
@@ -1207,13 +1276,23 @@ window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; const role=f
     document.getElementById('rcCode').innerHTML=`<div class="ok">${note}</div>`;
     const vp=document.getElementById('verifyPanel'); if(vp){ vp.hidden=false; const idf=vp.querySelector('input[name="identifier"]'); if(idf&&body.email) idf.value=body.email; vp.scrollIntoView({behavior:'smooth',block:'center'}); }
   }
-  catch(err){ document.getElementById('rcMsg').textContent=' ✗ '+err.message; } };
+  catch(err){ document.getElementById('rcMsg').textContent=' ✗ '+err.message;
+    if(/unverified account/i.test(err.message)){
+      const vp=document.getElementById('verifyPanel');
+      if(vp){ vp.hidden=false; const idf=vp.querySelector('input[name="identifier"]'); if(idf) idf.value=body.email; vp.scrollIntoView({behavior:'smooth',block:'center'}); }
+    }
+  } };
 window.doRegCustomer=window.doRegister;
 window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target;
   try{ const j=await api('POST','/api/auth/manager-setup',{email:f.email.value,code:f.code.value,password:f.password.value});
     document.getElementById('msMsg').innerHTML=' ✓ '+esc(j.message||j.note||'Password set.')+' <a href="#/login">Login</a>'; f.reset();
   }
   catch(err){ document.getElementById('msMsg').textContent=' ✗ '+err.message; } };
+window.doResendSetupCode=async(link)=>{
+  const form=link.closest('.panel')?link.closest('.panel').querySelector('form'):null;
+  const email=form&&form.email?form.email.value.trim():'';
+  return doResendCode(email||undefined);
+};
 window.doRequestCode=async()=>{
   const vals=await openFormModal('Send a new verification code', [
     {key:'identifier', label:'Email used at registration', type:'text', required:true, placeholder:'you@example.com'},
@@ -1253,7 +1332,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     const ordJ=await api('GET','/api/manager/order-intents').catch(()=>({order_intents:[]}));
     const myOrders=(ordJ.order_intents||[]).filter(o=>Number(o.vendor_id)===Number(sv.id));
     const nextOf={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'};
-    const ordersHtml=`<div class="panel"><h3>Orders — ${esc(sv.name)}</h3><p class="muted">Update each order as it moves. The customer sees the new status in My orders / Track order.</p>${myOrders.length?myOrders.map(o=>`<p><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(String(o.status).replace(/_/g,' '))}</b> ${nextOf[o.status]?`<button class="small" onclick="orderNext(${o.id},'${nextOf[o.status]}')">Mark ${nextOf[o.status].replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="orderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join(''):'<p class="muted">No orders yet. New WhatsApp orders will appear here.</p>'}</div>`;
+    const ordersHtml=`<div class="panel"><h3>Orders — ${esc(sv.name)}</h3><p class="muted">Update each order as it moves. The customer sees the new status in My orders / Track order.</p>${myOrders.length?myOrders.map(o=>`<p><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> ${nextOf[o.status]?`<button class="small" onclick="orderNext(${o.id},'${nextOf[o.status]}')">Mark ${nextOf[o.status].replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="orderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join(''):'<p class="muted">No orders yet. New WhatsApp orders will appear here.</p>'}</div>`;
     const menuHtml = `<div class="panel"><h3>Menu availability — ${esc(sv.name)}</h3><p class="muted">Staff can change dish availability and order status for the assigned restaurant only.</p>${sv.menu.map(m=>`<div class="menu-item"><span>${esc(m.name)} — PKR ${m.price_pkr}</span><span>${m.available?'Available':'Unavailable'} <button class="small" aria-pressed="${m.available}" onclick="staffToggle(${m.id},${m.available?0:1})">${m.available?'Make unavailable':'Make available'}</button></span></div>`).join('')}</div>`;
     paint(my, dashShell('Staff', sv.name, [['orders','Orders',myOrders.length],['menu','Menu availability',sv.menu.length]], dashMgr==='menu'?'menu':'orders', 'dashStaffGo', dashMgr==='menu'?menuHtml:ordersHtml));
     window.dashStaffGo = (k)=>{ dashMgr=k; renderManager(); };
@@ -1276,6 +1355,7 @@ async function renderManager(my){ my = my ?? ++renderSeq; mgrMy = my;
     // Vercel API has no manager-side list for update requests / listing
     // reports yet; shown empty rather than faked.
     const [urJ,rpJ]=await Promise.all([api('GET','/api/manager/update-requests').catch(()=>({update_requests:[]})),api('GET','/api/manager/reports').catch(()=>({reports:[]}))]); mv.update_requests=(urJ.update_requests||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.reports=(rpJ.reports||[]).filter(x=>Number(x.vendor_id)===Number(mv.id)); mv.gallery=mv.gallery_all||mv.gallery; mv.certificates=mv.certificates.filter(x=>Number(x.vendor_id)===Number(mv.id));
+    const staffJ=await api('GET','/api/manager/staff?vendor_id='+mv.id).catch(()=>({staff:[]})); mv.staff=staffJ.staff||[];
   }
   if(!j.vendor){
     paint(my, `<h1>Restaurant dashboard</h1><p class="muted">No vendor assigned to your account yet. You can submit your own below, or ask the Zaiqa team to assign an existing listing to your email.</p><div class="panel"><h3>Submit your restaurant</h3><form onsubmit="submitVendor(event)">
@@ -1311,7 +1391,7 @@ function paintManager(){
   const pendingPay=(v.payments||[]).filter(p=>p.status==='pending').length;
   const pendingReq=(v.update_requests||[]).filter(r=>r.status==='pending').length;
   const secs={
-  overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. Pay for a plan below and wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_started_at?`<span class="badge">Plan from ${esc(v.subscription_started_at.slice(0,10))}</span>`:''} ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''}</p>
+  overview:`${v._all&&v._all.length>1?`<p><label>Restaurant</label><select onchange="sessionStorage.setItem('zaiqa-mgr-vendor',this.value);renderManager()">${v._all.map(x=>`<option value="${x.id}"${Number(x.id)===Number(v.id)?' selected':''}>${esc(x.name)}</option>`).join('')}</select></p>`:''}${v.status==='approved'&&!v.is_public&&!v.is_sample?'<div class="err">Your listing is approved but NOT public yet — it needs an active plan. Pay for a plan below and wait for Zaiqa approval.</div>':''}<p><span class="badge plan">${esc(v.status)}</span> <span class="badge">${esc(v.subscription_plan||'No plan yet')}</span> ${v.subscription_started_at?`<span class="badge">Plan from ${esc(v.subscription_started_at.slice(0,10))}</span>`:''} ${v.subscription_expires_at?`<span class="badge">Subscription until ${esc(v.subscription_expires_at.slice(0,10))}</span>`:''} ${v.subscription_pending_days?`<span class="badge">Plan paid: ${v.subscription_pending_days} day(s) banked — clock starts on Zaiqa approval</span>`:''}</p>
   <div class="cards"><div class="card"><div class="num">${v.menu.length}</div><div class="lbl">Menu items</div></div><div class="card"><div class="num">${v.reviews.length}</div><div class="lbl">Reviews</div></div><div class="card"><div class="num">${v.payments.filter(p=>p.status==='approved').reduce((a,p)=>a+p.amount_pkr,0).toLocaleString()}</div><div class="lbl">PKR approved payments</div></div><div class="card"><div class="num">${pendingPay}</div><div class="lbl">Payments pending</div></div></div>
   <div class="panel"><h3>Your listing at a glance</h3><p><b>${esc(v.name)}</b> · ${esc(v.category)} · ${esc(v.city)} · ${esc(v.area||'')}</p><p class="muted">${esc(v.description||'')}</p><p>${statusLine(v)} · Delivery ${v.delivery_enabled?'enabled':'off'} · ${esc(v.payment_methods||'Cash on Delivery')}</p><p><a class="btn" href="#/vendor/${v.id}">View public page</a> <a class="btn" href="#/offers" style="background:#fff;color:var(--green-dark);border:2px solid var(--green)">See plans</a></p></div>
   ${pendingPay||pendingReq?`<div class="panel"><h3>Needs your attention</h3>${pendingPay?`<p>${pendingPay} payment(s) waiting for Zaiqa approval.</p>`:''}${pendingReq?`<p>${pendingReq} update request(s) waiting for Zaiqa approval.</p>`:''}</div>`:''}`,
@@ -1358,15 +1438,19 @@ function paintManager(){
   <form onsubmit="updateReq(event,${v.id})"><label>New business name (optional)</label><input name="name"><label>New delivery / WhatsApp phone (optional)</label><input name="delivery_phone" placeholder="03xxxxxxxxx"><label>New Google Maps URL (optional)</label><input name="google_maps_url"><label>Main photo URL (optional)</label><input name="primary_image_url" placeholder="https://…"><label>Banner photo URL (optional)</label><input name="banner_url" placeholder="https://…"><button class="btn" style="margin-top:10px">Request update</button><span id="urMsg" class="muted"></span></form>
   <h4>Update requests</h4>${v.update_requests.length?v.update_requests.map(r=>`<p>#${r.id} — ${esc(r.status)} — ${esc(r.fields_json)}${r.admin_note?' — '+esc(r.admin_note):''}</p>`).join(''):'<p class="muted">No update requests yet.</p>'}</div>`,
   certificates:`<div class="panel"><h3>Certificates</h3><form onsubmit="addCert(event,${v.id})"><label>Certificate type</label><input name="cert_type" required placeholder="e.g. Food Licence"><label>Certificate file (PNG/JPEG/PDF, under 5 MB, optional)</label><input name="cert_file" type="file" accept=".png,.jpg,.jpeg,.webp,.pdf"><button class="btn" style="margin-top:10px">Submit certificate</button><span id="certMsg" class="muted"></span></form>
-  ${v.certificates.map(c=>`<p>${esc(c.cert_type)} — ${esc(c.status)}</p>`).join('')||'<p class="muted">No certificates yet.</p>'}</div>`,
+  <p class="muted">Certificate files stay private (you + Zaiqa admin). An approved certificate shows as a badge on your public page — the file itself is never public.</p>
+  ${v.certificates.map(c=>`<p>${esc(c.cert_type)} — <b>${esc(c.status)}</b>${c.admin_note?' — '+esc(c.admin_note):''}${c.file_url?` <a href="${esc(c.file_url)}" target="_blank" rel="noopener">View file</a>`:''}</p>`).join('')||'<p class="muted">No certificates yet.</p>'}</div>`,
   gallery:`<div class="panel"><h3>Gallery photo (needs Zaiqa approval before it shows publicly)</h3><form onsubmit="addGallery(event)">
   <label>Upload a photo (PNG/JPEG/WebP, under 5 MB)</label><input name="photo_file" type="file" accept=".png,.jpg,.jpeg,.webp">
   <label>…or paste an image URL</label><input name="url" placeholder="https://…"><label>Caption</label><input name="caption"><button class="btn" style="margin-top:10px">Submit gallery photo</button><span id="galMsg" class="muted"></span></form>
   <h4>Gallery</h4><div class="gallery-row">${v.gallery.map(g=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||'Gallery photo')}<figcaption>${esc(g.caption||'')} ${esc(g.status||'')}</figcaption></figure>`).join('')||'<p class="muted">No gallery photos yet.</p>'}</div></div>`,
   reviews:`<div class="panel"><h3>Reviews for ${esc(v.name)}</h3>${v.reviews.length?v.reviews.map(r=>`<p><b>${esc(r.customer_name||'Customer')}</b> — ★ ${esc(r.overall)}/5 — ${esc(r.comment||'')} <span class="muted">${esc(String(r.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No reviews yet.</p>'}</div>`,
   reports:`<div class="panel"><h3>Reports about your listing</h3>${v.reports.length?v.reports.map(r=>`<p>#${r.id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)}</p>`).join(''):'<p class="muted">No reports about your listing.</p>'}</div>`,
-  orders:`<div class="panel"><h3>Orders</h3><p class="muted">Move each order forward as you confirm, prepare and deliver it. Customers see the status in My orders / Track order, and can review only after delivery.</p>${(v.orders||[]).length?v.orders.map(o=>{const nx={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'}[o.status];return `<p><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — <b>${esc(String(o.status).replace(/_/g,' '))}</b> ${nx?`<button class="small" onclick="mgrOrderNext(${o.id},'${nx}')">Mark ${nx.replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="mgrOrderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`;}).join(''):'<p class="muted">No orders yet. When a customer orders on WhatsApp, the order appears here for status updates.</p>'}</div>`,
-  staff:`<div class="panel"><h3>Add staff (orders + dish availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
+  orders:`<div class="panel"><h3>Orders</h3><p class="muted">Move each order forward as you confirm, prepare and deliver it. Customers see the status in My orders / Track order, and can review only after delivery.</p>${(v.orders||[]).length?v.orders.map(o=>{const nx={sent_to_whatsapp:'confirmed',confirmed:'preparing',preparing:'on_the_way',on_the_way:'delivered'}[o.status];return `<p><b>ZQ-${o.id}</b> ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — <b>${esc(statusLabel(o))}</b> ${nx?`<button class="small" onclick="mgrOrderNext(${o.id},'${nx}')">Mark ${nx.replace(/_/g,' ')}</button>`:''} ${['sent_to_whatsapp','confirmed'].includes(o.status)?`<button class="small ghost" onclick="mgrOrderNext(${o.id},'cancelled')">Cancel</button>`:''}<br><span class="muted">${esc(o.delivery_address)}</span></p>`;}).join(''):'<p class="muted">No orders yet. When a customer orders on WhatsApp, the order appears here for status updates.</p>'}</div>`,
+  staff:`<div class="panel"><h3>Your staff</h3>
+  ${(v.staff||[]).length?v.staff.map(u=>`<p><b>${esc(u.name)}</b> (${esc(u.email)}) — ${u.setup_pending?'setup code pending — not activated yet':u.status==='suspended'?'suspended':'active'} <button class="small danger" type="button" onclick="revokeStaff(${u.id},'${esc(u.name).replace(/'/g,'')}')">Revoke access</button></p>`).join(''):'<p class="muted">No staff yet. Add a staff member below — they only see orders and dish availability for this restaurant.</p>'}
+  <p class="muted">Revoking removes their access to this restaurant at once and signs them out. If they have no other restaurant, their account is suspended.</p></div>
+  <div class="panel"><h3>Add staff (orders + dish availability only, for this vendor)</h3><form onsubmit="addStaff(event)"><label>Staff name</label><input name="name" required><label>Staff email</label><input name="email" type="email" required><p class="muted">A setup code is emailed to the staff member; they set their own password from the Register page. Code expired? They can request a new setup code there.</p><button class="btn" style="margin-top:10px">Add staff</button><span id="staffMsg" class="muted"></span></form>
   <p class="muted">Staff can update order status and dish availability for your restaurant only — no prices, payments or settings.</p></div>`,
   };
   const items=[['overview','Overview'],['orders','Orders',(v.orders||[]).filter(o=>!['delivered','cancelled'].includes(o.status)).length||null],['menu','Menu',v.menu.length],['gallery','Gallery'],['details','My details'],['hours','Opening hours'],['payments','Payments',pendingPay||null],['requests','Update requests',pendingReq||null],['certificates','Certificates'],['reviews','Reviews',v.reviews.length||null],['reports','Reports'],['staff','Staff']];
@@ -1391,8 +1475,14 @@ function paintManager(){
       await api('POST','/api/manager/vendors/'+v.id+'/gallery',{url,caption:f.caption.value}); renderManager(); }
     catch(err){ document.getElementById('galMsg').textContent=' ✗ '+err.message; } };
   window.addStaff=async(e)=>{ e.preventDefault(); const f=e.target;
-    try{ const j=await api('POST','/api/manager/staff',{vendor_id:v.id,name:f.name.value,email:f.email.value}); document.getElementById('staffMsg').textContent=' ✓ Staff added. '+(j.note||''); f.reset(); }
+    try{ const j=await api('POST','/api/manager/staff',{vendor_id:v.id,name:f.name.value,email:f.email.value}); document.getElementById('staffMsg').textContent=' ✓ Staff added. '+(j.note||''); f.reset(); renderManager(); }
     catch(err){ document.getElementById('staffMsg').textContent=' ✗ '+err.message; } };
+  window.revokeStaff=async(staffId,name)=>{
+    const vals=await openFormModal('Revoke staff access for '+name+'? They are signed out at once and can no longer see orders or change dish availability for this restaurant.', [], 'Revoke access');
+    if(!vals) return;
+    try{ const j=await api('DELETE','/api/manager/staff',{vendor_id:v.id,staff_id:staffId});
+      alert(j.note||'Staff access revoked.'); renderManager(); }
+    catch(err){ alert(err.message); } };
   window.updateReq=async(e,id)=>{ e.preventDefault(); const f=e.target; const body={}; for(const k of ['name','delivery_phone','google_maps_url','primary_image_url','banner_url']) if(f[k].value.trim()) body[k]=f[k].value.trim(); if(!Object.keys(body).length){ document.getElementById('urMsg').textContent=' ✗ Fill at least one field to request a change.'; return; }
     try{ const r=await api('PATCH','/api/manager/vendors/'+id,body); document.getElementById('urMsg').textContent=' ✓ '+(r.note||'Update requested.'); renderManager(); }catch(err){ document.getElementById('urMsg').textContent=' ✗ '+err.message; } };
   window.addMenu=async(e)=>{ e.preventDefault(); const f=e.target;
@@ -1476,7 +1566,7 @@ function paintAdmin(){
   <h3>Top 5 by review count</h3><div class="table-wrap"><table><tr><th>Vendor</th><th>City</th><th>Reviews</th><th>Avg</th></tr>${rep.top_by_review_count.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.city)}</td><td>${x.n}</td><td>${x.avg_overall}</td></tr>`).join('')||'<tr><td colspan="4">None yet</td></tr>'}</table></div>
   <h3>Category totals</h3><p>${rep.category_totals.map(c=>`${esc(c.category)}: ${c.n}`).join(' · ')}</p>
   <p>Listing reports pending: <b>${t.listing_reports_pending||0}</b></p></div>`,
-  vendors:`<div class="panel"><h3>Restaurants</h3><p class="muted">A real restaurant is public only when it is <b>approved</b> AND has an <b>active plan</b>. Normal flow: manager chooses and pays for a plan, you verify it in <b>Payments</b>. Approved with no active plan = <b>Not public</b>. Only after payment is verified outside Payments (or for a complimentary plan), click <b>Assign plan</b> here — a reason is required and audited. <b>SAMPLE exception:</b> sample listings are shown publicly for demonstration with ordering off and need no plan. Managers only see their own restaurant.</p><div class="table-wrap"><table><tr><th>Name</th><th>City</th><th>Status</th><th>Plan</th><th>Manager</th><th>Actions</th></tr>${vendors.vendors.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.city)}</td><td>${esc(v.status)}</td><td>${(v.is_sample||v.is_demo)?'<b>SAMPLE — no plan needed</b><br><span class=muted>Public exception · ordering off</span>':esc(v.subscription_plan||'No plan')+(v.subscription_expires_at?'<br><span class=muted>until '+esc(v.subscription_expires_at.slice(0,10))+'</span>':'')+(v.status==='approved'&&!v.is_public?'<br><b>Not public — needs active plan</b>':v.is_public?'<br><span class=muted>Public — active plan</span>':'<br><span class=muted>Not public</span>')}</td><td>${v.manager_id?('Manager #'+v.manager_id):'Unassigned'}</td><td>
+  vendors:`<div class="panel"><h3>Restaurants</h3><p class="muted">A real restaurant is public only when it is <b>approved</b> AND has an <b>active plan</b>. Normal flow: manager chooses and pays for a plan, you verify it in <b>Payments</b>. Approved with no active plan = <b>Not public</b>. Only after payment is verified outside Payments (or for a complimentary plan), click <b>Assign plan</b> here — a reason is required and audited. <b>SAMPLE exception:</b> sample listings are shown publicly for demonstration with ordering off and need no plan. Managers only see their own restaurant.</p><div class="table-wrap"><table><tr><th>Name</th><th>City</th><th>Status</th><th>Plan</th><th>Manager</th><th>Actions</th></tr>${vendors.vendors.map(v=>`<tr><td>${esc(v.name)}</td><td>${esc(v.city)}</td><td>${esc(v.status)}</td><td>${(v.is_sample||v.is_demo)?'<b>SAMPLE — no plan needed</b><br><span class=muted>Public exception · ordering off</span>':esc(v.subscription_plan||'No plan')+(v.subscription_expires_at?'<br><span class=muted>until '+esc(v.subscription_expires_at.slice(0,10))+'</span>':'')+(v.subscription_pending_days?'<br><span class=muted>'+v.subscription_pending_days+' paid day(s) banked — clock starts on approval</span>':'')+(v.status==='approved'&&!v.is_public?'<br><b>Not public — needs active plan</b>':v.is_public?'<br><span class=muted>Public — active plan</span>':'<br><span class=muted>Not public</span>')}</td><td>${v.manager_id?('Manager #'+v.manager_id):'Unassigned'}</td><td>
     ${v.status==='pending'||v.status==='pending_update'?`<button class="small" onclick="adminVendor(${v.id},'approve')">Approve</button> <button class="small ghost" onclick="adminVendorReason(${v.id},'reject')">Reject</button>`:''}
     ${v.status==='approved'?`<span class="badge">Approved</span> <button class="small danger" onclick="adminVendorReason(${v.id},'suspend')">Suspend</button>`:''}
     ${v.status==='suspended'?`<span class="badge">Suspended</span> <button class="small" onclick="adminVendor(${v.id},'approve')">Unsuspend (approve)</button>`:''}
@@ -1502,13 +1592,13 @@ function paintAdmin(){
   <div><label>Description (optional)</label><input name="description" placeholder="e.g. For new restaurants"></div>
   <div><label><input type="checkbox" name="published" style="width:auto" checked> Publish now (untick = draft)</label></div></div>
   <button class="btn" style="margin-top:10px">Add plan</button><span id="planMsg" class="muted"></span></form></div>`,
-  payments:`<div class="panel"><h3>Payments — verify before a plan starts</h3><p class="muted">Manual payments only (no card gateway): check the reference/proof against your JazzCash/Easypaisa/bank, then Approve — the plan starts that day for the plan days. Reject needs a reason the manager can see.</p>${pays.payments.map(p=>`<p>#${p.id} Manager #${p.manager_id} · Vendor #${p.vendor_id||'—'} — ${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} PKR ${Number(p.amount_pkr).toLocaleString()} — ${esc(p.method)} — ref <b>${esc(p.reference_text||'')}</b>${p.note?' — '+esc(p.note):''} — <b>${esc(p.status)}</b> ${p.proof_path?`<a href="/api/uploads?key=${encodeURIComponent(p.proof_path)}" target="_blank" rel="noopener">View proof</a>`:''} ${p.status==='pending'?`<button class="small" onclick="adminPay(${p.id},'approve')">Verify &amp; start plan</button> <button class="small ghost" onclick="adminPay(${p.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No payments yet. When a manager pays for a plan and submits the reference/proof, it will appear here for your verification — nothing goes public on payment alone.</p>'}</div>`,
-  approvals:`<div class="panel"><h3>Certificates</h3>${certs.certificates.map(c=>`<p>#${c.id} Manager #${c.manager_id} — ${esc(c.cert_type)} — ${esc(c.status)} ${c.status==='pending'?`<button class="small" onclick="adminCert(${c.id},'approve')">Approve</button> <button class="small ghost" onclick="adminCert(${c.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No certificates yet. Manager-submitted certificates will appear here to approve or reject.</p>'}</div>
+  payments:`<div class="panel"><h3>Payments — verify before a plan starts</h3><p class="muted">Manual payments only (no card gateway): check the reference/proof against your JazzCash/Easypaisa/bank, then Approve — the plan starts that day if the restaurant is approved; before approval the days are banked and the clock starts on approval. Reject needs a reason the manager can see.</p>${pays.payments.map(p=>`<p>#${p.id} Manager #${p.manager_id} · Vendor #${p.vendor_id||'—'} — ${esc(p.plan)}${p.plan_days?' ('+p.plan_days+' days)':''} PKR ${Number(p.amount_pkr).toLocaleString()} — ${esc(p.method)} — ref <b>${esc(p.reference_text||'')}</b>${p.note?' — '+esc(p.note):''} — <b>${esc(p.status)}</b> ${p.proof_path?`<a href="/api/uploads?key=${encodeURIComponent(p.proof_path)}" target="_blank" rel="noopener">View proof</a>`:''} ${p.status==='pending'?`<button class="small" onclick="adminPay(${p.id},'approve')">${(()=>{const vv=vendors.vendors.find(x=>Number(x.id)===Number(p.vendor_id));return vv&&vv.status==='approved'?'Verify &amp; start plan':'Verify payment (days banked until approval)';})()}</button> <button class="small ghost" onclick="adminPay(${p.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No payments yet. When a manager pays for a plan and submits the reference/proof, it will appear here for your verification — nothing goes public on payment alone.</p>'}</div>`,
+  approvals:`<div class="panel"><h3>Certificates</h3><p class="muted">Files are private (admin + uploading manager). Approving shows a certificate badge on the public page; the file stays private.</p>${certs.certificates.map(c=>`<p>#${c.id} <b>${esc(c.vendor_name||('Vendor #'+c.vendor_id))}</b> — ${esc(c.manager_name||('Manager #'+c.manager_id))}${c.manager_email?' ('+esc(c.manager_email)+')':''} — ${esc(c.cert_type)} — <b>${esc(c.status)}</b>${c.admin_note?' — '+esc(c.admin_note):''} ${c.file_url?`<a href="${esc(c.file_url)}" target="_blank" rel="noopener">View certificate file</a>`:'<span class="muted">no file</span>'} ${c.status==='pending'?`<button class="small" onclick="adminCert(${c.id},'approve')">Approve</button> <button class="small ghost" onclick="adminCert(${c.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No certificates yet. Manager-submitted certificates will appear here to approve or reject.</p>'}</div>
   <div class="panel"><h3>Gallery images (pending approval)</h3>${gallery.gallery.filter(g=>g.status==='pending').map(g=>`<div class="gallery-fig">${imgTag(g.url,'','Pending gallery photo for vendor '+g.vendor_id)}<p>#${g.id} Vendor #${g.vendor_id} ${esc(g.caption||'')} <button class="small" onclick="adminGallery(${g.id},'approve')">Approve</button> <button class="small ghost" onclick="adminGallery(${g.id},'reject')">Reject</button></p></div>`).join('')||'<p class="muted">No pending gallery images. Manager gallery photos wait here before showing publicly.</p>'}</div>
   <div class="panel"><h3>Update requests</h3>${reqs.requests.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.status)} — ${esc(r.fields_json)} ${r.status==='pending'?`<button class="small" onclick="adminUpd(${r.id},'approve')">Approve</button> <button class="small ghost" onclick="adminUpd(${r.id},'reject')">Reject</button>`:''}</p>`).join('')||'<p class="muted">No update requests. Name/phone/link changes by managers wait here for approval.</p>'}</div>`,
   reports:`<div class="panel"><h3>Listing reports — wrong info / wrong prices</h3>${lreports.reports.map(r=>`<p>#${r.id} Vendor #${r.vendor_id} — ${esc(r.type)} — ${esc(r.status)} — ${esc(r.message)} ${r.status==='pending'?`<button class="small" onclick="adminReport(${r.id},'resolve')">Resolve</button> <button class="small ghost" onclick="adminReport(${r.id},'dismiss')">Dismiss</button>`:''}</p>`).join('')||'<p class="muted">No reports.</p>'}</div>`,
-  orders:`<div class="panel"><h3>Order intents (${(ordersJ.order_intents||[]).length})</h3>${(ordersJ.order_intents||[]).map(o=>`<p><b>ZQ-${o.id}</b> Vendor #${o.vendor_id} — ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — ${esc(o.status)}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join('')||'<p class="muted">No orders yet. Customer WhatsApp orders are recorded here; the restaurant updates status (confirmed → preparing → on the way → delivered) from its dashboard.</p>'}</div>`,
-  reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3><p class="muted">Reviews come only from delivered orders. Food photos stay hidden until you approve them here.</p>${reviews.reviews.map(r=>`<p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))}${Number(r.verified_order)?' · Verified order':''} — ★ ${esc(r.overall)}/5 — ${esc(r.status)} — ${esc(String(r.comment||'').slice(0,160))} ${r.photo_url&&r.photo_status==='pending'?`<br>${imgTag(r.photo_url,'review-photo','Customer food photo awaiting approval')} <button class="small" onclick="adminReviewPhoto(${r.id},'photo-approve')">Approve photo</button> <button class="small ghost" onclick="adminReviewPhoto(${r.id},'photo-reject')">Reject photo</button>`:r.photo_status==='approved'?'· Photo approved':r.photo_status==='rejected'?'· Photo rejected':''} ${r.status!=='deleted'?`<button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button>`:`<button class="small" onclick="adminReview(${r.id},'restore')">Restore</button>`}</p>`).join('')||'<p class="muted">No reviews yet. After a customer order is marked delivered, their review (and any food photo for your approval) will appear here.</p>'}</div>`,
+  orders:`<div class="panel"><h3>Order intents (${(ordersJ.order_intents||[]).length})</h3>${(ordersJ.order_intents||[]).map(o=>`<p><b>ZQ-${o.id}</b> Vendor #${o.vendor_id} — ${esc(o.customer_name)} ${esc(o.customer_phone)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — ${esc(o.payment_method)} — ${esc(statusLabel(o))}<br><span class="muted">${esc(o.delivery_address)}</span></p>`).join('')||'<p class="muted">No orders yet. Customer WhatsApp orders are recorded here; the restaurant updates status (confirmed → preparing → on the way → delivered) from its dashboard.</p>'}</div>`,
+  reviews:`<div class="panel"><h3>Reviews — moderation (${reviews.reviews.length})</h3><p class="muted">Reviews come only from delivered orders. Food photos stay hidden until you approve them here.</p>${reviews.reviews.map(r=>`<p>#${r.id} ${esc(r.vendor_name||('Vendor #'+r.vendor_id))} — ${esc(r.customer_name||('Customer #'+r.customer_id))}${Number(r.verified_order)?' · Verified order':''} — ★ ${r.overall==null?'no rating':esc(r.overall)+'/5'} — ${esc(r.status)}${Number(r.flag_count||r.flag_score||0)?' · '+Number(r.flag_count||r.flag_score)+' report(s)':''} — ${esc(String(r.comment||'').slice(0,160))} ${r.photo_url&&r.photo_status==='pending'?`<br>${imgTag(r.photo_url,'review-photo','Customer food photo awaiting approval')} <button class="small" onclick="adminReviewPhoto(${r.id},'photo-approve')">Approve photo</button> <button class="small ghost" onclick="adminReviewPhoto(${r.id},'photo-reject')">Reject photo</button>`:r.photo_status==='approved'?'· Photo approved':r.photo_status==='rejected'?'· Photo rejected':''} ${r.status!=='active'?`<button class="small" onclick="adminReview(${r.id},'restore')">Restore (clears reports)</button>`:''} ${r.status!=='deleted'?`<button class="small ghost" onclick="adminReview(${r.id},'delete')">Soft-delete</button>`:''}</p>`).join('')||'<p class="muted">No reviews yet. After a customer order is marked delivered, their review (and any food photo for your approval) will appear here.</p>'}</div>`,
   messages:`<div class="panel"><h3>Contact messages</h3>${contacts.contacts.map(c=>`<p><b>${esc(c.name)}</b> (${esc(c.email)}) — ${esc(c.subject)}<br>${esc(c.message)}</p>`).join('')||'<p class="muted">No contact messages.</p>'}</div>`,
   audit:`<div class="panel"><h3>Audit log (${auditLog.log.length})</h3>${auditLog.log.length?auditLog.log.map(a=>`<p>#${a.id} <b>${esc(a.action)}</b> — ${esc(a.actor_role||'system')}${a.actor_id?' #'+a.actor_id:''} — ${esc(a.target_type||'')}${a.target_id?' #'+a.target_id:''} ${a.details?'— '+esc(a.details):''} <span class="muted">${esc(String(a.created_at||'').replace('T',' ').slice(0,19))}</span></p>`).join(''):'<p class="muted">No audit entries yet. Admin actions will appear here.</p>'}</div><div class="panel"><h3>Backup export</h3><p class="muted">Download a JSON backup (no passwords/codes/sessions).</p><p><button class="btn" onclick="adminExport()">Download export</button></p></div>`,
   };
@@ -1548,7 +1638,7 @@ function paintAdmin(){
         placeholder:'Normal flow is manager pays, then verify in Payments. Use this only when payment is already verified.'}], 'Assign plan');
     if(!vals) return;
     try{ const j=await api('POST',`/api/admin/vendors/${id}/assign-plan`,{plan_id:Number(vals.plan_id),reason:vals.reason});
-      await renderAdmin(); alert(j.plan+' assigned until '+String(j.subscription_expires_at||'').slice(0,10)+(j.is_public?' — restaurant is public.':' — not public until approved.')); }
+      await renderAdmin(); alert(j.clock_started?(j.plan+' assigned until '+String(j.subscription_expires_at||'').slice(0,10)+(j.is_public?' — restaurant is public.':' — not public yet.')):(j.plan+' assigned: '+j.subscription_pending_days+' day(s) banked — clock starts when the restaurant is approved.')); }
     catch(e){ alert(e.message); } };
   window.adminAssignStaff=async(id)=>{ const vals=await openFormModal('Assign staff to this restaurant', [{key:'staff_id', label:'Staff ID (see Accounts; blank/0 removes all staff)', type:'text', required:true, placeholder:'e.g. 4'}], 'Assign staff'); if(!vals) return; try{ const sid=Number(vals.staff_id); await api('POST',`/api/admin/vendors/${id}/assign-staff`,{staff_id:sid||null}); renderAdmin(); }catch(e){ alert(e.message); } };
     window.adminEmergencyEdit=async(id)=>{ const vals=await openFormModal('Emergency rename', [{key:'reason', label:'Safety reason (5+ characters, required)', type:'textarea', required:true}, {key:'name', label:'New vendor name', type:'text', required:true}], 'Save edit'); if(!vals) return; if(vals.reason.trim().length<5){ alert('Safety reason must be 5+ characters.'); return; } try{ await api('PATCH','/api/manager/vendors/'+id,{name:vals.name}); renderAdmin(); }catch(e){ alert(e.message); } };

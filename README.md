@@ -449,6 +449,43 @@ Google Search Console verification meta added to the homepage head so Zaiqa can 
 - Menu shows a visible Direct WhatsApp order button (and per-dish WhatsApp order); sample/closed/no-delivery states are honestly disabled.
 - Restaurant page opens with Google Map centred on the restaurant; sample listings show city area only, labelled not a real location.
 
+## v1.4.19 (2026-12-30) P1 fixes
+- Plan clock pause: payment/assign-plan days for a not-yet-approved (or
+  suspended/rejected) restaurant are banked in
+  `vendors.subscription_pending_days` and start counting only on admin
+  approval; a plan whose clock ran before first approval is shifted so
+  the full paid duration is restored. Manager/admin/onboarding show
+  banked days honestly.
+- Staff: managers list their staff (incl. setup-pending) and revoke
+  access (`GET/DELETE /api/manager/staff`); revoke signs the staff member
+  out at once and suspends the account when no restaurant remains.
+- Unverified accounts: login shows inline verify + resend; Register has
+  a verify/resend entry and a setup-code resend. Invited manager/staff
+  (`users.setup_pending`) must activate via the setup form — plain verify
+  cannot session them or burn the setup code; resend has a 60s
+  per-account cooldown and a generic response.
+- Auto-update never eats forms: dirty fields/modal block the silent
+  auto-apply (banner instead), and typed non-password fields are
+  snapshotted before any restart and restored after.
+- Cart: visiting/adding at another restaurant warns instead of silently
+  clearing the cart; the old cart is kept until the user chooses.
+- Orders: `client_request_id` idempotency (scoped hash, unique index) —
+  double-tap/retry returns the recorded order, no second row. Status
+  wording is honest everywhere (`sent_to_whatsapp` = recorded, waiting
+  for the restaurant to confirm on WhatsApp; `status_label` in API/UI).
+- Uploads: IP + per-account hourly throttle (30). Gallery/review photos
+  are `pending` (owner+admin only) until approved; approval publishes,
+  rejection re-privatises.
+- Reviews: one flag no longer hides a review — 3 distinct signed-in
+  reporters hide it pending admin check; own-review flags refused; admin
+  restore clears flags. Null legacy ratings stay null (never fake 0).
+- Certificates: approved certificates show as a public badge (type only,
+  file stays private); admin/manager lists show vendor/manager, status,
+  note and the private file link; rejection needs a reason.
+- Null/array/scalar JSON bodies are a clean 400, never a 500.
+- Migration `20261230110000_v1419_p1.sql` (idempotent DDL on cold start;
+  setup_pending backfill only for pre-release unverified manager/staff).
+
 ## v1.4.18 (2026-12-30) Update/search/header fixes
 - Stale cached app auto-applies a newer version once per tab session (route + cart preserved; typing or a failed restart falls back to a banner below the sticky header, never overlapping it).
 - Search/clear/sort/city changes show a loading state at once and never leave stale results; empty results in a city suggest matching places in another city / all Pakistan. Clear search removes only text, Clear filters keeps the city, All Pakistan is its own action.

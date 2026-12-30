@@ -91,9 +91,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health ok + admin configured',r.status===200&&r.data.admin_configured===true,r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.18'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.19'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.18',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.19',r.data);
   check('phone validation',isPhonePK('03001234567')&&isPhonePK('+923001234567')&&!isPhonePK('abc'));
   // Overnight hours: 18:00-02:00 open at 20:00 PKT and 01:00 PKT, closed 12:00.
   const hrs=Array.from({length:7},(_,d)=>({day_of_week:d,open_time:'18:00',close_time:'02:00',closed:0}));
@@ -490,9 +490,7 @@ async function handlerTests(){
   check('review delivery score range enforced',r.status===400,r.data);
   const liveReview=store._data.reviews.find(x=>x.status==='active');
   r=await cust.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam'});
-  check('flag review once ok',r.status===200,r.data);
-  r=await cust.req('POST','/api/reviews/'+liveReview.id+'/flag',{reason:'spam again'});
-  check('flag already-flagged 409, no pile-on',r.status===409,r.data);
+  check('flag own review refused 409',r.status===409,r.data);
   r=await anon.req('POST','/api/contact',{name:'A',email:'a@example.com',subject:'hi',message:'short'});
   check('contact message 10+ enforced',r.status===400,r.data);
   await anon.req('POST','/api/newsletter',{email:'unsub@example.com'});
@@ -761,6 +759,265 @@ async function handlerTests(){
   check('dev codes ignored in production',r.status===503,r.data);
 }
 
+
+// ===== v1.4.19 P1 fixes =====
+async function v1419Tests(){
+  const store=seedStore();
+  let clock=NOW;
+  const env={ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'};
+  const blobs=new Map();
+  const handler=createHandler({store,env,now:()=>clock,
+    sendEmail:async()=>{},
+    blobStore:async()=>({set:async(k,v)=>blobs.set(k,v),get:async(k)=>blobs.get(k)||null,delete:async(k)=>blobs.delete(k)})});
+  const anon=client(handler);
+  const png=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]).toString('base64');
+  const loginAs=async(c,email,pw)=>{
+    let r=await c.req('POST','/api/auth/login',{email,password:pw});
+    if(r.data&&r.data.needs_login_code) r=await c.req('POST','/api/auth/login-verify',{email,code:r.data.dev_code});
+    return r;
+  };
+  let owner=client(handler);
+  let r=await loginAs(owner,'owner@example.com',OWNER_PW);
+  check('v1419 owner login',r.status===200,r.data);
+
+  // --- null / array / scalar bodies are 400, never 500 ---
+  for(const bad of ['null','[1,2]','"x"','42']){
+    const res=await handler(new Request('https://example.test/api/contact',{method:'POST',
+      headers:{'Content-Type':'application/json','x-nf-client-connection-ip':'10.9.0.1'},body:bad}));
+    check('v1419 non-object body '+bad+' is 400',res.status===400,res.status);
+  }
+  r=await anon.req('POST','/api/order-intents',null);
+  check('v1419 null order body 400 not 500',r.status===400,r.data);
+
+  // --- plan clock pause until approved ---
+  let mgr=client(handler);
+  r=await mgr.req('POST','/api/auth/register-manager',{name:'Clock Mgr',email:'clock@example.com',password:'clockpass123'});
+  r=await mgr.req('POST','/api/auth/verify',{email:'clock@example.com',code:r.data.dev_code});
+  check('v1419 clock manager verified',r.status===200,r.data);
+  r=await mgr.req('POST','/api/manager/vendors',{name:'Clock Karahi',category:'Karahi',city:'Lahore',
+    delivery_phone:'03005556667',delivery_enabled:true});
+  const cv=r.data.id;
+  check('v1419 pending vendor created',r.status===201&&!!cv,r.data);
+  r=await mgr.req('POST','/api/manager/payments',{vendor_id:cv,plan:'Basic',method:'JazzCash',reference_text:'CLOCK-REF-1'});
+  const payId=r.data.id;
+  check('v1419 payment note says clock starts on approval',r.status===201&&/clock starts only when/.test(r.data.note||''),r.data);
+  r=await owner.req('POST','/api/admin/payments/'+payId+'/approve',{});
+  check('v1419 payment approved but clock not started',r.status===200&&r.data.clock_started===false&&r.data.subscription_pending_days===30,r.data);
+  let vrow=await store.get('vendors',cv);
+  check('v1419 days banked, no expiry ticking',Number(vrow.subscription_pending_days)===30&&!vrow.subscription_expires_at,vrow);
+  clock=NOW+10*86400_000; // 10 days waiting for approval (sessions expire: sign in again)
+  owner=client(handler); await loginAs(owner,'owner@example.com',OWNER_PW);
+  mgr=client(handler); await loginAs(mgr,'clock@example.com','clockpass123');
+  r=await owner.req('POST','/api/admin/vendors/'+cv+'/approve',{});
+  check('v1419 vendor approve ok',r.status===200,r.data);
+  vrow=await store.get('vendors',cv);
+  check('v1419 full 30 days from approval, none lost waiting',
+    Number(vrow.subscription_pending_days)===0&&
+    new Date(vrow.subscription_expires_at).getTime()===clock+30*86400_000&&
+    new Date(vrow.subscription_started_at).getTime()===clock,vrow);
+  r=await anon.req('GET','/api/vendors?q=Clock');
+  check('v1419 approved+banked plan goes public',r.data.vendors.some(v=>v.id===cv),r.data);
+  // assign-plan on pending vendor banks too
+  r=await mgr.req('POST','/api/manager/vendors',{name:'Clock Two',category:'Desi',city:'Lahore',delivery_phone:'03005556668'});
+  const cv2=r.data.id;
+  r=await owner.req('POST','/api/admin/vendors/'+cv2+'/assign-plan',{plan:'Basic',reason:'payment verified in bank'});
+  check('v1419 assign-plan pending banks days',r.status===200&&r.data.clock_started===false&&r.data.subscription_pending_days===30&&!r.data.subscription_expires_at,r.data);
+  // legacy: clock already ran before first approval -> shifted on approve
+  await store.update('vendors',cv2,{subscription_started_at:new Date(clock-20*86400_000).toISOString(),
+    subscription_expires_at:new Date(clock+10*86400_000).toISOString(),subscription_pending_days:0});
+  r=await owner.req('POST','/api/admin/vendors/'+cv2+'/approve',{});
+  vrow=await store.get('vendors',cv2);
+  check('v1419 pre-approval clock shifted, full duration restored',
+    new Date(vrow.subscription_expires_at).getTime()===clock+30*86400_000,vrow);
+
+  // --- staff list / revoke ---
+  r=await mgr.req('POST','/api/manager/staff',{vendor_id:cv,name:'Clock Staff',email:'clockstaff@example.com'});
+  const staffCode=r.data.dev_code, staffId=r.data.id;
+  check('v1419 staff invited',r.status===201&&!!staffCode,r.data);
+  r=await mgr.req('GET','/api/manager/staff?vendor_id='+cv);
+  check('v1419 staff list shows pending setup',r.status===200&&r.data.staff.length===1&&r.data.staff[0].setup_pending===true,r.data);
+  // setup code protection: plain verify must not session an invited account
+  const st=client(handler);
+  r=await st.req('POST','/api/auth/verify',{email:'clockstaff@example.com',code:staffCode});
+  check('v1419 invited staff verify refused, setup form required',r.status===403&&/setup form/.test(r.data.error),r.data);
+  r=await st.req('POST','/api/auth/login',{email:'clockstaff@example.com',password:'whatever123'});
+  check('v1419 invited staff wrong-password login leaks nothing',r.status===401&&/invalid email or password/.test(r.data.error),r.data);
+  r=await st.req('POST','/api/auth/manager-setup',{email:'clockstaff@example.com',code:staffCode,password:'staffpass123'});
+  check('v1419 staff setup still works after refused verify',r.status===200,r.data);
+  r=await loginAs(st,'clockstaff@example.com','staffpass123');
+  check('v1419 staff login after setup',r.status===200&&r.data.user.role==='staff',r.data);
+  r=await st.req('GET','/api/manager/vendors');
+  check('v1419 staff sees assigned vendor',r.status===200&&r.data.vendors.some(v=>v.id===cv),r.data);
+  // a customer cannot list/revoke staff
+  const cust0=client(handler);
+  r=await cust0.req('POST','/api/auth/register-customer',{name:'Nosy',email:'nosy@example.com',password:'nosypass123'});
+  r=await cust0.req('POST','/api/auth/verify',{email:'nosy@example.com',code:r.data.dev_code});
+  r=await cust0.req('GET','/api/manager/staff?vendor_id='+cv);
+  check('v1419 customer cannot list staff',r.status===401,r.data);
+  r=await cust0.req('DELETE','/api/manager/staff',{vendor_id:cv,staff_id:staffId});
+  check('v1419 customer cannot revoke staff',r.status===401,r.data);
+  r=await mgr.req('DELETE','/api/manager/staff',{vendor_id:cv,staff_id:staffId});
+  check('v1419 manager revokes staff, account suspended',r.status===200&&r.data.revoked===true&&r.data.account_suspended===true,r.data);
+  r=await st.req('GET','/api/auth/me');
+  check('v1419 revoked staff session dead',r.data.user===null,r.data);
+  r=await client(handler).req('POST','/api/auth/login',{email:'clockstaff@example.com',password:'staffpass123'});
+  check('v1419 revoked staff cannot sign in',r.status===403,r.data);
+  r=await mgr.req('GET','/api/manager/staff?vendor_id='+cv);
+  check('v1419 staff list empty after revoke',r.status===200&&r.data.staff.length===0,r.data);
+  r=await mgr.req('DELETE','/api/manager/staff',{vendor_id:cv,staff_id:staffId});
+  check('v1419 double revoke 404',r.status===404,r.data);
+
+  // --- unverified verify/resend + setup resend ---
+  const un=client(handler);
+  r=await un.req('POST','/api/auth/register-customer',{name:'Un Ver',email:'unver@example.com',password:'unverpass123'});
+  const firstCode=r.data.dev_code;
+  r=await un.req('POST','/api/auth/register-customer',{name:'Un Ver',email:'unver@example.com',password:'unverpass123'});
+  check('v1419 re-register unverified guides to verify form',r.status===409&&/unverified account/.test(r.data.error),r.data);
+  r=await un.req('POST','/api/auth/login',{email:'unver@example.com',password:'unverpass123'});
+  check('v1419 unverified login guides to code',r.status===403&&/not verified/.test(r.data.error),r.data);
+  r=await un.req('POST','/api/auth/request-code',{email:'unver@example.com'});
+  check('v1419 resend inside cooldown sends no new code',r.status===200&&!r.data.dev_code,r.data);
+  clock+=61_000;
+  r=await un.req('POST','/api/auth/request-code',{email:'unver@example.com'});
+  check('v1419 resend after cooldown issues code',r.status===200&&!!r.data.dev_code&&r.data.dev_code!==firstCode,r.data);
+  const secondCode=r.data.dev_code;
+  r=await un.req('POST','/api/auth/verify',{email:'unver@example.com',code:firstCode});
+  check('v1419 old code invalid after resend',r.status===400,r.data);
+  r=await un.req('POST','/api/auth/verify',{email:'unver@example.com',code:secondCode});
+  check('v1419 resent code verifies + session',r.status===200&&r.data.user.role==='customer',r.data);
+  r=await un.req('POST','/api/auth/request-code',{email:'ghost@example.com'});
+  check('v1419 request-code unknown email generic',r.status===200&&/If an unverified account/.test(r.data.note||''),r.data);
+  // invited manager: setup resend works, verify blocked
+  r=await owner.req('POST','/api/admin/managers',{name:'Invited Mgr',email:'invited@example.com'});
+  check('v1419 admin invites manager',r.status===201,r.data);
+  clock+=61_000;
+  r=await anon.req('POST','/api/auth/request-code',{email:'invited@example.com'});
+  check('v1419 setup code resend issues code',r.status===200&&!!r.data.dev_code,r.data);
+  const inv=client(handler);
+  r=await inv.req('POST','/api/auth/manager-setup',{email:'invited@example.com',code:r.data.dev_code,password:'invitedpass123'});
+  check('v1419 invited manager activates with resent setup code',r.status===200,r.data);
+  r=await inv.req('POST','/api/auth/manager-setup',{email:'invited@example.com',code:'123456',password:'invitedpass123'});
+  check('v1419 setup cannot be reused after activation',r.status===400,r.data);
+
+  // --- order idempotency + status honesty ---
+  clock=NOW; // 20:00 PKT, vendor 2 open (18:00-02:00)
+  const orderBody={vendor_id:2,customer_name:'Idem Buyer',customer_phone:'03211234567',
+    delivery_address:'House 1 Street 2 Lahore',payment_method:'Cash on Delivery',
+    items:[{menu_item_id:2,qty:1}],client_request_id:'req-abcdef-123456'};
+  r=await anon.req('POST','/api/order-intents',orderBody);
+  const firstOrder=r.data;
+  check('v1419 order recorded not confirmed wording',r.status===201&&/not confirmed yet/.test(r.data.note)&&/waiting for the restaurant to confirm/.test(r.data.status_label),r.data);
+  r=await anon.req('POST','/api/order-intents',orderBody);
+  check('v1419 duplicate order returns original, no second row',
+    r.status===200&&r.data.duplicate===true&&r.data.id===firstOrder.id&&r.data.tracking_code===null&&
+    store._data.order_intents.filter(o=>o.customer_phone==='03211234567').length===1,r.data);
+  r=await anon.req('POST','/api/order-intents',{...orderBody,customer_phone:'03219998887'});
+  check('v1419 same request id other phone is a new order',r.status===201&&r.data.id!==firstOrder.id,r.data);
+  r=await anon.req('POST','/api/order-intents',{...orderBody,client_request_id:'bad id!'});
+  check('v1419 invalid client_request_id 400',r.status===400,r.data);
+  r=await anon.req('POST','/api/order-track',{reference:firstOrder.reference,customer_phone:'03211234567',tracking_code:firstOrder.tracking_code});
+  check('v1419 track status label honest',r.status===200&&/waiting for the restaurant to confirm/.test(r.data.status_label),r.data);
+
+  // --- upload throttle + private pending gallery/review ---
+  r=await mgr.req('POST','/api/uploads',{kind:'gallery',content_base64:png});
+  const galKey=r.data.key;
+  check('v1419 gallery upload pending visibility',r.status===201&&r.data.visibility==='pending',r.data);
+  r=await anon.req('GET','/api/uploads?key='+encodeURIComponent(galKey));
+  check('v1419 pending gallery photo not public',r.status===403,r.data);
+  r=await mgr.req('GET','/api/uploads?key='+encodeURIComponent(galKey));
+  check('v1419 pending gallery photo owner can view',r.status===200,r.status);
+  r=await mgr.req('POST','/api/manager/vendors/'+cv+'/gallery',{url:'/api/uploads?key='+encodeURIComponent(galKey),caption:'front'});
+  const galId=r.data.id;
+  check('v1419 gallery submit with pending upload ok',r.status===201,r.data);
+  r=await owner.req('POST','/api/admin/gallery/'+galId+'/approve',{});
+  check('v1419 gallery approve ok',r.status===200,r.data);
+  r=await anon.req('GET','/api/uploads?key='+encodeURIComponent(galKey));
+  check('v1419 approved gallery photo becomes public',r.status===200,r.status);
+  // per-user upload cap (seed 30 recent uploads for manager)
+  const mgrRow=await store.find('users',{email:'clock@example.com'});
+  for(let i=0;i<30;i++) await store.insert('uploads',{key:'menu/'+mgrRow.id+'/seed'+i,owner_id:mgrRow.id,
+    kind:'menu',mime:'image/png',visibility:'public',size_bytes:8});
+  r=await mgr.req('POST','/api/uploads',{kind:'menu',content_base64:png});
+  check('v1419 upload hourly cap 429',r.status===429,r.data);
+
+  // --- certificates public badge + admin/manager views ---
+  r=await mgr.req('POST','/api/manager/certificates',{vendor_id:cv,cert_type:'Food Licence'});
+  const certId=r.data.id;
+  check('v1419 certificate pending',r.status===201,r.data);
+  r=await anon.req('GET','/api/vendors/'+cv);
+  check('v1419 pending certificate not public',r.status===200&&!(r.data.vendor.certificates||[]).length,r.data.vendor&&r.data.vendor.certificates);
+  r=await owner.req('GET','/api/admin/certificates');
+  const admCert=r.data.certificates.find(c=>c.id===certId);
+  check('v1419 admin certificate view joined',!!admCert&&admCert.vendor_name==='Clock Karahi'&&admCert.manager_email==='clock@example.com',admCert);
+  r=await owner.req('POST','/api/admin/certificates/'+certId+'/reject',{});
+  check('v1419 certificate reject needs reason',r.status===400,r.data);
+  r=await owner.req('POST','/api/admin/certificates/'+certId+'/approve',{});
+  check('v1419 certificate approve',r.status===200,r.data);
+  r=await anon.req('GET','/api/vendors/'+cv);
+  check('v1419 approved certificate public badge, no file link',
+    r.data.vendor.certificates.length===1&&r.data.vendor.certificates[0].cert_type==='Food Licence'&&
+    !('file_path' in r.data.vendor.certificates[0])&&!('file_url' in r.data.vendor.certificates[0]),r.data.vendor.certificates);
+  r=await mgr.req('GET','/api/manager/certificates');
+  check('v1419 manager certificate view',r.data.certificates.some(c=>c.id===certId&&c.vendor_name==='Clock Karahi'),r.data);
+
+  // --- review flag threshold + admin restore + rating null ---
+  const mkCustomer=async(email)=>{
+    const c=client(handler);
+    let x=await c.req('POST','/api/auth/register-customer',{name:'Flagger',email,password:'flagpass123'});
+    x=await c.req('POST','/api/auth/verify',{email,code:x.data.dev_code});
+    return c;
+  };
+  const author=await mkCustomer('author@example.com');
+  const delOrder=await store.insert('order_intents',{vendor_id:2,
+    customer_id:(await store.find('users',{email:'author@example.com'})).id,
+    customer_name:'Author',customer_phone:'03211234567',delivery_address:'House 1 Street 2 Lahore',
+    instructions:'',payment_method:'Cash on Delivery',items_json:'[]',items_total_pkr:1200,
+    delivery_fee_pkr:150,grand_total_pkr:1350,status:'delivered'});
+  r=await author.req('POST','/api/reviews',{vendor_id:2,order_id:delOrder.id,food:5,hygiene:5,
+    value_rating:5,overall:5,comment:'Excellent karahi, will order again'});
+  const reviewId=r.data.id;
+  check('v1419 review created',r.status===201,r.data);
+  r=await author.req('POST','/api/reviews/'+reviewId+'/flag',{reason:'mine'});
+  check('v1419 own review flag refused',r.status===409,r.data);
+  const f1=await mkCustomer('flag1@example.com'), f2=await mkCustomer('flag2@example.com'), f3=await mkCustomer('flag3@example.com');
+  r=await f1.req('POST','/api/reviews/'+reviewId+'/flag',{reason:'spam'});
+  check('v1419 one flag keeps review visible',r.status===200&&r.data.hidden===false&&r.data.flag_count===1,r.data);
+  r=await anon.req('GET','/api/vendors/2');
+  check('v1419 review still public after 1 flag',r.data.vendor.reviews.some(x=>x.id===reviewId),r.data.vendor.reviews.length);
+  r=await f1.req('POST','/api/reviews/'+reviewId+'/flag',{reason:'again'});
+  check('v1419 same reporter cannot pile on',r.status===409,r.data);
+  r=await f2.req('POST','/api/reviews/'+reviewId+'/flag',{reason:'spam'});
+  check('v1419 two flags still visible',r.status===200&&r.data.hidden===false,r.data);
+  r=await f3.req('POST','/api/reviews/'+reviewId+'/flag',{reason:'spam'});
+  check('v1419 third flag hides review',r.status===200&&r.data.hidden===true&&r.data.flag_count===3,r.data);
+  r=await anon.req('GET','/api/vendors/2');
+  check('v1419 flagged review hidden publicly + rating drops it',
+    !r.data.vendor.reviews.some(x=>x.id===reviewId),r.data.vendor.reviews.length);
+  r=await owner.req('GET','/api/admin/reviews');
+  const admRev=r.data.reviews.find(x=>x.id===reviewId);
+  check('v1419 admin sees flagged review + count',!!admRev&&admRev.status==='flagged'&&admRev.flag_count===3,admRev);
+  r=await owner.req('POST','/api/admin/reviews/'+reviewId+'/restore',{reason:'checked, genuine'});
+  check('v1419 admin restore ok',r.status===200,r.data);
+  r=await anon.req('GET','/api/vendors/2');
+  check('v1419 restored review public again',r.data.vendor.reviews.some(x=>x.id===reviewId));
+  r=await f1.req('POST','/api/reviews/'+reviewId+'/flag',{reason:'spam'});
+  check('v1419 restore cleared flags, count restarts',r.status===200&&r.data.flag_count===1&&r.data.hidden===false,r.data);
+  // rating null: legacy review with null scores must not crash or fake 0
+  await store.insert('reviews',{vendor_id:2,customer_id:null,food:null,hygiene:null,value_rating:null,
+    overall:null,delivery:null,comment:'legacy row without scores',status:'active',flag_score:0,
+    order_id:null,verified_order:0,photo_url:'',photo_status:'none'});
+  r=await anon.req('GET','/api/vendors/2');
+  const nullRev=r.data.vendor.reviews.find(x=>x.comment==='legacy row without scores');
+  check('v1419 null rating stays null, average from scored reviews',
+    r.status===200&&!!nullRev&&nullRev.overall===null&&r.data.vendor.rating===5,
+    {rating:r.data.vendor.rating,nullRev});
+  await store.update('reviews',reviewId,{status:'deleted'});
+  r=await anon.req('GET','/api/vendors/2');
+  check('v1419 only null-scored reviews -> rating null not 0',
+    r.data.vendor.rating===null&&r.data.vendor.review_count>=1,
+    {rating:r.data.vendor.rating,count:r.data.vendor.review_count});
+}
+
 async function pgTests(){
   let pgMem;
   try{ pgMem=await import('pg-mem'); }catch{ check('pg-mem available (npm install)',false); return; }
@@ -772,6 +1029,9 @@ async function pgTests(){
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229170000_admin_setup.sql'),'utf8'));
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229180000_customer_orders.sql'),'utf8'));
   await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261229210000_role_workflows.sql'),'utf8'));
+  await pool.query(fs.readFileSync(path.join(DIR,'db/migrations/20261230110000_v1419_p1.sql'),'utf8'));
+  const col19=await pool.query("SELECT table_name,column_name FROM information_schema.columns WHERE (table_name='vendors' AND column_name='subscription_pending_days') OR (table_name='users' AND column_name='setup_pending') OR (table_name='order_intents' AND column_name='client_request_id') ORDER BY column_name");
+  check('pg v1.4.19 columns exist',col19.rows.length===3,col19.rows);
   const col2=await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name='reviews' AND column_name IN ('order_id','photo_status') ORDER BY column_name");
   check('pg v1.4.4 review order/photo columns',col2.rows.length===2,col2.rows);
   const col=await pool.query("SELECT column_name FROM information_schema.columns WHERE table_name='order_intents' AND column_name='customer_id'");
@@ -847,11 +1107,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public footer',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.18',version.version==='1.4.18'&&pkg.version==='1.4.18');
+  check('version in sync 1.4.19',version.version==='1.4.19'&&pkg.version==='1.4.19');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.18"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.19"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1023,6 +1283,7 @@ async function grandTests(){
 
 await handlerTests();
 await grandTests();
+await v1419Tests();
 await pgTests();
 await scriptTests();
 check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes("route==='admin-setup'")
@@ -1046,7 +1307,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.3.8 login code copy conditional',appJs.includes('health.email_configured')&&appJs.includes('Sign in with your email and password.'));
   const schemaSql=fs.readFileSync(path.join(DIR,'lib/schema-sql.mjs'),'utf8');
   check('v1.3.8 customer_id column before its index (old DB heal)',schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')>-1&&schemaSql.indexOf('ADD COLUMN IF NOT EXISTS customer_id')<schemaSql.indexOf('idx_order_intents_customer'));
-  check('v1.4.0 sample add-to-cart disabled',appJs.includes('WhatsApp order off — sample')&&appJs.includes('dishes cannot be added to the cart')&&appJs.includes('cartVendorId!==v.id||v.is_sample'));
+  check('v1.4.0 sample add-to-cart disabled',appJs.includes('WhatsApp order off — sample')&&appJs.includes('dishes cannot be added to the cart')&&appJs.includes('cartElsewhere'));
   check('v1.4.0 review copy role-aware',appJs.includes('Reviews are off for sample listings')&&appJs.includes('Sign in as a customer to write a review')&&appJs.includes('reviews are for customer accounts only'));
   const updateJs2=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
   check('v1.4.0 update indicator no false badge',updateJs2.includes('latest = null; hideBanner()')&&updateJs2.includes('if (remote && !isNewer(remote, APP_VERSION)) latest = null'));
@@ -1174,6 +1435,17 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1.4.18 wordmark + header Cart/Track + header observer',indexHtml.includes('class="wordmark">Zaiqa')&&indexHtml.includes('header-action')&&indexHtml.split('data-bnav="cart"').length>=4&&appJs.includes('ResizeObserver'));
   check('v1.4.18 closed dot + no-phone not link + map loading',stylesCss.includes('.map-live.status-closed .status-dot')&&appJs.includes('no-phone')&&!appJs.includes('href="#/contact">No phone listed')&&appJs.includes('map-loading')&&appJs.includes('map-loaded'));
   check('v1.4.18 signed-in auth notice + plans contrast',appJs.includes('signedInNotice')&&appJs.includes('already signed in as')&&stylesCss.includes('.deal-card .muted{color:#fff'));
+  // v1.4.19 P1 fixes (static UI)
+  check('v1.4.19 cart vendor switch warns, never silent clear',appJs.includes('cartElsewhere')&&appJs.includes('Clear old cart and add')&&appJs.includes('Your cart is from')&&appJs.includes('cartSwitchClear')&&!appJs.includes("if(cartVendorId!==v.id||v.is_sample){ for(const k of Object.keys(cart)) delete cart[k]"));
+  check('v1.4.19 staff list + revoke UI',appJs.includes('/api/manager/staff?vendor_id=')&&appJs.includes('revokeStaff')&&appJs.includes('Your staff')&&appJs.includes('setup code pending'));
+  check('v1.4.19 unverified verify/resend UI',appJs.includes('Already registered but not verified yet?')&&appJs.includes('doLoginVerifyEmail')&&appJs.includes('doResendCode')&&appJs.includes('Send a new setup code')&&appJs.includes('Verify your email'));
+  check('v1.4.19 order idempotency + status honesty UI',appJs.includes('client_request_id:reqId')&&appJs.includes('zaiqa-order-req')&&appJs.includes('not confirmed yet')&&appJs.includes('statusLabel')&&appJs.includes('already recorded — no second order'));
+  check('v1.4.19 certificates badge + admin view UI',appJs.includes('certificate approved by Zaiqa')&&appJs.includes('View certificate file')&&appJs.includes('files stay private'));
+  check('v1.4.19 plan banked UI',appJs.includes('day(s) banked — clock starts on Zaiqa approval')&&appJs.includes('days banked until approval'));
+  check('v1.4.19 review restore clears reports UI',appJs.includes('Restore (clears reports)')&&appJs.includes('report(s)'));
+  check('v1.4.19 update preserves forms',updateJs18.includes('formDirty')&&updateJs18.includes('snapshotForms')&&updateJs18.includes('restoreForms')&&updateJs18.includes('zaiqa-form-snapshot')&&updateJs18.includes('Your typed details stay'));
+  const core19=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+  check('v1.4.19 core P1 guards',core19.includes('subscription_pending_days')&&core19.includes('REVIEW_FLAG_THRESHOLD=3')&&core19.includes('setup_pending')&&core19.includes('client_request_id')&&core19.includes("visibility")&&core19.includes("'pending'")&&core19.includes('JSON object body required'));
 
 }
 console.log(`\n${passed} passed, ${failures.length} failed`);

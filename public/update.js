@@ -1,4 +1,4 @@
-// Zaiqa real-app update system (v1.4.18), like hasho/MHSI:
+// Zaiqa real-app update system (v1.4.19), like hasho/MHSI:
 // backend-connected check (GET /api/version, fallback /version.json) on
 // load + every 30 min + manual (header Update button),
 // banner when a newer version is live, press Update -> service worker
@@ -6,7 +6,7 @@
 // hash route and cart (localStorage) preserved -> "Updated to vX" toast.
 (function () {
   'use strict';
-  const APP_VERSION="1.4.18";
+  const APP_VERSION="1.4.19";
   var CHECK_MS = 30 * 60 * 1000;
   var dismissedVersion = null;
   var banner = null;
@@ -82,7 +82,8 @@
       'background:#14532d;color:#fff;font:500 14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
       'box-shadow:0 2px 10px rgba(0,0,0,.25);text-align:center;box-sizing:border-box;';
     var msg = document.createElement('span');
-    msg.textContent = 'A new Zaiqa update is ready' + (notes ? ' — ' + notes : '');
+    msg.textContent = 'A new Zaiqa update is ready' + (notes ? ' — ' + notes : '') +
+      (formDirty() ? ' Your typed details stay — update when you are ready.' : '');
     var updateBtn = document.createElement('button');
     updateBtn.type = 'button'; updateBtn.textContent = 'Update now';
     updateBtn.setAttribute('aria-label', 'Update Zaiqa now');
@@ -125,6 +126,7 @@
     showUpdating(newVersion, swSupported);
     // Preserve route + remember target for the post-restart toast.
     // Cart lives in localStorage (zaiqa-cart) and survives untouched.
+    snapshotForms();
     try {
       sessionStorage.setItem('zaiqa-updated-to', newVersion);
       sessionStorage.setItem('zaiqa-update-hash', location.hash || '#/');
@@ -183,9 +185,75 @@
         throw err;
       });
   }
+  function formDirty() {
+    // Any typed-but-unsaved field counts, not just the focused one:
+    // an auto-restart must never eat a half-filled checkout, review,
+    // dashboard form or modal. Password/file fields cannot be restored,
+    // so their presence alone blocks the silent auto-apply.
+    if (document.getElementById('zqModal')) return true;
+    var fields = document.querySelectorAll('input,textarea,select,[contenteditable="true"]');
+    for (var i = 0; i < fields.length; i++) {
+      var el = fields[i];
+      if (el.isContentEditable) { if ((el.textContent || '').trim()) return true; continue; }
+      var type = (el.type || '').toLowerCase();
+      if (type === 'file') { if (el.files && el.files.length) return true; continue; }
+      if (type === 'checkbox' || type === 'radio') { if (el.checked !== el.defaultChecked) return true; continue; }
+      if (el.tagName === 'SELECT') {
+        for (var j = 0; j < el.options.length; j++)
+          if (el.options[j].selected !== el.options[j].defaultSelected) return true;
+        continue;
+      }
+      if (typeof el.value === 'string' && el.value !== (el.defaultValue || '')) return true;
+    }
+    return false;
+  }
   function userBusy() {
     var el = document.activeElement;
-    return !!(el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable));
+    if (el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable)) return true;
+    return formDirty();
+  }
+  // Snapshot typed (non-password) fields before a restart and put them
+  // back after, so even a manual Update never loses form work.
+  function snapshotForms() {
+    try {
+      var out = {};
+      var fields = document.querySelectorAll('input,textarea,select');
+      for (var i = 0; i < fields.length; i++) {
+        var el = fields[i], type = (el.type || '').toLowerCase();
+        if (type === 'password' || type === 'file' || type === 'hidden') continue;
+        var key = el.id || el.name; if (!key) continue;
+        if (type === 'checkbox' || type === 'radio') { if (el.checked !== el.defaultChecked) out[key] = { c: el.checked }; continue; }
+        if (typeof el.value === 'string' && el.value && el.value !== (el.defaultValue || '')) out[key] = { v: el.value };
+      }
+      if (Object.keys(out).length)
+        sessionStorage.setItem('zaiqa-form-snapshot',
+          JSON.stringify({ hash: location.hash || '#/', at: Date.now(), fields: out }));
+    } catch (e) {}
+  }
+  function restoreForms() {
+    var snap = null;
+    try { snap = JSON.parse(sessionStorage.getItem('zaiqa-form-snapshot') || 'null'); } catch (e) {}
+    if (!snap || !snap.fields) return;
+    if (Date.now() - (snap.at || 0) > 10 * 60 * 1000) {
+      try { sessionStorage.removeItem('zaiqa-form-snapshot'); } catch (e) {} return;
+    }
+    var apply = function () {
+      var filled = 0;
+      Object.keys(snap.fields).forEach(function (key) {
+        var el = document.getElementById(key) ||
+          document.querySelector('[name="' + key.replace(/"/g, '') + '"]');
+        if (!el) return;
+        var f = snap.fields[key];
+        if (f.c !== undefined) { el.checked = !!f.c; filled++; }
+        else if (!el.value && f.v) { el.value = f.v; filled++; }
+      });
+      if (filled) {
+        try { sessionStorage.removeItem('zaiqa-form-snapshot'); } catch (e) {}
+        toast('Your typed details were kept \u2713');
+      }
+    };
+    // The SPA renders async; retry briefly until the form exists.
+    [300, 1000, 2500].forEach(function (ms) { setTimeout(apply, ms); });
   }
   function maybeAutoApply(remote, notes, manual) {
     // A stale cached app updates itself (small restart, route + cart
@@ -261,6 +329,7 @@
         if (!isNewer(target, APP_VERSION)) toast('Zaiqa is updated \u2713');
       }
     } catch (e) {}
+    restoreForms();
     check(false);
     schedule();
     document.addEventListener('visibilitychange', function () {

@@ -16,14 +16,15 @@ ddl = ddl.replace(/^CREATE TABLE /gm, 'CREATE TABLE IF NOT EXISTS ')
          .replace(/^CREATE INDEX /gm, 'CREATE INDEX IF NOT EXISTS ')
          .replace(/^CREATE SEQUENCE /gm, 'CREATE SEQUENCE IF NOT EXISTS ');
 // Later migrations (password reset, indexes) sit after the seed INSERTs
-// in file order; their CREATE/ALTER statements are DDL, not seed, and
+// in file order; their CREATE/ALTER/UPDATE statements are DDL, not seed
+// (UPDATEs must be idempotent backfills), and
 // must run on every cold start — move them out of the seed block.
 {
   const stmts = seed.split(';\n');
   const keep = [];
   for (const st of stmts) {
     const body = st.replace(/^\s*--.*$/gm, '').trim();
-    if (/^(CREATE|ALTER)\b/i.test(body)) ddl += '\n' + st.trim() + ';';
+    if (/^(CREATE|ALTER|UPDATE)\b/i.test(body)) ddl += '\n' + st.trim() + ';';
     else if (st.trim()) keep.push(st);
   }
   seed = keep.join(';\n') + (keep.length ? ';\n' : '');

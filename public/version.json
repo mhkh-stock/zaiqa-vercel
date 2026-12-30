@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.18",
+  "version": "1.4.19",
   "buildDate": "2026-12-30",
-  "notes": "Faster auto-update, clearer search and city suggestions, Zaiqa wordmark, map loading state, signed-in notices, readable plan cards, and Cart/Track in the header."
+  "notes": "Plan days start only after approval, staff list and revoke, verify/resend for unverified accounts, cart warnings, safer orders, reviews and uploads."
 }
