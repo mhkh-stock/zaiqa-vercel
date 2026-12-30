@@ -7,6 +7,26 @@
   {
    "source": "/health",
    "destination": "/api/health"
+  },
+  {
+   "source": "/api/newsletter/:b",
+   "destination": "/api/auth/:b?__zq=/api/newsletter/:b"
+  },
+  {
+   "source": "/api/account/:b",
+   "destination": "/api/auth/:b?__zq=/api/account/:b"
+  },
+  {
+   "source": "/api/saved/:b",
+   "destination": "/api/auth/:b?__zq=/api/saved/:b"
+  },
+  {
+   "source": "/api/uploads/:b/:c",
+   "destination": "/api/vendors/:b?__zq=/api/uploads/:b/:c"
+  },
+  {
+   "source": "/api/manager/vendors/:id/menu/:item",
+   "destination": "/api/manager/vendors/:id/menu?__zq=/api/manager/vendors/:id/menu/:item"
   }
  ],
  "headers": [
