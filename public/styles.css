@@ -213,33 +213,29 @@ canvas#chart{width:100%;max-height:220px}
 .dash-head p{margin:6px 0 0}
 .dash{display:flex;gap:14px;align-items:flex-start}
 .dash-side{flex:0 0 212px;position:sticky;top:78px;background:rgba(255,255,255,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.75);border-radius:20px;box-shadow:0 8px 24px rgba(25,45,20,.10);padding:10px;display:flex;flex-direction:column;gap:5px}
-.dash-side button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-radius:13px;padding:11px 12px;font-size:14.5px;font-weight:600;color:#3d4a38;transition:background .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease}
-.dash-side button .dot{width:9px;height:9px;border-radius:50%;background:#c9d6c6;flex:0 0 auto;transition:background .18s ease,transform .18s ease}
-.dash-side button:hover{background:rgba(67,160,71,.13);color:var(--green-deep);transform:translateX(3px)}
+.dash-side button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;border:0;border-radius:13px;padding:11px 12px;font-size:14.5px;font-weight:600;color:#3d4a38;transition:box-shadow .18s ease}
+.dash-side button .dot{width:9px;height:9px;border-radius:50%;background:#c9d6c6;flex:0 0 auto}
+.dash-side button:hover{background:rgba(67,160,71,.13);color:var(--green-deep)}
 .dash-side button:hover .dot{background:var(--green)}
 .dash-side button.active{background:var(--green);color:#fff;box-shadow:0 6px 16px rgba(46,125,50,.35)}
-.dash-side button.active .dot{background:#fff;transform:scale(1.25)}
+.dash-side button.active .dot{background:#fff}
 .side-count{margin-left:auto;background:var(--orange);color:#fff;border-radius:999px;min-width:22px;height:22px;padding:0 6px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:600}
 .dash-side button.active .side-count{background:#fff;color:var(--green-dark)}
-.dash-main{flex:1;min-width:0;animation:dashIn .35s ease}
-@keyframes dashIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
-.dash-main .panel{background:rgba(255,255,255,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.8);animation:panelIn .4s ease}
-@keyframes panelIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
-.dash-main .card{background:rgba(255,255,255,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.8);transition:transform .2s ease,box-shadow .2s ease}
-.dash-main .card:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(25,45,20,.16)}
+.dash-main{flex:1;min-width:0}
+.dash-main .panel{background:rgba(255,255,255,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.8)}
+.dash-main .card{background:rgba(255,255,255,.8);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.8);transition:box-shadow .2s ease}
+.dash-main .card:hover{box-shadow:0 12px 28px rgba(25,45,20,.16)}
 .dash-main .card .num{background:linear-gradient(135deg,var(--green) 0%,var(--green-dark) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .table-wrap{overflow-x:auto;margin:0 -4px;padding:2px 4px 6px}
 .table-wrap table{min-width:680px}
-.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.bottomnav a{transition:background .18s ease,color .18s ease,border-color .18s ease,transform .18s ease,box-shadow .18s ease}
-.btn:active,.small:active,.claim-btn:active,.cta-orange:active{transform:scale(.96)}
-.vendor,.deal-card,.panel,.stat-chip{transition:transform .2s ease,box-shadow .2s ease}
-.vendor:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(25,45,20,.14)}
+.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.bottomnav a{transition:box-shadow .18s ease}
+.vendor,.deal-card,.panel,.stat-chip{transition:box-shadow .2s ease}
+.vendor:hover{box-shadow:0 14px 30px rgba(25,45,20,.14)}
 @media(max-width:760px){
   .dash{flex-direction:column}
   .dash-side{position:static;flex:1 1 auto;width:100%;flex-direction:row;overflow-x:auto;padding:8px;scrollbar-width:none}
   .dash-side::-webkit-scrollbar{display:none}
   .dash-side button{width:auto;white-space:nowrap;flex:0 0 auto}
-  .dash-side button:hover{transform:none}
   .dash-wrap{padding:10px;border-radius:20px}
   .table-wrap table{min-width:620px}
 }
@@ -378,7 +374,6 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0;verti
   .dash-side{position:static;flex:1 1 auto;width:100%;flex-direction:row;overflow-x:auto;padding:8px;scrollbar-width:none}
   .dash-side::-webkit-scrollbar{display:none}
   .dash-side button{width:auto;white-space:nowrap;flex:0 0 auto}
-  .dash-side button:hover{transform:none}
   .dash-main{width:100%}
 }
 @media(max-width:640px){
@@ -623,7 +618,7 @@ body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-seri
 .panel{border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow-sm);padding:22px}
 .grid{grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:18px}
 .vendor{border:1px solid var(--line);border-radius:20px;box-shadow:0 6px 22px rgba(11,61,34,.07)}
-.vendor:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(11,61,34,.14)}
+.vendor:hover{box-shadow:0 18px 38px rgba(11,61,34,.14)}
 .vendor img.vimg,.sample-art img.vimg{height:182px}
 .vendor .vbody{padding:15px 16px 17px}
 .vendor h3{font-size:18px;letter-spacing:-.01em}
@@ -715,7 +710,7 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
 .deliver-city{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);
   border:1px solid rgba(255,255,255,.28);color:#fff;border-radius:999px;
   padding:6px 12px 6px 10px;min-height:44px;max-width:230px;cursor:pointer;
-  font-family:inherit;text-align:left;transition:background .15s ease,border-color .15s ease}
+  font-family:inherit;text-align:left;transition:box-shadow .18s ease}
 .deliver-city:hover{background:rgba(255,255,255,.22)}
 .deliver-city:focus-visible{outline:3px solid #ffd54f;outline-offset:2px}
 .deliver-city .loc-pin{flex:none;opacity:.95}
@@ -724,7 +719,7 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
   text-transform:uppercase;opacity:.82}
 .deliver-city #deliverCityText{font-size:14.5px;font-weight:600;white-space:nowrap;
   overflow:hidden;text-overflow:ellipsis}
-.deliver-city .chev{flex:none;font-size:11px;opacity:.85;transition:transform .15s ease}
+.deliver-city .chev{flex:none;font-size:11px;opacity:.85}
 .deliver-city[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .city-menu{position:absolute;top:calc(100% + 10px);inset-inline-start:0;z-index:80;
   width:min(320px,calc(100vw - 24px));max-height:min(70vh,460px);overflow-y:auto;
@@ -972,7 +967,7 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
 .theme-wrap{position:relative;flex:0 0 auto}
 .theme-btn{width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center;
   background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.28);color:#fff;cursor:pointer;
-  font-family:inherit;transition:background .15s ease}
+  font-family:inherit;transition:box-shadow .18s ease}
 .theme-btn:hover{background:rgba(255,255,255,.26)}
 .theme-btn:focus-visible{outline:3px solid #ffd54f;outline-offset:2px}
 .theme-btn[aria-expanded="true"]{background:#fff;color:#0d4a28}
@@ -1523,4 +1518,31 @@ button,.btn,.small,input,select,textarea{border-color:var(--control-border,var(-
  .vendor-map-panel .map-wrap{min-height:215px}
  .vendor-map-panel .map-wrap iframe{height:215px}
  .vendor-map-actions{grid-template-columns:1fr}
+}
+
+/* ---------- v1.4.55 one clean button shadow animation ----------
+   Complaint: clicking Save / any button showed double-double
+   animation. Causes were stacked: press scale(.96) + a 5-property
+   transition + card/dashboard hover lift + dashboard panel
+   slide-in replaying on re-render after Save + mobile tap flash.
+   Now there is ONE feedback only: box-shadow. Mouse hover gets a
+   soft lift shadow, press gets a tighter shadow. No scale, no
+   translate, no ripple, no pulse on buttons; colour changes are
+   instant (not animated) and the focus-visible ring stays. */
+:root{--btn-shadow-hover:0 10px 24px rgba(11,61,34,.20);--btn-shadow-press:0 2px 8px rgba(11,61,34,.22)}
+:root[data-theme="dark"]{--btn-shadow-hover:0 10px 24px rgba(0,0,0,.55);--btn-shadow-press:0 2px 8px rgba(0,0,0,.60)}
+button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter-btn,.active-chip,.ghost-btn,.map-back,.map-pill,.update-btn,.bell-btn,.theme-btn,.notif-btn,.pending-bell,.header-action,.hero-action,.desktop-nav a,.bottomnav a,.bottomnav .bnav-btn,.dash-side button,.deliver-city,.manage-btn,.ai-add,.ai-example-chip,.link-btn,.pw-toggle,.search-clear{
+ -webkit-tap-highlight-color:transparent;transition:box-shadow .18s ease}
+@media(hover:hover){
+ button:not(:disabled):hover,.btn:hover,.small:hover,.claim-btn:hover,.cta-orange:hover,.search-go:hover,.qty-btn:hover,.heart-btn:hover,.filter-btn:hover,.active-chip:hover,.ghost-btn:hover,.map-back:hover,.header-action:hover,.hero-action:hover,.desktop-nav a:hover{box-shadow:var(--btn-shadow-hover)}
+}
+button:not(:disabled):active,.btn:active,.small:active,.claim-btn:active,.cta-orange:active,.search-go:active,.qty-btn:active,.heart-btn:active,.filter-btn:active,.active-chip:active,.ghost-btn:active,.map-back:active,.header-action:active,.hero-action:active,.desktop-nav a:active{box-shadow:var(--btn-shadow-press)}
+/* flat rows/nav/text buttons: colour feedback only, no floating shadow */
+.city-menu button:hover,.city-menu button:active,.city-row:hover,.city-row:active,.theme-row:hover,.theme-row:active,.manage-item:hover,.manage-item:active,.account-menu-item:hover,.account-menu-item:active,.notif-item:hover,.notif-item:active,.cat-item:hover,.cat-item:active,.toast-close:hover,.toast-close:active,.dash-side button:hover,.dash-side button:active,.bottomnav a:hover,.bottomnav a:active,.bottomnav .bnav-btn:hover,.bottomnav .bnav-btn:active,.link-btn:hover,.link-btn:active,.pw-toggle:hover,.pw-toggle:active,.search-clear:hover,.search-clear:active{box-shadow:none}
+/* selected states keep their own shadow (not an animation) */
+.dash-side button.active,.dash-side button.active:hover{box-shadow:0 6px 16px rgba(11,61,34,.28)}
+.bottomnav a.active,.bottomnav a.active:hover,.bottomnav .bnav-btn.active,.bottomnav .bnav-btn.active:hover{box-shadow:inset 0 0 0 1.5px var(--btn-border)}
+button:disabled{box-shadow:none}
+@media(prefers-reduced-motion:reduce){
+ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter-btn,.active-chip,.ghost-btn,.map-back,.map-pill,.update-btn,.bell-btn,.theme-btn,.notif-btn,.pending-bell,.header-action,.hero-action,.desktop-nav a,.bottomnav a,.bottomnav .bnav-btn,.dash-side button,.deliver-city,.manage-btn,.ai-add,.ai-example-chip,.link-btn,.pw-toggle,.search-clear{transition:none}
 }

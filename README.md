@@ -977,3 +977,12 @@ section like PC: back, restaurant header, Location & map, opening
 hours, then menu. Compact phone map (230px), Open in Google Maps
 and Route from my location grouped under the map once, menu flow
 stays clean below.
+
+## v1.4.55 (2026-12-31) One clean button shadow animation
+Clicking Save / any button no longer shows double-double animation.
+Removed the stacked effects (press scale, 5-property transition,
+card/dashboard hover lift, dashboard panel slide-in replaying on
+re-render after Save, mobile tap flash). Buttons now have ONE
+feedback only: a soft box-shadow on hover and a tighter shadow on
+press; flat nav/menu rows keep colour feedback, focus-visible ring
+and prefers-reduced-motion respected, light/dark shadows tuned.

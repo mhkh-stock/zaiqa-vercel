@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.54'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.55'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.54',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.55',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1411,11 +1411,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.54',version.version==='1.4.54'&&pkg.version==='1.4.54');
+  check('version in sync 1.4.55',version.version==='1.4.55'&&pkg.version==='1.4.55');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.54"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.55"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2844,6 +2844,40 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&css4.includes('.vendor-map-panel .map-wrap{min-height:230px')
       &&css4.includes('.vendor-map-panel .map-wrap iframe{height:230px}')
       &&css4.includes('.vendor-map-actions{display:grid;grid-template-columns:1fr 1fr'));
+  }
+
+  // v1.4.55 one clean button shadow animation (no double-double).
+  { const css5=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
+    const appJs5=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const rules=[...css5.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m=>({sel:m[1].trim(),body:m[2]}));
+    const hoverTransform=rules.filter(r=>r.sel.includes(':hover')&&/transform\s*:/.test(r.body));
+    const activeFx=rules.filter(r=>r.sel.includes(':active')&&/(transform|animation)\s*:/.test(r.body));
+    check('v1455 no hover transform / no active transform-or-animation anywhere',
+      hoverTransform.length===0&&activeFx.length===0,
+      [...hoverTransform,...activeFx].map(r=>r.sel).join(' | '));
+    check('v1455 no scale, ripple, or dashboard slide-in replay after Save',
+      !css5.includes('scale(')&&!css5.toLowerCase().includes('ripple')
+      &&!css5.includes('dashIn')&&!css5.includes('panelIn')
+      &&!appJs5.toLowerCase().includes('ripple')&&!appJs5.includes('.animate('));
+    const transitions=rules.flatMap(r=>[...r.body.matchAll(/transition\s*:\s*([^;}]+)/g)].map(m=>({sel:r.sel,val:m[1].trim()})));
+    const multi=transitions.filter(t=>t.val.split(',').length>1&&!t.sel.includes('.zq-toast'));
+    const btnTrans=transitions.filter(t=>/(^|[,\s])(button|\.btn|\.small|\.claim-btn|\.cta-orange|\.search-go|\.qty-btn|\.heart-btn|\.filter-btn|\.active-chip|\.ghost-btn|\.map-back|\.update-btn|\.bell-btn|\.theme-btn|\.notif-btn|\.header-action|\.hero-action|\.dash-side|\.bottomnav|\.deliver-city|\.manage-btn|\.ai-add|\.link-btn)/.test(t.sel));
+    check('v1455 button transitions animate box-shadow only (toast exempt)',
+      multi.length===0&&btnTrans.length>0
+      &&btnTrans.every(t=>t.val==='none'||/^box-shadow\s/.test(t.val)),
+      JSON.stringify({multi,btnTrans}));
+    const anims=rules.flatMap(r=>[...r.body.matchAll(/animation\s*:\s*([^;}]+)/g)].map(m=>m[1].trim()));
+    check('v1455 only status-pulse/spinner/none animations remain',
+      anims.every(a=>a==='none'||a.startsWith('pulse')||a.startsWith('zq-spin')),anims.join(' | '));
+    check('v1455 single shadow hover/press, tap-flash off, dark + reduced-motion + focus ring',
+      css5.includes('--btn-shadow-hover:')&&css5.includes('--btn-shadow-press:')
+      &&css5.includes(':root[data-theme="dark"]{--btn-shadow-hover:')
+      &&css5.includes('@media(hover:hover)')
+      &&css5.includes('button:not(:disabled):active')
+      &&css5.includes('box-shadow:var(--btn-shadow-press)')
+      &&css5.includes('-webkit-tap-highlight-color:transparent')
+      &&css5.includes('@media(prefers-reduced-motion:reduce)')
+      &&css5.includes(':focus-visible{outline:3px solid var(--focus-ring)'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
