@@ -632,6 +632,11 @@ child of the hero, not trapped inside the centred text column), with a
 dark gradient overlay and the headline, subtitle and Browse restaurants
 button clearly visible above it on system and phone.
 
+## v1.4.38 (2026-12-30) Privacy/Terms spacing
+- Legal pages (in-app + standalone) use a centred readable column:
+  even paragraph/list spacing, clear heading sequence, no uneven
+  gaps; footer Privacy/Terms links sit in a clean row.
+
 ## v1.4.37 (2026-12-30) Account deletion position
 - Professional/real way: guests see only the public "Account
   deletion" explanation page (footer, last link) — it states no

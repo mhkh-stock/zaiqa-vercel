@@ -1876,7 +1876,7 @@ function renderStaff(){
   if(me && me.role==='staff'){ location.hash='#/manager'; return; }
   app.innerHTML=`<h1>Staff sign-in</h1><div class="panel"><p>Your manager sets up your staff account and emails you a setup code. You can manage the menu for your restaurant.</p><p>${me?'You are signed in with a different account.':'Please <a href="#/login">log in</a> with your staff email and password, or activate your setup code on the <a href="#/register">Register page</a>.'}</p><p><a class="btn" href="#/login">Staff log in</a></p></div>`;
 }
-function renderStatic(title, html){ app.innerHTML=`<h1>${title}</h1><div class="panel">${html}</div>`; }
+function renderStatic(title, html){ const legal=/Privacy|Terms/.test(title); app.innerHTML=legal?`<div class="legal-page"><h1>${title}</h1><div class="panel legal-panel">${html}</div></div>`:`<h1>${title}</h1><div class="panel">${html}</div>`; }
 window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
   try{ const j=await api('POST','/api/auth/delete-account',{password:f.password.value,confirm:f.confirm.value});
     me=null; csrfToken=null; savedIds=new Set();
