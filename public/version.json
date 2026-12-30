@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.64",
+  "version": "1.4.65",
   "buildDate": "2026-12-31",
-  "notes": "Hero food photo now loads from Zaiqa itself on PC and phone (full picture, no plain green)."
+  "notes": "Restaurant map fixed: loads via Google Maps main address with a clean fallback (Retry / Open in Google Maps) instead of a white error page."
 }

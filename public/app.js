@@ -1900,14 +1900,11 @@ window.gpsRouteMap=async(btn)=>{
   try{ const {fix}=await useMyLocation(note);
     const dest=(v.latitude!=null&&v.longitude!=null)?(v.latitude+','+v.longitude)
       :[v.address,v.area,v.city,'Pakistan'].filter(Boolean).join(', ');
-    const src='https://maps.google.com/maps?saddr='+encodeURIComponent(fix.lat+','+fix.lng)
+    const src='https://www.google.com/maps?saddr='+encodeURIComponent(fix.lat+','+fix.lng)
       +'&daddr='+encodeURIComponent(dest)+'&output=embed';
     const wrap=document.querySelector('.map-wrap');
-    if(wrap){ const frame=wrap.querySelector('iframe');
-      if(frame){ frame.dataset.src=src; frame.src=src; }
-      wrap.classList.remove('map-failed'); wrap.classList.add('map-loading-on');
-      const consent=wrap.querySelector('.map-consent'); if(consent) consent.hidden=true;
-      const loading=wrap.querySelector('.map-loading'); if(loading) loading.hidden=false;
+    if(wrap){ const consent=wrap.querySelector('.map-consent'); if(consent) consent.remove();
+      startVendorMap(wrap,src);
       wrap.scrollIntoView({behavior:'smooth',block:'start'}); }
     const dist=document.getElementById('vendorDistance');
     if(dist&&v.latitude!=null) dist.textContent='◎ '+fmtKm(haversineKm(fix.lat,fix.lng,Number(v.latitude),Number(v.longitude)))+' from your GPS location.';
@@ -1931,7 +1928,8 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const mapParts=addrParts.filter((part,i)=>!addrParts.some((other,j)=>j!==i && other.toLowerCase().includes(part.toLowerCase()) && other.length>part.length));
   const mapQ=encodeURIComponent(mapParts.join(', '));
   const mapCenterQ=v.is_sample?encodeURIComponent([v.area,v.city,'Pakistan'].filter(Boolean).join(', ')):mapQ;
-  const mapSrc='https://maps.google.com/maps?q='+mapCenterQ+'&z='+(v.is_sample?'12':'16')+'&output=embed';
+  const mapSrc='https://www.google.com/maps?q='+mapCenterQ+'&z='+(v.is_sample?'12':'16')+'&output=embed';
+  const mapOpenUrl=v.google_maps_url?safeUrl(v.google_maps_url):('https://www.google.com/maps/search/?api=1&query='+mapCenterQ);
   const steps=[
     {label:v.is_sample?'Sample listing':'Listed', done:true},
     {label:'Delivery', done:!!v.delivery_enabled},
@@ -1945,9 +1943,14 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   <p class="vendor-back-row"><a class="small ghost vendor-back" href="#/">← Back to restaurants</a></p>
   <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="Google Map centred on ${esc(v.name)}">
     <div class="map-loading" role="status" aria-live="polite" hidden><span class="spinner" aria-hidden="true"></span> Loading map…</div>
-    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="if(this.src)this.parentElement.classList.add('map-loaded')" onerror="this.parentElement.classList.add('map-failed')"></iframe>
+    <iframe data-src="${mapSrc}" title="Google Map — ${esc(v.name)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen onload="vendorMapLoaded(this)" onerror="vendorMapFailed(this)"></iframe>
     <div class="map-consent"><p><b>Map is off until you tap.</b> Loading it contacts Google Maps, which receives your IP address and browser details.</p><p class="map-consent-actions"><button class="btn" type="button" onclick="loadVendorMap(this)">Show map</button></p><p class="muted">Or use “Route from my location” under the map — GPS only on tap.</p></div>
-    <div class="map-failed-note" role="status">Map could not load — check your connection, or use Open in Google Maps under the map.</div>
+    <div class="map-fallback" role="status" hidden>
+      <div class="map-fallback-pin" aria-hidden="true">◎</div>
+      <p class="map-fallback-title">Map could not load here</p>
+      <p class="map-fallback-text">${esc(v.name)}${v.is_sample?' · sample area only':''}${[v.area,v.city].filter(Boolean).length?(' — '+esc([v.area,v.city].filter(Boolean).join(', '))):''}. Your connection could not reach Google Maps. You can retry, or open the location in Google Maps.</p>
+      <p class="map-fallback-actions"><button class="btn" type="button" onclick="retryVendorMap(this)">Retry map</button><a class="btn ghost-btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">Open in Google Maps</a></p>
+    </div>
     <div class="map-center-pin" aria-hidden="true">📍</div>
     <div class="map-overlay">
       <button class="map-back" type="button" onclick="location.hash='#/'" aria-label="Back">←</button>
@@ -1956,7 +1959,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     </div>
   </div>
   ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
-  <div class="vendor-map-actions">${v.google_maps_url?`<a class="btn" href="${esc(safeUrl(v.google_maps_url))}" target="_blank" rel="noopener">📍 Open in Google Maps</a>`:''}<button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
+  <div class="vendor-map-actions"><a class="btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">📍 Open in Google Maps</a><button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
   <p class="muted gps-route-note" aria-live="polite">GPS only on tap; Google Maps then receives your start point.</p>
 </div>
   <div class="sheet-card">
@@ -2007,12 +2010,57 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   renderCartBar();
 }
 
+/* v1.4.65 map: embed via www.google.com (maps.google.com DNS failed on
+   some connections and Chrome showed its white error page inside the
+   frame). Preflight the same host before revealing the iframe; on any
+   failure show the branded fallback (Retry + Open in Google Maps),
+   never a white browser error. */
+window.vendorMapLoaded=(frame)=>{
+  if(!frame.src) return;
+  const wrap=frame.closest('.map-wrap'); if(!wrap) return;
+  clearTimeout(wrap.__mapTimer);
+  wrap.classList.remove('map-failed'); wrap.classList.add('map-loaded');
+  const loading=wrap.querySelector('.map-loading'); if(loading) loading.hidden=true;
+  const fb=wrap.querySelector('.map-fallback'); if(fb) fb.hidden=true;
+};
+window.vendorMapFailed=(frame)=>{
+  const wrap=frame.closest('.map-wrap'); if(!wrap) return;
+  clearTimeout(wrap.__mapTimer);
+  wrap.classList.remove('map-loaded'); wrap.classList.add('map-failed');
+  const loading=wrap.querySelector('.map-loading'); if(loading) loading.hidden=true;
+  const fb=wrap.querySelector('.map-fallback'); if(fb) fb.hidden=false;
+};
+window.startVendorMap=async(wrap,src)=>{
+  const frame=wrap.querySelector('iframe'), loading=wrap.querySelector('.map-loading');
+  const fb=wrap.querySelector('.map-fallback');
+  wrap.classList.remove('map-loaded','map-failed');
+  if(fb) fb.hidden=true;
+  if(loading) loading.hidden=false;
+  if(frame) frame.dataset.src=src;
+  let reachable=false;
+  try{
+    const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),6000);
+    await fetch('https://www.google.com/generate_204',{mode:'no-cors',cache:'no-store',signal:ctl.signal});
+    clearTimeout(t); reachable=true;
+  }catch(e){ reachable=false; }
+  if(!document.body.contains(wrap)) return;
+  if(!reachable){ if(frame) vendorMapFailed(frame); return; }
+  clearTimeout(wrap.__mapTimer);
+  wrap.__mapTimer=setTimeout(()=>{ if(frame&&!wrap.classList.contains('map-loaded')) vendorMapFailed(frame); },12000);
+  if(frame) frame.src=src;
+};
 window.loadVendorMap=(btn)=>{
   const wrap=btn.closest('.map-wrap'); if(!wrap) return;
-  const frame=wrap.querySelector('iframe'), loading=wrap.querySelector('.map-loading');
-  if(loading) loading.hidden=false;
-  btn.closest('.map-consent').remove();
-  if(frame&&frame.dataset.src) frame.src=frame.dataset.src;
+  const frame=wrap.querySelector('iframe');
+  const consent=btn.closest('.map-consent'); if(consent) consent.remove();
+  if(frame&&frame.dataset.src) startVendorMap(wrap,frame.dataset.src);
+};
+window.retryVendorMap=(btn)=>{
+  const wrap=btn.closest('.map-wrap'); if(!wrap) return;
+  const frame=wrap.querySelector('iframe');
+  const base=(frame&&frame.dataset.src)||'';
+  if(!base) return;
+  startVendorMap(wrap,base+(base.includes('?')?'&':'?')+'_r='+Date.now());
 };
 window.cartSwitchClear=(vid)=>{ for(const k of Object.keys(cart)) delete cart[k];
   cartVendorId=vid; cartVendorName=(window.__vendor&&window.__vendor.name)||''; saveCart();
