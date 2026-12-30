@@ -1546,3 +1546,94 @@ button:disabled{box-shadow:none}
 @media(prefers-reduced-motion:reduce){
  button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter-btn,.active-chip,.ghost-btn,.map-back,.map-pill,.update-btn,.bell-btn,.theme-btn,.notif-btn,.pending-bell,.header-action,.hero-action,.desktop-nav a,.bottomnav a,.bottomnav .bnav-btn,.dash-side button,.deliver-city,.manage-btn,.ai-add,.ai-example-chip,.link-btn,.pw-toggle,.search-clear{transition:none}
 }
+
+/* ---------- v1.4.56 phone notifications: proper bell + bottom sheet ----------
+   Bell stays in the header before Account (signed-in only, pending
+   owner only on the pending page). PC = dropdown under the bell;
+   phone = clean bottom sheet above the bottom nav, never clipped
+   or overlapping it at 320/360/390. List scrolls inside the sheet;
+   the head (title + Mark all read + close) stays put. */
+.notif-wrap[hidden],.notif-badge[hidden],#notifMarkAll[hidden]{display:none!important}
+.notif-head{flex-wrap:wrap}
+.notif-head-actions{display:inline-flex;align-items:center;gap:8px;margin-inline-start:auto}
+.notif-close{width:44px;height:44px;flex:0 0 auto;border-radius:50%;
+  border:1.5px solid var(--control-border,var(--line));background:var(--btn-secondary-bg);
+  color:var(--btn-secondary-text);font-size:20px;line-height:1;cursor:pointer}
+.notif-list{flex:1 1 auto;min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.notif-item{min-height:52px;min-width:0}
+.notif-title{overflow-wrap:anywhere}
+.focus-flash{scroll-margin-top:calc(var(--header-h,118px) + 12px)}
+@media(max-width:640px){
+  /* header never squeezes the bell/account out at 320-390: the
+     location pill is the only shrinkable piece */
+  .header-left{flex:1 1 auto;min-width:0}
+  .deliver-to{flex:0 1 auto;min-width:0}
+  .deliver-city{max-width:100%}
+  .notif-panel{position:fixed;top:auto;inset-inline:12px;width:auto;
+    bottom:calc(84px + env(safe-area-inset-bottom,0px));
+    max-height:min(72dvh,calc(100dvh - 104px));border-radius:20px;z-index:95}
+  .notif-head{padding:10px 12px;gap:8px}
+  .notif-head .small{padding:8px 10px;white-space:nowrap}
+  .notif-item{padding:12px}
+}
+
+/* ---------- v1.4.56 phone audit 360/390 (Hashir screenshot) ----------
+   Map looked bottom because the restaurant sheet was huge; Back was
+   hidden behind the card (old negative margin in cached CSS);
+   Sample-photo ribbon overflowed its thumb over the title; route/
+   GPS text wrapped beside the button; bottom nav covered content.
+   Phone: compact header sheet, map right under it on top, Back
+   fully visible, contained thumb, stacked map actions, clear
+   bottom-nav clearance on every page. */
+.vendor-back-row{position:relative;z-index:2;margin:14px 0 10px}
+.vendor-back{position:relative;z-index:2;background:var(--card);border:1.5px solid var(--control-border,var(--btn-border));border-radius:999px;padding:10px 16px;min-height:44px}
+.sheet-card{margin-top:0}
+.sheet-head{align-items:flex-start}
+.sheet-head .sample-art.sheet-thumb,.sheet-head .sheet-thumb{width:64px;height:64px;flex:0 0 64px;border-radius:18px;overflow:hidden;position:relative}
+.sheet-head .sample-art.sheet-thumb img{width:100%;height:100%;object-fit:cover;display:block;border-radius:18px}
+.sheet-head .sample-ribbon{left:0;right:0;bottom:0;padding:2px 4px;font-size:9px;line-height:1.2;text-align:center;border-radius:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sheet-head h1{overflow-wrap:anywhere;line-height:1.2}
+.sheet-head .heart-btn{flex:0 0 44px}
+@media(max-width:720px){
+ html{scroll-padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+ body{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}
+ .main{padding-bottom:28px}
+ .layout{padding-inline:12px}
+ img,iframe,video{max-width:100%}
+ .panel,.sheet-card,.card,.vendor{overflow-wrap:anywhere}
+ .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ input,select,textarea{font-size:16px;max-width:100%}
+ .btn,.small{max-width:100%}
+ .header-inner{gap:8px;padding-inline:12px}
+ .header-left{gap:8px;min-width:0}
+ .wordmark{font-size:19px;white-space:nowrap}
+ .deliver-city{max-width:132px;min-width:0}
+ #deliverCityText{max-width:78px}
+ .header-right{gap:6px;flex:0 0 auto}
+ .search-wrap{padding-inline:12px}
+ .vendor-back-row{margin:12px 0 10px}
+ .sheet-card{margin:0;padding:16px;border-radius:20px}
+ .sheet-head{gap:12px}
+ .sheet-head h1{font-size:21px}
+ .sheet-card>p{margin-block:10px}
+ .rider-actions .call,.rider-actions .no-phone{width:100%;min-height:48px}
+ .vendor-map-panel{margin-top:12px;padding:14px}
+ .vendor-map-actions{grid-template-columns:1fr}
+ .vendor-map-actions .btn{width:100%;min-height:50px;white-space:normal;line-height:1.3}
+ .vendor-map-panel .gps-route-note{display:block;margin-top:10px;line-height:1.5}
+ .menu-item{gap:10px}
+ .menu-main{min-width:0;flex:1 1 170px}
+ .notif-panel,.account-menu,.city-menu,.theme-menu,.manage-menu{max-width:calc(100vw - 24px)}
+ .bottomnav{padding-bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+ .cart-bar,.float-order{bottom:calc(96px + env(safe-area-inset-bottom,0px));max-width:calc(100vw - 24px)}
+ .zq-toast{bottom:calc(102px + env(safe-area-inset-bottom,0px))!important;max-width:calc(100vw - 24px)}
+}
+@media(max-width:400px){
+ .wordmark{font-size:17px}
+ .deliver-city{max-width:112px;padding-inline:10px}
+ #deliverCityText{max-width:60px}
+ .sheet-head .sample-art.sheet-thumb,.sheet-head .sheet-thumb{width:56px;height:56px;flex-basis:56px}
+ .sheet-head h1{font-size:19px}
+ .layout{padding-inline:10px}
+ .panel,.sheet-card{padding:14px}
+}

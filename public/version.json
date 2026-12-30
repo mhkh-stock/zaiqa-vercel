@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.55",
+  "version": "1.4.56",
   "buildDate": "2026-12-31",
-  "notes": "One clean button shadow animation only: removed double press scale, card lift and dashboard slide-in replay; hover/press now a single soft shadow, no double-double animation on Save or any button."
+  "notes": "Phone fix: restaurant map on top under a compact header, Back fully visible, sample photo contained, stacked map/route actions, bottom-nav clearance, 360/390 audit."
 }

@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.55'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.56'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.55',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.56',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1334,6 +1334,16 @@ async function pgTests(){
   await st2.insert('notifications',{audience:'manager',user_id:mgr.id,type:'t',title:'a',is_read:0});
   await st2.insert('notifications',{audience:'manager',user_id:mgr.id,type:'t',title:'b',is_read:0});
   check('pg updateAll bulk mark-read',await st2.updateAll('notifications',{user_id:mgr.id,is_read:0},{is_read:1})===2);
+  // v1.4.57: null where-value = IS NULL in pg store (admin notifications
+  // have user_id NULL; `user_id=$n` with null never matched before).
+  await st2.insert('notifications',{audience:'admin',user_id:null,type:'t',title:'adm1',is_read:0});
+  await st2.insert('notifications',{audience:'admin',user_id:null,type:'t',title:'adm2',is_read:0});
+  await st2.insert('notifications',{audience:'admin',user_id:mgr.id,type:'t',title:'not-admin-row',is_read:0});
+  check('pg count IS NULL exact',await st2.count('notifications',{audience:'admin',user_id:null,is_read:0})===2);
+  check('pg list IS NULL exact',(await st2.list('notifications',{audience:'admin',user_id:null})).length===2);
+  check('pg updateAll IS NULL marks only admin rows',
+    await st2.updateAll('notifications',{audience:'admin',user_id:null,is_read:0},{is_read:1})===2
+    &&await st2.count('notifications',{audience:'admin',is_read:0})===1);
   let guardThrew=false; try{ await st2.removeWhere('menu_items',{}); }catch{ guardThrew=true; }
   check('pg removeWhere empty filter refused (no table wipe)',guardThrew
     &&await st2.count('menu_items',{vendor_id:mv.id})===12);
@@ -1411,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.55',version.version==='1.4.55'&&pkg.version==='1.4.55');
+  check('version in sync 1.4.56',version.version==='1.4.56'&&pkg.version==='1.4.56');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.55"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.56"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2846,7 +2856,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&css4.includes('.vendor-map-actions{display:grid;grid-template-columns:1fr 1fr'));
   }
 
-  // v1.4.55 one clean button shadow animation (no double-double).
+  // v1.4.56 one clean button shadow animation (no double-double).
   { const css5=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8').replace(/\/\*[\s\S]*?\*\//g,'');
     const appJs5=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     const rules=[...css5.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(m=>({sel:m[1].trim(),body:m[2]}));
@@ -2878,6 +2888,109 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&css5.includes('-webkit-tap-highlight-color:transparent')
       &&css5.includes('@media(prefers-reduced-motion:reduce)')
       &&css5.includes(':focus-visible{outline:3px solid var(--focus-ring)'));
+  }
+
+  // v1.4.56 phone audit 360/390 (screenshot: map bottom, Back hidden).
+  { const css6=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const appJs6=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const vf6=appJs6.slice(appJs6.indexOf('async function renderVendor'),appJs6.indexOf('window.loadVendorMap'));
+    check('v1456 back visible above card, no negative sheet margin wins',
+      css6.includes('.vendor-back-row{position:relative;z-index:2')
+      &&css6.lastIndexOf('.sheet-card{margin-top:0}')>css6.lastIndexOf('.sheet-card{margin:-26px')
+      &&vf6.indexOf('vendor-back-row')<vf6.indexOf('sheet-card'));
+    check('v1456 map on top under header, before hours/menu/reviews',
+      vf6.indexOf('sheet-head')<vf6.indexOf('vendor-map-panel')
+      &&vf6.indexOf('vendor-map-panel')<vf6.indexOf('<h3>Opening hours</h3>')
+      &&vf6.indexOf('vendor-map-panel')<vf6.indexOf('<h3>Menu</h3>'));
+    check('v1456 sample thumb contained, ribbon cannot overlap title',
+      css6.includes('.sheet-head .sample-art.sheet-thumb,.sheet-head .sheet-thumb{width:64px;height:64px;flex:0 0 64px')
+      &&css6.includes('overflow:hidden;position:relative}')
+      &&css6.includes('.sheet-head .sample-ribbon{left:0;right:0;bottom:0'));
+    check('v1456 phone stacked map actions + GPS note block, nav clearance',
+      css6.includes('.vendor-map-actions{grid-template-columns:1fr}')
+      &&css6.includes('body{padding-bottom:calc(104px + env(safe-area-inset-bottom,0px))}')
+      &&css6.includes('scroll-padding-bottom:calc(112px')
+      &&css6.includes('.zq-toast{bottom:calc(102px'));
+    check('v1456 360/390 header + page safeguards',
+      css6.includes('@media(max-width:400px)')
+      &&css6.includes('.deliver-city{max-width:112px')
+      &&css6.includes('input,select,textarea{font-size:16px;max-width:100%}')
+      &&css6.includes('.notif-panel,.account-menu,.city-menu,.theme-menu,.manage-menu{max-width:calc(100vw - 24px)}'));
+  }
+
+  // v1.4.57 phone notifications: bell position, bottom sheet, exact-one
+  // read, true unread count past 100, owner admin-row isolation.
+  { const appJs7=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css7=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const idx7=fs.readFileSync(path.join(DIR,'public/index.html'),'utf8');
+    check('v1457 bell before account, guest-hidden wrap, close button',
+      idx7.indexOf('id="themeBtn"')<idx7.indexOf('id="notifWrap"')
+      &&idx7.indexOf('id="notifWrap"')<idx7.indexOf('id="bellBtn"')
+      &&idx7.includes('id="notifWrap" hidden')&&idx7.includes('id="notifClose"')
+      &&css7.includes('.notif-wrap[hidden],.notif-badge[hidden],#notifMarkAll[hidden]{display:none!important}'));
+    check('v1457 phone bottom sheet above bottom nav, list scrolls inside',
+      css7.includes('bottom:calc(84px + env(safe-area-inset-bottom,0px))')
+      &&css7.includes('max-height:min(72dvh,calc(100dvh - 104px))')
+      &&css7.includes('.notif-list{flex:1 1 auto;min-height:0;overscroll-behavior:contain')
+      &&css7.lastIndexOf('.notif-panel{position:fixed;top:auto')>css7.lastIndexOf('.notif-panel{position:fixed;top:calc(var(--header-h'));
+    check('v1457 exact-one optimistic read + double-tap guard + offline queue',
+      appJs7.includes('const wasUnread=!!(n&&!n.is_read)')
+      &&appJs7.includes('if(wasUnread) notifUnread=Math.max(0,notifUnread-1)')
+      &&!appJs7.includes('notifUnread-(n&&!n.is_read?0:0)')
+      &&appJs7.includes('notifOpening.has(Number(id))')
+      &&appJs7.includes("/^\\/api\\/notifications\\/\\d+\\/read$/.test(path)) return 'notifications'")
+      &&appJs7.includes('if(!offOnline&&notifCache.length){ paintNotifBadge(); paintNotifPanel(); return; }'));
+    check('v1457 deep-link anchors: manager payment row + highlight retry',
+      appJs7.includes('<p data-focus="payment-${p.id}">${esc(p.plan)}')
+      &&appJs7.includes('data-focus="order-${o.id}"')&&appJs7.includes('data-focus="review-${r.id}"')
+      &&appJs7.includes('data-focus="dish-${m.id}"')&&appJs7.includes('data-focus="payment-${p.id}"')
+      &&appJs7.includes('highlightFocusTarget(true),700'));
+    // Functional: fresh handler/store.
+    const store7=seedStore();
+    const handler7=createHandler({store:store7,
+      env:{ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'},
+      now:()=>NOW,sendEmail:async()=>{},
+      blobStore:async()=>({set:async()=>{},get:async()=>null,delete:async()=>{}})});
+    const guest7=client(handler7);
+    let r7=await guest7.req('GET','/api/notifications');
+    check('v1457 guest notifications 401 (no bell data)',r7.status===401,r7.status);
+    const cust7=client(handler7);
+    r7=await cust7.req('POST','/api/auth/register-customer',{name:'Bell Cust',email:'bellcust@example.com',password:'bellpass123'});
+    r7=await cust7.req('POST','/api/auth/verify',{email:'bellcust@example.com',code:r7.data.dev_code});
+    const custId7=(await store7.find('users',{email:'bellcust@example.com'})).id;
+    for(let i=0;i<105;i++)
+      await store7.insert('notifications',{audience:'customer',user_id:custId7,type:'order_status',title:'n'+i,body:'',link:'#/account?order='+(i+1),is_read:0});
+    const readOne7=await store7.insert('notifications',{audience:'customer',user_id:custId7,type:'t',title:'already',is_read:1});
+    r7=await cust7.req('GET','/api/notifications');
+    check('v1457 unread true count past 100 page',r7.data.unread===105&&r7.data.notifications.length===100,r7.data.unread);
+    const target7=r7.data.notifications[0];
+    r7=await cust7.req('POST','/api/notifications/'+target7.id+'/read',{});
+    check('v1457 tap returns exact deep link',r7.status===200&&r7.data.link===target7.link,r7.data);
+    r7=await cust7.req('GET','/api/notifications');
+    check('v1457 exact one read, unread drops by one',r7.data.unread===104
+      &&r7.data.notifications.find(n=>n.id===target7.id).is_read===true
+      &&r7.data.notifications.filter(n=>!n.is_read).length===99,r7.data.unread);
+    r7=await cust7.req('POST','/api/notifications/read',{});
+    r7=await cust7.req('GET','/api/notifications');
+    check('v1457 mark-all-read zeroes badge',r7.data.unread===0,r7.data.unread);
+    // Owner: admin rows are audience=admin + user_id NULL only.
+    const owner7=client(handler7);
+    r7=await owner7.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
+    if(r7.data&&r7.data.needs_login_code)
+      r7=await owner7.req('POST','/api/auth/login-verify',{email:'owner@example.com',code:r7.data.dev_code});
+    for(let i=0;i<3;i++)
+      await store7.insert('notifications',{audience:'admin',user_id:null,type:'payment',title:'adm'+i,link:'#/admin?tab=payments&payment='+(i+1),is_read:0});
+    const stray7=await store7.insert('notifications',{audience:'admin',user_id:custId7,type:'payment',title:'stray',is_read:0});
+    r7=await owner7.req('GET','/api/notifications');
+    check('v1457 owner sees only true admin rows',r7.data.unread===3
+      &&!r7.data.notifications.some(n=>n.id===stray7.id),r7.data);
+    r7=await owner7.req('POST','/api/notifications/'+stray7.id+'/read',{});
+    check('v1457 owner cannot read another user row',r7.status===404,r7.status);
+    r7=await owner7.req('POST','/api/notifications/read',{});
+    r7=await owner7.req('GET','/api/notifications');
+    const strayAfter7=await store7.get('notifications',stray7.id);
+    check('v1457 owner mark-all leaves other user row unread',
+      r7.data.unread===0&&Number(strayAfter7.is_read)===0,{unread:r7.data.unread,stray:strayAfter7.is_read});
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
