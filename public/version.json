@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.29",
+  "version": "1.4.30",
   "buildDate": "2026-12-30",
-  "notes": "GPS on tap: nearest city, distance sort, route map and delivery pin — exact location stays on your device."
+  "notes": "Hero fixed: full-cover food photo with headline, subtitle and Browse button clearly visible on PC and phone."
 }

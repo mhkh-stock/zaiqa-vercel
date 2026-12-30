@@ -625,3 +625,9 @@ the city centre and is labelled approximate. Exact customer GPS stays
 in tab memory only — never localStorage or the Zaiqa server — unless
 the customer keeps the GPS pin in a submitted delivery address, or
 taps Show route (Google Maps then receives the start point).
+
+## v1.4.29–v1.4.30 (2026-12-30) Full-cover hero, words restored
+The biryani photo now truly covers the whole hero (figure is a direct
+child of the hero, not trapped inside the centred text column), with a
+dark gradient overlay and the headline, subtitle and Browse restaurants
+button clearly visible above it on system and phone.

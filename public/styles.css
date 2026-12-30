@@ -848,3 +848,25 @@ button,.btn,.small,.search-go,.cta-orange,.claim-btn,.desktop-nav a,.bottomnav a
  .hero-art img{object-position:center 45%}
  .hero-text h1{font-size:34px}
 }
+
+
+/* ---------- v1.4.30 hero words restored over true full-cover photo ---------- */
+.hero{width:100%;min-height:clamp(420px,58vh,600px)}
+.hero-art{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.hero-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:68% 55%}
+.hero::after{z-index:1;pointer-events:none;background:linear-gradient(90deg,rgba(3,28,15,.60) 0%,rgba(3,28,15,.52) 34%,rgba(3,28,15,.24) 58%,rgba(3,28,15,0) 78%)}
+.hero-inner{position:relative;z-index:2;width:100%;min-height:clamp(420px,58vh,600px);display:flex;align-items:center}
+.hero-text{position:relative;z-index:3;display:block;visibility:visible;opacity:1;color:#fff;max-width:580px}
+.hero-text h1{color:#fff;visibility:visible;opacity:1}
+.hero-text .hero-accent{color:#ffb703}
+.hero-text p{color:rgba(255,255,255,.94);visibility:visible;opacity:1}
+.hero-text .cta-orange{position:relative;z-index:4;visibility:visible;opacity:1}
+.hero-photo-label{position:absolute;right:12px;bottom:10px;z-index:3;background:rgba(3,28,15,.62);color:rgba(255,255,255,.92);font-size:10.5px;font-weight:500;padding:3px 8px;border-radius:999px;backdrop-filter:blur(4px);pointer-events:none}
+@media(max-width:640px){
+ .hero,.hero-inner{min-height:clamp(420px,62vh,560px)}
+ .hero-inner{padding:34px 16px 46px;align-items:flex-end}
+ .hero-art img{object-position:62% 42%}
+ .hero::after{background:linear-gradient(0deg,rgba(3,28,15,.60) 0%,rgba(3,28,15,.48) 42%,rgba(3,28,15,.16) 72%,rgba(3,28,15,0) 100%)}
+ .hero-text h1{font-size:36px}
+ .hero-text p{font-size:15.5px}
+}
