@@ -1360,11 +1360,11 @@ body.manager-pending-lock .layout{padding-top:18px}
   inset-inline:12px;width:auto;max-height:72vh}}
 
 /* ---------- v1.4.76 footer Home/front only ---------- */
-.home-footer{margin-top:34px;padding:22px 0 8px;border-top:1px solid var(--border);display:grid;gap:14px}
+.home-footer{margin-top:34px;padding:22px 0 8px;border-top:1px solid var(--line);display:grid;gap:14px}
 .home-footer-links{display:flex;flex-wrap:wrap;gap:10px 22px}
 .home-footer-links a{font-weight:600;padding:6px 0}
 .home-footer-copy{margin:0}
-@media(min-width:901px){.home-footer-copy{justify-self:end;text-align:right}}
+@media(min-width:721px){.home-footer-copy{justify-self:end;text-align:right}}
 .newsletter-form{margin-top:2px}
 
 /* ---------- v1.4.51 grouped menus: one specific button, options inside ----------
@@ -1950,7 +1950,7 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
 .deals-row{align-items:stretch}.deal-card{display:flex;flex-direction:column;height:100%}
 .deal-body{display:flex;flex-direction:column;flex:1}.deal-row{margin-top:auto;align-items:center;gap:10px}
 .claim-btn{white-space:normal;text-align:center}
-.manage-list{overflow:visible;max-height:none}
+@media(min-width:721px){.manage-list{overflow:visible;max-height:none}}
 .no-phone{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--muted);cursor:default}
 .vendor-title{font-size:clamp(26px,4vw,38px);margin:0}
 .auth-page{padding-top:8px}.auth-panel{margin-top:12px}

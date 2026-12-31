@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.79",
+  "version": "1.4.80",
   "buildDate": "2026-12-31",
   "notes": "Search honesty fixes: search alias, category case, open-now, trailing-slash API, public location counts, Budget Finder all Pakistan."
 }

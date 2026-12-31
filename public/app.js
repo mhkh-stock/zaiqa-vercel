@@ -752,7 +752,7 @@ document.getElementById('notifBtn')?.addEventListener('click',async e=>{
   e.stopPropagation();
   const panel=document.getElementById('notifPanel'); if(!panel) return;
   const opening=panel.hidden;
-  closeThemeMenu(false); closeMenus(null,false);
+  closeMenus('notifPanel',false);
   panel.hidden=!opening;
   e.currentTarget.setAttribute('aria-expanded',opening?'true':'false');
   if(opening){ paintNotifPanel(); await updateBellDot(); }
@@ -830,6 +830,13 @@ function closeMenus(exceptId,focusBack){
   if(am&&!am.hidden&&exceptId!=='accountMenu'){ am.hidden=true;
     const b=document.getElementById('bellBtn');
     if(b){ b.setAttribute('aria-expanded','false'); if(focusBack) b.focus(); } }
+  // One open at a time across every header menu, not just Manage/Account:
+  // city, theme and notifications close too, aria-expanded reset on each.
+  if(exceptId!=='cityMenu'){ const cm=document.getElementById('cityMenu');
+    if(cm) cm.hidden=true;
+    document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false'); }
+  if(exceptId!=='themeMenu') closeThemeMenu(false);
+  if(exceptId!=='notifPanel') closeNotifPanel();
 }
 function menuItems(list){ return [...list.querySelectorAll('button:not(:disabled),a[href]')]; }
 document.addEventListener('click',e=>{
@@ -922,9 +929,7 @@ document.getElementById('bellBtn').onclick = ()=>{
 document.getElementById('themeBtn')?.addEventListener('click',e=>{
   e.stopPropagation();
   const menu=document.getElementById('themeMenu'); if(!menu) return;
-  closeMenus(null,false); closeNotifPanel();
-  const city=document.getElementById('cityMenu'); if(city) city.hidden=true;
-  document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false');
+  closeMenus('themeMenu',false);
   menu.hidden=!menu.hidden;
   e.currentTarget.setAttribute('aria-expanded',menu.hidden?'false':'true');
   if(!menu.hidden){ paintThemeBtn(); menu.querySelector('.theme-row.selected')?.focus(); }
@@ -1042,10 +1047,13 @@ function setActiveNav(){
 
 // SEO: per-route document title + meta description (hash SPA, so this
 // helps shares/history/assistive tech; canonical stays the home URL).
+const SEO_DEFAULT_DESC='Zaiqa Pakistan by Muhammad Hashir — food ordering and restaurant directory. Browse approved restaurants, karahi, BBQ and sweets by city: menus, PKR prices, hours, honest halal status. Install Zaiqa on PC, Android or iPhone.';
 function setSeo(title, desc){
   document.title = title;
   const m=document.querySelector('meta[name="description"]');
-  if(m && desc) m.setAttribute('content', desc);
+  // No desc for this route = the site default, never the previous
+  // page's (e.g. a vendor's) description left stale in the meta tag.
+  if(m) m.setAttribute('content', desc||SEO_DEFAULT_DESC);
 }
 const SEO_TITLES={'':'Zaiqa Pakistan — Food Ordering & Restaurants by Muhammad Hashir',
 about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
@@ -1163,9 +1171,9 @@ async function render(){
     if(route==='contact') return renderContact();
     if(route==='privacy') return renderPrivacy();
     if(route==='terms') return renderTerms();
-    if(route==='login') return renderLogin();
-    if(route==='register') return renderRegister();
-    if(route==='forgot-password') return renderForgot();
+    if(route==='login') return renderLogin(my);
+    if(route==='register') return renderRegister(my);
+    if(route==='forgot-password') return renderForgot(my);
     if(route==='reset-password') return renderReset();
     if(route==='manager-pending') return await renderManagerPending(my);
     if(route==='manager') return await renderManager(my);
@@ -1212,19 +1220,27 @@ window.aiExampleSearch=(q)=>{ state.q=q; scrollToResults=true; const s=document.
 window.aiReorder=async(vendorId,itemsJson)=>{
   let items=[]; try{ items=JSON.parse(decodeURIComponent(itemsJson)); }catch(e){}
   if(!items.length) return;
-  if(Object.keys(cart).length&&cartVendorId&&Number(cartVendorId)!==Number(vendorId)){
-    const vals=await openFormModal('Your cart has dishes from '+(cartVendorName||'another restaurant')+'. Reordering here clears that cart.',[],'Clear old cart and reorder');
-    if(!vals) return;
-    for(const k of Object.keys(cart)) delete cart[k];
-  }
   try{
+    // Validate BEFORE clearing anything: restaurant must exist, take
+    // orders, and still serve at least one of the reorder dishes —
+    // otherwise the existing cart stays exactly as it was.
     const j=await fetch('/api/vendors/'+vendorId).then(r=>r.json());
     if(!j.vendor) throw new Error('Restaurant is not available right now.');
-    const v=normalizeVendor(j.vendor); window.__vendor=v; window.__menu=v.menu;
+    const v=normalizeVendor(j.vendor);
+    if(v.is_sample) throw new Error('Sample listing — ordering is off, so this order cannot be repeated.');
+    const addable=[];
+    for(const it of items){ const m=v.menu.find(x=>Number(x.id)===Number(it.menu_item_id)&&x.available);
+      if(m) addable.push({m,qty:Math.min(20,Number(it.qty)||1)}); }
+    if(!addable.length){ showToast('Those dishes are unavailable right now — your cart was kept as it was.'); return; }
+    if(Object.keys(cart).length&&cartVendorId&&Number(cartVendorId)!==Number(v.id)){
+      const vals=await openFormModal('Your cart has dishes from '+(cartVendorName||'another restaurant')+'. Reordering here clears that cart.',[],'Clear old cart and reorder');
+      if(!vals) return;
+      for(const k of Object.keys(cart)) delete cart[k];
+    }
+    window.__vendor=v; window.__menu=v.menu;
     cartVendorId=v.id; cartVendorName=v.name||'';
     let added=0;
-    for(const it of items){ const m=v.menu.find(x=>Number(x.id)===Number(it.menu_item_id)&&x.available);
-      if(m){ cart[m.id]=Math.min(20,(cart[m.id]||0)+Math.min(20,Number(it.qty)||1)); added++; } }
+    for(const {m,qty} of addable){ cart[m.id]=Math.min(20,(cart[m.id]||0)+qty); added++; }
     saveCart();
     if(me&&me.role==='customer'&&prefs.ai) api('POST','/api/ai/event',{event_type:'reorder',vendor_id:v.id}).catch(()=>{});
     showToast(added?('Added your last order from '+v.name+' — check the cart and order when ready.'):'Those dishes are unavailable right now.');
@@ -1249,12 +1265,18 @@ function syncSearchUrl(){ persistSearchState();
 }
 function applySearchParams(qs){
   const p=new URLSearchParams(qs||'');
-  if(!qs){ state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null; persistSearchState(); }
+  // URL is the source of truth: reset every search field first, then
+  // apply only what this URL carries — a partial link (?cat=Desi) must
+  // never inherit a stale q/open/sort from the previous URL. City is
+  // the saved location preference, so it only changes when the URL
+  // names one (or location is off, which clears it).
+  state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null;
   if(p.has('q')) state.q=(p.get('q')||'').slice(0,100);
   if(p.has('cat')) state.cat=(p.get('cat')||'').slice(0,60);
-  if(p.has('city')&&prefs.location) state.city=(p.get('city')||'').slice(0,60);
+  if(p.has('city')) state.city=prefs.location?(p.get('city')||'').slice(0,60):'';
   if(p.has('open')) state.openOnly=p.get('open')==='1';
   if(p.has('sort')) state.sort=['rating','reviews','name','distance'].includes(p.get('sort'))?p.get('sort'):'';
+  persistSearchState();
   // GPS fix lives in tab memory only: after a reload/force-reload a
   // saved sort=distance has no position to sort by — drop it honestly
   // instead of showing Nearest (GPS) with no distances.
@@ -1277,9 +1299,9 @@ window.focusSearch=()=>{ const el=document.getElementById('topSearch'); if(el){ 
 function goHome(){ syncSearchUrl(); if((location.hash.replace(/^#\//,'')||'').split('?')[0]===''){ renderHome(); } else { location.hash='#/'+searchQueryString(); } }
 // Clearing search/filters keeps the chosen city: city is a location
 // preference, not part of the search the user is clearing.
-window.clearSearch=()=>{ state.q=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
+window.clearSearch=()=>{ clearTimeout(liveSearchTimer); liveSearchTimer=null; state.q=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
 window.clearFilters=()=>{ state.cat=''; state.openOnly=false; state.sort=''; persistSearchState(); goHome(); };
-window.clearSearchAndFilters=()=>{ state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
+window.clearSearchAndFilters=()=>{ clearTimeout(liveSearchTimer); liveSearchTimer=null; state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
 window.clearOneFilter=(kind)=>{ if(kind==='cat')state.cat=''; if(kind==='open')state.openOnly=false; if(kind==='sort')state.sort=''; if(kind==='city'){state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} const ct=document.getElementById('deliverCityText'); if(ct){ct.textContent='All Pakistan';ct.title='All Pakistan';} document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently All Pakistan');} persistSearchState(); goHome(); };
 window.applyFilters=()=>{ const s=document.getElementById('topSearch'); const typed=s?s.value.trim():'';
   if(!typed&&!state.q){ showToast('Type a restaurant or dish first — for example karahi, biryani or nihari.'); if(s)s.focus(); return; }
@@ -1295,9 +1317,12 @@ document.getElementById('topSearch').addEventListener('keydown',e=>{ if(e.key===
 let liveSearchTimer=null;
 document.getElementById('topSearch').addEventListener('input',e=>{
   syncSearchClear();
+  clearTimeout(liveSearchTimer); liveSearchTimer=null;
   if((location.hash.replace(/^#\//,'')||'').split('?')[0]!=='') return;
-  clearTimeout(liveSearchTimer);
-  liveSearchTimer=setTimeout(()=>{ state.q=e.target.value.trim(); syncSearchUrl(); renderHome(); },350);
+  const typed=e.target.value;
+  liveSearchTimer=setTimeout(()=>{ liveSearchTimer=null;
+    if((location.hash.replace(/^#\//,'')||'').split('?')[0]!=='') return; // navigated away meanwhile
+    state.q=typed.trim(); syncSearchUrl(); renderHome(); },350);
 });
 const searchClearBtn=document.getElementById('searchClear');
 if(searchClearBtn) searchClearBtn.onclick=()=>clearSearch();
@@ -1430,7 +1455,7 @@ window.gpsChooseCity=async(btn)=>{
   const status=document.getElementById('gpsMenuStatus');
   if(btn) btn.disabled=true;
   try{
-    if(!prefs.location){ prefs.location=true; savePrefs(); }
+    if(!prefs.location){ prefs.location=true; savePrefsLocal(); }
     const {near}=await useMyLocation(status);
     if(!near){ if(status) status.textContent='GPS found, but no Zaiqa city has a map centre yet — choose your city from Location at the top. Distance sorting will still use your GPS.'; state.sort='distance'; goHome(); return; }
     state.sort='distance';
@@ -1451,7 +1476,7 @@ function vendorCard(v, priceText, dishLine){
   const planBadge = v.is_sample ? '<span class="off-badge">Sample</span>' : '';
   const saved = savedIds.has(v.id);
   const openLine = statusLine(v);
-  return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}" tabindex="-1" aria-hidden="true">${vendorVisual(v,'vimg')}</a><div class="vbody">
+  return `<div class="vendor">${planBadge}<span aria-hidden="true">${vendorVisual(v,'vimg')}</span><div class="vbody">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
     <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — select to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
     <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${v.is_sample?'':'<span class="badge halal">Rs 0 commission</span>'}${halalBadge(v)}</div>
@@ -1466,7 +1491,7 @@ function vendorCard(v, priceText, dishLine){
 
 function dealCard(plan, price, days, tagline, description, cta, valueNote){
   const action=cta||{href:'#/register?role=manager',label:'Register restaurant'};
-  return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
+  return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" width="800" height="520" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
     <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="deal-value">PKR ${Math.round(Number(price)/Math.max(1,Number(days)||30)).toLocaleString()} per day · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month${valueNote?' · <b>'+esc(valueNote)+'</b>':''}</p><p class="muted">Listing public while plan is active, after certificate + payment approval. Zero commission on every order — restaurant keeps its customers. ≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year.</p>
     ${description?`<p>${esc(description)}</p>`:''}
     <div class="deal-row"><span class="zero-commission">Rs 0 order commission</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
@@ -1635,7 +1660,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     const n=catCounts?catCountOf(c):null;
     const countHtml=n===null?'':`<span class="cat-count">${n} place${n===1?'':'s'}</span>`;
     const aria=(c===''?'All categories':c)+(n===null?'':(', '+n+' place'+(n===1?'':'s')));
-    return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" aria-label="${esc(aria)}" onclick="setCategory(decodeURIComponent('${encArg(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span>${countHtml}</button>`;
+    return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" aria-label="${esc(aria)}" onclick="setCategory(decodeURIComponent('${encArg(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="" width="70" height="70" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span>${countHtml}</button>`;
   }).join('');
   // Plans & pricing is public (#/offers); home only links to it.
   const aiPanel=aiHome&&aiHome.recommendations&&aiHome.recommendations.length&&shown.length>3?`
@@ -1731,6 +1756,8 @@ window.toggleSave=async(id, ev)=>{
 window.cartAdd=async(id, delta)=>{
   const item=(window.__menu||[]).find(m=>m.id===id); if(!item) return;
   if(delta>0 && window.__vendor && window.__vendor.is_sample){ alert('Sample listing — ordering is off, so dishes cannot be added to the cart.'); return; }
+  // Validate first: an unavailable dish must never wipe the existing cart.
+  if(delta>0 && !item.available){ alert('This dish is currently unavailable.'); return; }
   // Never silently wipe a cart from another restaurant.
   if(delta>0 && window.__vendor && cartVendorId && Number(cartVendorId)!==Number(window.__vendor.id)
      && Object.keys(cart).length){
@@ -1742,7 +1769,6 @@ window.cartAdd=async(id, delta)=>{
     saveCart(); render();
   }
   if(window.__vendor && !Object.keys(cart).length){ cartVendorId=window.__vendor.id; cartVendorName=window.__vendor.name||''; }
-  if(delta>0 && !item.available){ alert('This dish is currently unavailable.'); return; }
   cart[id]=Math.min(20,Math.max(0,(cart[id]||0)+delta));
   if(cart[id]===0) delete cart[id];
   const el=document.getElementById('qty-'+id); if(el) el.textContent=cart[id]||0;
@@ -2369,7 +2395,7 @@ window.cartPageRemove=(id)=>{ captureCartForm(); cartRemove(id); renderCartPage(
 window.cartPageClear=()=>{ window.__cartForm={}; cartClear(); renderCartPage(); };
 async function renderCartPage(my){ my = my ?? ++renderSeq;
   if(me&&me.role!=='customer'){ paint(my, wrongRolePanel('Your cart')); return; }
-  const n=Object.values(cart).reduce((a,b)=>a+b,0);
+  let n=Object.values(cart).reduce((a,b)=>a+b,0);
   if(!n || !cartVendorId){
     paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
     <p class="muted">Add dishes from a restaurant menu and they will appear here for checkout.</p>
@@ -2387,6 +2413,11 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   }
   const v=normalizeVendor(j.vendor);
   window.__vendor=v; window.__menu=v.menu;
+  // Prune stale dish IDs (removed from this menu since the cart was
+  // saved) so the nav count, totals and checkout only carry real dishes.
+  const menuIds=new Set(v.menu.map(m=>String(m.id))); let pruned=false;
+  for(const k of Object.keys(cart)) if(!menuIds.has(String(k))){ delete cart[k]; pruned=true; }
+  if(pruned){ saveCart(); n=Object.values(cart).reduce((a,b)=>a+b,0); }
   const lines=v.menu.filter(m=>cart[m.id]);
   if(!lines.length){
     paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
@@ -2446,7 +2477,7 @@ function renderStaff(){
   app.innerHTML=`<h1>Staff sign-in</h1><div class="panel"><p>Your manager sets up your staff account and emails you a setup code. After login you land on your Staff dashboard — orders and dish availability for your restaurant only.</p><p>Please <a href="#/login">log in</a> with your staff email and password, or activate your setup code on the <a href="#/register">Register page</a>.</p><p><a class="btn" href="#/login">Staff log in</a></p></div>`;
 }
 function renderStatic(title, html){ const legal=/Privacy|Terms/.test(title); app.innerHTML=legal?`<div class="legal-page"><h1>${title}</h1><div class="panel legal-panel">${html}</div></div>`:`<h1>${title}</h1><div class="panel">${html}</div>`; }
-window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button'); if(btn) btn.disabled=true;
+window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const btn=f.querySelector('button[type="submit"],button:not([type])'); if(btn) btn.disabled=true;
   try{ const j=await api('POST','/api/auth/delete-account',{password:f.password.value,confirm:f.confirm.value});
     me=null; csrfToken=null; meServerVerified=false; savedIds=new Set(); clearPrivilegedUi(); offClearPrivate();
     try{ localStorage.removeItem('zaiqa-cart'); localStorage.removeItem('zaiqa-city'); }catch(err){}
@@ -2541,8 +2572,9 @@ function signedInNotice(){
 }
 let loginCreds=null;
 function maskEmail(e){ const [u,d]=String(e||'').split('@'); if(!d)return 'your email'; return (u.slice(0,2)||'*')+'•••@'+d; }
-async function renderLogin(){
+async function renderLogin(my){ my = my ?? ++renderSeq;
   const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({}));
+  if(my!==renderSeq) return; // a newer navigation already won
   const codeCopy=!offOnline?'📴 You are offline — login needs internet. If you signed in on this device before, your saved profile opens from Profile. Guests can browse saved restaurants, menus and plans meanwhile.':health.email_codes_available?'We\'ll email you a login code to finish signing in.':'Sign in with your email and password.';
   app.innerHTML=`<div class="auth-page"><h1>Log in</h1>${offlinePanel()}${signedInNotice()}<div class="panel auth-panel"><p class="muted">${codeCopy}</p><form onsubmit="doLogin(event)">
   <label>Email</label><input id="loginEmail" name="identifier" type="email" required placeholder="you@example.com" autocomplete="username" inputmode="email">
@@ -2551,7 +2583,7 @@ async function renderLogin(){
   <div id="otpBox"></div>
   <p class="muted"><a href="#/forgot-password">Forgot your password?</a></p><p class="muted">No account yet? <a href="#/register">Register here</a>.</p><p class="muted"><a href="#/about">About &amp; help</a></p></div></div>`;
 }
-window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target; if(f.dataset.busy)return; f.dataset.busy='1'; const btn=f.querySelector('button'); if(btn)btn.disabled=true;
+window.doLogin=async(e)=>{ e.preventDefault(); const f=e.target; if(f.dataset.busy)return; f.dataset.busy='1'; const btn=f.querySelector('button[type="submit"],button:not([type])'); if(btn)btn.disabled=true;
   document.getElementById('otpBox').innerHTML=''; // never leave a stale code box from an earlier attempt
   document.getElementById('lMsg').textContent='';
   loginCreds={email:f.identifier.value,password:f.password.value};
@@ -2615,7 +2647,7 @@ window.doLoginVerify=async(e,email)=>{ e.preventDefault(); if(e.target.dataset.b
       ? 'That code is invalid or expired — check the newest email, or send a new code below.'
       : err.message;
     if(msg) msg.textContent=' \u2717 '+friendly; else alert(friendly); } };
-async function renderForgot(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false;
+async function renderForgot(my){ my = my ?? ++renderSeq; const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); if(my!==renderSeq) return; const paused=health.email_codes_available===false;
   app.innerHTML=`<h1>Forgot password</h1>${signedInNotice()}<div class="panel"><form onsubmit="doForgot(event)">
   <label>Email</label><input name="email" type="email" required placeholder="you@example.com">
   <button class="btn" style="margin-top:10px">Email me a reset link</button><span id="fpMsg" class="muted"></span></form>
@@ -2637,12 +2669,12 @@ function renderReset(){
   <button class="btn" style="margin-top:10px">Set new password</button><span id="rpMsg" class="muted"></span></form>
   <p class="muted">Link expired? <a href="#/forgot-password">Request a new one</a>.</p></div>`;
 }
-window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelector('button'); if(f.confirm_password&&f.new_password.value!==f.confirm_password.value){document.getElementById('rpMsg').textContent=' ✗ Passwords do not match.';return;} btn.disabled=true;
+window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelector('button[type="submit"],button:not([type])'); if(f.confirm_password&&f.new_password.value!==f.confirm_password.value){document.getElementById('rpMsg').textContent=' ✗ Passwords do not match.';return;} btn.disabled=true;
   try{ const j=await api('POST','/api/auth/reset-password',{email:f.email.value,token:f.token.value,new_password:f.new_password.value});
     document.getElementById('rpMsg').innerHTML=' ✓ '+esc(j.note||'Password reset.')+' <a href="#/login">Log in</a>'; f.reset();
   }catch(err){ document.getElementById('rpMsg').textContent=' ✗ '+err.message; }
   finally{ btn.disabled=false; } };
-async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false; const wantManager=/[?&]role=manager/.test(location.hash);
+async function renderRegister(my){ my = my ?? ++renderSeq; const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); if(my!==renderSeq) return; const paused=health.email_codes_available===false; const wantManager=/[?&]role=manager/.test(location.hash);
   app.innerHTML=`<div class="auth-page"><h1>Register</h1>${offlinePanel()}${signedInNotice()}${offOnline?'':'<p class="err">📴 Register needs internet and an emailed code. Guests can browse saved restaurants, menus and plans offline meanwhile.</p>'}
   <div class="panel"><p class="muted"><b>Step 1</b> Account · <b>Step 2</b> Certificate (owners) · <b>Step 3</b> Email code / review</p><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
@@ -2722,7 +2754,7 @@ window.doRegister=async(e)=>{ e.preventDefault(); const f=e.target; if(f.confirm
     }
   } };
 window.doRegCustomer=window.doRegister;
-window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target; if(f.confirm_password&&f.password.value!==f.confirm_password.value){ document.getElementById('msMsg').textContent=' ✗ Passwords do not match.'; return; } if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button'); if(_b)_b.disabled=true;
+window.doManagerSetup=async(e)=>{ e.preventDefault(); const f=e.target; if(f.confirm_password&&f.password.value!==f.confirm_password.value){ document.getElementById('msMsg').textContent=' ✗ Passwords do not match.'; return; } if(e.target.dataset.busy)return; e.target.dataset.busy='1'; const _b=e.target.querySelector('button[type="submit"],button:not([type])'); if(_b)_b.disabled=true;
   try{ const j=await api('POST','/api/auth/manager-setup',{email:f.email.value,code:f.code.value.trim(),password:f.password.value});
     document.getElementById('msMsg').innerHTML=' ✓ '+esc(j.message||j.note||'Password set.')+' <a href="#/login">Login</a>'; f.reset();
   }

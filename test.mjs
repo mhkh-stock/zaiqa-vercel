@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.79'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.80'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.79',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.80',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -134,7 +134,7 @@ async function handlerTests(){
   check('v1415 category counts public only',r.data.counts.Desi===3&&r.data.counts.Karahi===1&&r.data.counts.BBQ===0&&r.data.total===4,r.data);
   r=await anon.req('GET','/api/categories?city=Lahore');
   check('v1415 category counts by city',r.data.counts.Karahi===1&&r.data.counts.Desi===0&&r.data.total===1,r.data);
-  // v1.4.79 search/location honesty
+  // v1.4.80 search/location honesty
   r=await anon.req('GET','/api/vendors?search=nihari');
   check('v1478 search alias honoured not ignored',r.data.count===1&&r.data.query==='nihari',r.data);
   r=await anon.req('GET','/api/vendors?category=desi');
@@ -834,6 +834,8 @@ async function handlerTests(){
     check('v144 admin approves food photo',r.status===200,r.data);
     r=await anon.req('GET','/api/vendors/'+cvId);
     check('v144 photo public after moderation',r.data.vendor.reviews.some(x=>x.id===crev&&!!x.photo_url),r.data.vendor.reviews);
+    r=await anon.req('GET','/api/uploads?key='+encodeURIComponent(photoKey));
+    check('review photo fetchable by anon after approve (visibility flipped)',r.status===200,r.status);
     r=await cust.req('POST','/api/reviews',{vendor_id:cvId,order_id:coId,food:5,hygiene:5,value_rating:5,overall:5,comment:'second review same order'});
     check('v144 one review per order',r.status===409,r.data);
     // expired plan not public / order blocked
@@ -1432,11 +1434,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.79',version.version==='1.4.79'&&pkg.version==='1.4.79');
+  check('version in sync 1.4.80',version.version==='1.4.80'&&pkg.version==='1.4.80');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.79"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.80"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1464,7 +1466,7 @@ async function scriptTests(){
   check('branded SVG assets exist + PNG apple icon (build-generated)',fs.existsSync(path.join(DIR,'public/favicon.svg'))&&fs.existsSync(path.join(DIR,'public/bg.svg'))&&fs.existsSync(path.join(DIR,'public/icon.svg'))&&fs.existsSync(path.join(DIR,'public/placeholder.svg'))&&indexHtml.includes('/favicon.svg')&&indexHtml.includes('/apple-touch-icon.png')&&!indexHtml.includes('favicon.ico'));
   // v1.3.0 real-app update system
   const swJs=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
-  check('SW cache-first shell network-first API',swJs.includes("zaiqa-v")&&swJs.includes('cache.addAll(SHELL)')&&swJs.includes("url.pathname.indexOf('/api/')")&&swJs.includes('SKIP_WAITING')&&swJs.includes('clients.claim'));
+  check('SW cache-first shell network-first API',swJs.includes("zaiqa-v")&&swJs.includes('Promise.allSettled')&&swJs.includes("url.pathname.indexOf('/api/')")&&swJs.includes('SKIP_WAITING')&&swJs.includes('clients.claim'));
   check('update backend check + fallback',updateJs.includes('/api/version')&&updateJs.includes('/version.json')&&updateJs.includes('fetchVersion(attempt + 1)'));
   check('update grouped inside account menu (one control)',indexHtml.includes('id="updateBtn"')&&indexHtml.indexOf('id="accountMenu"')<indexHtml.indexOf('id="updateBtn"')&&indexHtml.includes('update-label')&&updateJs.includes("getElementById('updateBtn')")&&stylesCss.includes('.update-btn.update-available'));
   check('update restart preserves hash+cart toast',updateJs.includes('zaiqa-updated-to')&&updateJs.includes('location.hash')&&updateJs.includes('Zaiqa is updated')&&updateJs.includes('Updating Zaiqa'));
@@ -1813,10 +1815,10 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const profile=appJs.slice(appJs.indexOf('function renderAccount()'),appJs.indexOf('async function loadOnboarding()'));
   check('v1.4.38 profile order, Danger zone delete truly last panel',
     seq(profile,['<h3>My orders</h3>','<h3>Notifications</h3>','<h3>Settings</h3>','<h3>Change password</h3>','<h3>Privacy &amp; terms</h3>','<h3>Log out</h3>','${deleteBox}`;']));
-  const login=appJs.slice(appJs.indexOf('async function renderLogin()'),appJs.indexOf('window.doLogin='));
+  const login=appJs.slice(appJs.indexOf('async function renderLogin(my)'),appJs.indexOf('window.doLogin='));
   check('v1.4.10 login note before fields, forgot/register after',
     seq(login,['${codeCopy}','<label>Email</label>','<label>Password</label>','Forgot your password?','Register here']));
-  const register=appJs.slice(appJs.indexOf('async function renderRegister()'),appJs.indexOf('window.regChoice='));
+  const register=appJs.slice(appJs.indexOf('async function renderRegister(my)'),appJs.indexOf('window.regChoice='));
   check('v1.4.10 register note+fields order, verify before staff',
     seq(register,['New registration is paused','<label for="regName">Name</label>','<label for="regEmail">Email</label>','<label for="regPassword">Password (8+ characters)</label>','id="verifyPanel"','Invited by Zaiqa or your manager?']));
   check('v1.4.10 vendor call primary, share/contact/report grouped in More in sequence',
@@ -2655,7 +2657,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&indexHtml.includes('Restaurants, karahi houses, BBQ spots and sweet shops across Pakistan.')
     &&stylesCss.includes('min-height:clamp(560px,calc(100vh - 180px),800px)'));
   check('v1479 front footer copyright right side PC, phone unchanged',
-    stylesCss.includes('@media(min-width:901px){.home-footer-copy{justify-self:end;text-align:right}}')
+    stylesCss.includes('@media(min-width:721px){.home-footer-copy{justify-self:end;text-align:right}}')
     &&homeFn.includes('© Zaiqa Pakistan by Muhammad Hashir'));
   check('v1449 legal/delete/newsletter not in shell chrome (noscript fallback excepted)',
     !shell.includes('#/about')&&!shell.includes('#/contact')&&!shell.includes('#/privacy')
@@ -2697,11 +2699,11 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1449 download lives on header/hero + its own page only',
     appJs.includes('function renderDownload()')&&appJs.includes('downloadPanel(true)')
     &&(appJs.match(/downloadPanel\(/g)||[]).length===2);
-  const login=appJs.slice(appJs.indexOf('async function renderLogin()'),appJs.indexOf('window.doLogin='));
+  const login=appJs.slice(appJs.indexOf('async function renderLogin(my)'),appJs.indexOf('window.doLogin='));
   check('v1449 guest entry to help hub is one About link on Login',
     (login.match(/href="#\/about"/g)||[]).length===1&&login.includes('About &amp; help')
     &&!login.includes('#/privacy')&&!login.includes('/delete-account.html'));
-  const register=appJs.slice(appJs.indexOf('async function renderRegister()'),appJs.indexOf('window.regChoice='));
+  const register=appJs.slice(appJs.indexOf('async function renderRegister(my)'),appJs.indexOf('window.regChoice='));
   check('v1449 register agreement line terms+privacy at signup only',
     register.includes('By registering you agree to the <a href="#/terms">Terms of Use</a> and <a href="#/privacy">Privacy Policy</a>'));
   check('v1449 all page routes still exist (own page each)',
@@ -3091,11 +3093,11 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     const css14=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
     const gen14=fs.readFileSync(path.join(DIR,'scripts/gen-png-assets.mjs'),'utf8');
     const sw14=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
-    check('v1464 hero local wide+phone, fallback w1200 only, precached',
+    check('v1464 hero local wide+phone, fallback w1200 only, runtime-cached',
       html14.includes('src="/hero-wide.jpg"')&&html14.includes('srcset="/hero-phone.jpg"')
       &&!html14.includes('w=2400')&&html14.includes('w=1200')
       &&gen14.includes("'hero-wide.jpg'")&&gen14.includes("'hero-phone.jpg'")
-      &&sw14.includes("'/hero-wide.jpg'")&&sw14.includes("'/hero-phone.jpg'")
+      &&!sw14.includes("'/hero-wide.jpg'")
       &&css14.includes('.hero-art picture img{position:absolute;inset:0'));
   }
 
@@ -3296,6 +3298,122 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
 
   { const app25=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     check('v1478 budget finder full catalogue first',app25.includes('Always try the full catalogue first')&&!app25.includes('if(!pool.some(v=>!v.is_sample))')); }
+
+
+  // Audit fixes: review-photo visibility, order-secret stripping,
+  // DB TLS, pending-manager password, dev-code/cookie/newsletter/
+  // cert-date/hours/23505 guards.
+  {
+    const storeA=seedStore(); const blobsA=new Map(); const sentA=[];
+    const hA=createHandler({store:storeA,now:()=>NOW,
+      env:{ADMIN_EMAIL:'owner@example.com',ADMIN_PASSWORD:OWNER_PW,LOCAL_DEV_CODES:'1',NODE_ENV:'development'},
+      sendEmail:async(m)=>{sentA.push(m);},
+      blobStore:async()=>({set:async(k,v)=>blobsA.set(k,v),get:async(k)=>blobsA.get(k)||null,delete:async(k)=>blobsA.delete(k)})});
+    const anonA=client(hA), ownerA=client(hA);
+    let r=await ownerA.req('POST','/api/auth/login',{email:'owner@example.com',password:OWNER_PW});
+    r=await ownerA.req('POST','/api/auth/login-verify',{email:'owner@example.com',code:r.data.dev_code});
+    check('audit Secure cookie on https even outside production',
+      r.status===200&&/; Secure/.test(r.res.headers.get('set-cookie')||''),r.res.headers.get('set-cookie'));
+    // order secrets stripped: manager list, admin list, export
+    await storeA.insert('order_intents',{vendor_id:2,customer_id:null,customer_name:'Strip Me',
+      customer_phone:'03211234567',delivery_address:'House 1 Lahore',payment_method:'Cash on Delivery',
+      items_json:'[]',grand_total_pkr:1200,status:'sent_to_whatsapp',
+      tracking_token_hash:'HASHSECRETVALUE',client_request_id:'req-secret-123456'});
+    for(const pth of ['/api/manager/order-intents?vendor_id=2','/api/admin/order-intents','/api/admin/export']){
+      r=await ownerA.req('GET',pth);
+      check('audit order secrets stripped '+pth,r.status===200
+        &&!JSON.stringify(r.data).includes('HASHSECRETVALUE')
+        &&!JSON.stringify(r.data).includes('req-secret-123456')
+        &&!JSON.stringify(r.data).includes('tracking_token_hash'),r.status);
+    }
+    check('audit export note says blobs not included',/blobs \(bytes\) are NOT included/.test(r.data.note||''),r.data.note);
+    // review photo: pending 403 anon, approved 200 anon
+    const custA=client(hA);
+    r=await custA.req('POST','/api/auth/register-customer',{name:'Photo Cust',email:'photocust@example.com',password:'password123'});
+    r=await custA.req('POST','/api/auth/verify',{email:'photocust@example.com',code:r.data.dev_code});
+    const custAId=r.data.user.id;
+    const pngA=Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a,1,2,3]).toString('base64');
+    r=await custA.req('POST','/api/uploads',{kind:'review',content_base64:pngA});
+    const photoKeyA=r.data.key;
+    check('audit review photo upload pending',r.status===201&&r.data.visibility==='pending',r.data);
+    r=await anonA.req('GET','/api/uploads?key='+encodeURIComponent(photoKeyA));
+    check('audit review photo anon 403 before approve',r.status===403,r.status);
+    const ordA=await storeA.insert('order_intents',{vendor_id:2,customer_id:custAId,customer_name:'Photo Cust',
+      customer_phone:'03211234567',delivery_address:'House 1 Lahore',payment_method:'Cash on Delivery',
+      items_json:'[]',grand_total_pkr:1200,status:'delivered'});
+    r=await custA.req('POST','/api/reviews',{vendor_id:2,order_id:ordA.id,food:5,hygiene:5,value_rating:5,overall:5,comment:'Tasty food, hot and fresh',photo_key:photoKeyA});
+    const revA=r.data.id;
+    check('audit review with photo pending',r.status===201&&r.data.photo_status==='pending',r.data);
+    r=await ownerA.req('POST','/api/admin/reviews/'+revA+'/photo-approve',{});
+    check('audit admin approves review photo',r.status===200,r.data);
+    r=await anonA.req('GET','/api/uploads?key='+encodeURIComponent(photoKeyA));
+    check('audit review photo anon fetch 200 after approve',r.status===200,r.status);
+    // pending manager may change password
+    const pendA=client(hA);
+    r=await pendA.req('POST','/api/auth/register-manager',{name:'Pend Mgr',email:'pendmgr@example.com',password:'pendingpass123',...CERT});
+    r=await pendA.req('POST','/api/auth/verify',{email:'pendmgr@example.com',code:r.data.dev_code});
+    check('audit pending manager setup',r.status===200&&r.data.user.certificate_approved===false,r.data);
+    r=await pendA.req('POST','/api/auth/change-password',{current_password:'pendingpass123',new_password:'pendingpass456'});
+    check('audit pending manager change-password allowed',r.status===200&&!!r.data.csrf_token,r.data);
+    // hours: closed:'false' is open; open 24:00 rejected
+    const hrsA=Array.from({length:7},(_,d)=>({day_of_week:d,closed:'false',open_time:'11:00',close_time:'24:00'}));
+    r=await ownerA.req('PUT','/api/manager/vendors/2/hours',{hours:hrsA});
+    check('audit hours closed string false not closed',r.status===200
+      &&storeA._data.vendor_hours.filter(x=>x.vendor_id===2).every(x=>x.closed===0&&x.open_time==='11:00'),r.data);
+    r=await ownerA.req('PUT','/api/manager/vendors/2/hours',{hours:hrsA.map((h,i)=>i===0?{...h,open_time:'24:00'}:h)});
+    check('audit hours open 24:00 rejected',r.status===400,r.data);
+    // DB TLS verification defaults + opt-out only DB_SSL_INSECURE=1
+    check('audit db TLS rejectUnauthorized default true',
+      poolConfig({DATABASE_URL:'postgres'+'://u:p@h/db?sslmode=require'}).ssl.rejectUnauthorized===true);
+    check('audit db TLS sslmode=no-verify cannot bypass',
+      poolConfig({DATABASE_URL:'postgres'+'://u:p@h/db?sslmode=no-verify'}).ssl.rejectUnauthorized===true);
+    check('audit db TLS opt-out only DB_SSL_INSECURE=1',
+      poolConfig({DATABASE_URL:'postgres'+'://u:p@h/db?sslmode=require',DB_SSL_INSECURE:'1'}).ssl.rejectUnauthorized===false
+      &&poolConfig({DATABASE_URL:'postgres'+'://u:p@h/db',DB_SSL_INSECURE:'true'}).ssl.rejectUnauthorized===true);
+    // dev codes off on Vercel even if LOCAL_DEV_CODES=1, non-production
+    for(const extra of [{VERCEL:'1'},{VERCEL_ENV:'preview'}]){
+      const hV=createHandler({store:seedStore(),now:()=>NOW,
+        env:{LOCAL_DEV_CODES:'1',NODE_ENV:'development',...extra}});
+      const rv=await client(hV).req('POST','/api/auth/register-customer',{name:'V',email:'v@example.com',password:'password123'});
+      check('audit dev codes off with '+Object.keys(extra)[0],rv.status===503&&!rv.data.dev_code,rv.data);
+    }
+    // newsletter link uses APP_URL when set
+    const sentN=[];
+    const hN=createHandler({store:seedStore(),now:()=>NOW,
+      env:{NODE_ENV:'production',APP_URL:'https://app.example/'},
+      sendEmail:async(m)=>{sentN.push(m);}});
+    r=await client(hN).req('POST','/api/newsletter',{email:'news@example.com'});
+    check('audit newsletter link uses APP_URL',r.status===201&&sentN.length===1
+      &&sentN[0].text.includes('https://app.example/#/newsletter-confirm?'),sentN);
+    // Brevo fetch carries an abort timeout signal
+    const realFetchA=globalThis.fetch; let brevoOpts=null;
+    globalThis.fetch=async(u,o)=>{ brevoOpts=o; return {ok:true,status:200}; };
+    try{
+      const hB=createHandler({store:seedStore(),now:()=>NOW,
+        env:{NODE_ENV:'production',BREVO_API_KEY:'k',BREVO_SENDER_EMAIL:'s@example.com'}});
+      r=await client(hB).req('POST','/api/auth/register-customer',{name:'B',email:'b@example.com',password:'password123'});
+      check('audit brevo fetch has AbortSignal timeout',r.status===201&&brevoOpts&&brevoOpts.signal instanceof AbortSignal,r.data);
+    } finally { globalThis.fetch=realFetchA; }
+    // cert expiry by PKT date: 2026-12-11 20:00 UTC = 2026-12-12 PKT
+    const storeC=seedStore();
+    await storeC.insert('certificates',{manager_id:10,vendor_id:2,cert_type:'Food Licence',
+      certificate_number:'PFA-1',issuing_authority:'Punjab Food Authority',expires_at:'2026-12-11',
+      file_path:'certificate/x',status:'approved'});
+    const hC=createHandler({store:storeC,now:()=>Date.UTC(2026,11,11,20,0),
+      env:{LOCAL_DEV_CODES:'1',NODE_ENV:'development'}});
+    r=await client(hC).req('GET','/api/vendors/2');
+    check('audit cert expired by PKT date not shown public',r.status===200
+      &&!(r.data.vendor.certificates||[]).length,r.data.vendor&&r.data.vendor.certificates);
+    await storeC.update('certificates',storeC._data.certificates[0].id,{expires_at:'2026-12-12'});
+    r=await client(hC).req('GET','/api/vendors/2');
+    check('audit cert valid through PKT expiry date',r.status===200
+      &&(r.data.vendor.certificates||[]).length===1,r.data.vendor&&r.data.vendor.certificates);
+    // central unique-violation -> 409, generic
+    const hU=createHandler({store:{list:async()=>{const e=new Error('duplicate key value violates unique constraint "x"');e.code='23505';throw e;},
+      find:async()=>null},env:{NODE_ENV:'production'},now:()=>NOW});
+    r=await client(hU).req('GET','/api/vendors');
+    check('audit 23505 central 409 generic',r.status===409&&!/constraint/.test(r.data.error||''),r.data);
+  }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);
