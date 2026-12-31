@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.78'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.79'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.78',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.79',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -134,7 +134,7 @@ async function handlerTests(){
   check('v1415 category counts public only',r.data.counts.Desi===3&&r.data.counts.Karahi===1&&r.data.counts.BBQ===0&&r.data.total===4,r.data);
   r=await anon.req('GET','/api/categories?city=Lahore');
   check('v1415 category counts by city',r.data.counts.Karahi===1&&r.data.counts.Desi===0&&r.data.total===1,r.data);
-  // v1.4.78 search/location honesty
+  // v1.4.79 search/location honesty
   r=await anon.req('GET','/api/vendors?search=nihari');
   check('v1478 search alias honoured not ignored',r.data.count===1&&r.data.query==='nihari',r.data);
   r=await anon.req('GET','/api/vendors?category=desi');
@@ -1432,11 +1432,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.78',version.version==='1.4.78'&&pkg.version==='1.4.78');
+  check('version in sync 1.4.79',version.version==='1.4.79'&&pkg.version==='1.4.79');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.78"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.79"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2654,6 +2654,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     &&stylesCss.includes('.home-footer{')&&!stylesCss.includes('.slim-footer')
     &&indexHtml.includes('Restaurants, karahi houses, BBQ spots and sweet shops across Pakistan.')
     &&stylesCss.includes('min-height:clamp(560px,calc(100vh - 180px),800px)'));
+  check('v1479 front footer copyright right side PC, phone unchanged',
+    stylesCss.includes('@media(min-width:901px){.home-footer-copy{justify-self:end;text-align:right}}')
+    &&homeFn.includes('© Zaiqa Pakistan by Muhammad Hashir'));
   check('v1449 legal/delete/newsletter not in shell chrome (noscript fallback excepted)',
     !shell.includes('#/about')&&!shell.includes('#/contact')&&!shell.includes('#/privacy')
     &&!shell.includes('#/terms')&&!shell.includes('/delete-account.html')&&!shell.includes('nlEmail'));

@@ -1364,6 +1364,7 @@ body.manager-pending-lock .layout{padding-top:18px}
 .home-footer-links{display:flex;flex-wrap:wrap;gap:10px 22px}
 .home-footer-links a{font-weight:600;padding:6px 0}
 .home-footer-copy{margin:0}
+@media(min-width:901px){.home-footer-copy{justify-self:end;text-align:right}}
 .newsletter-form{margin-top:2px}
 
 /* ---------- v1.4.51 grouped menus: one specific button, options inside ----------
