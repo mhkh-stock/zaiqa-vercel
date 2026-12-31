@@ -9,7 +9,8 @@
 // No code copied from the reel — this is an original implementation.
 let csrfToken = null, me = null, vendorsCache = [];
 const state = { q: '', cat: '', city: '', sort: '', openOnly: false };
-try{ state.city = localStorage.getItem('zaiqa-city')||''; const ss=JSON.parse(sessionStorage.getItem('zaiqa-search-state')||'null'); if(ss){ state.q=String(ss.q||'').slice(0,100); state.cat=String(ss.cat||'').slice(0,60); state.sort=['rating','reviews','name','distance'].includes(ss.sort)?ss.sort:''; state.openOnly=!!ss.openOnly; } }catch(e){}
+try{ state.city = localStorage.getItem('zaiqa-city')||''; const ss=JSON.parse(sessionStorage.getItem('zaiqa-search-state')||'null'); if(ss){ state.q=String(ss.q||'').slice(0,100); state.cat=String(ss.cat||'').slice(0,60); state.sort=['rating','reviews','name'].includes(ss.sort)?ss.sort:''; state.openOnly // distance needs live GPS fix, never restored
+=!!ss.openOnly; } }catch(e){}
 function persistSearchState(){ try{ sessionStorage.setItem('zaiqa-search-state',JSON.stringify({q:state.q,cat:state.cat,sort:state.sort,openOnly:state.openOnly})); }catch(e){} }
 let scrollToResults=false, allVendorsCache=null;
 let savedIds = new Set();
@@ -549,17 +550,32 @@ function budgetFinderHtml(list){
   <label>People<input id="budgetPeople" type="number" min="1" max="50" value="4" required></label>
   <button class="btn" type="submit">Find my dastarkhwan</button></form><div id="budgetOut" aria-live="polite"></div></section>`;
 }
-window.budgetFind=(e)=>{ e.preventDefault();
+window.budgetFind=async(e)=>{ e.preventDefault();
   const budget=Math.max(100,Number(document.getElementById('budgetAmt').value)||0);
   const people=Math.min(50,Math.max(1,Number(document.getElementById('budgetPeople').value)||1));
   const per=Math.floor(budget/people);
-  const pool=(allVendorsCache&&allVendorsCache.length?allVendorsCache:vendorsCache)||[];
-  const fits=pool.filter(v=>!v.is_sample&&v.price_from_pkr!=null&&Number(v.price_from_pkr)<=per&&Number(v.min_order_pkr||0)<=budget)
-    .sort((a,b)=>Number(a.price_from_pkr)-Number(b.price_from_pkr)).slice(0,6);
   const out=document.getElementById('budgetOut');
+  out.innerHTML='<p class="muted" role="status">Finding places within PKR '+per.toLocaleString()+' per person…</p>';
+  let pool=(allVendorsCache&&allVendorsCache.length?allVendorsCache:vendorsCache)||[];
+  // Pool on a city-filtered home is only that city; Budget Finder must
+  // search all Pakistan, so fetch the full catalogue when cache is thin.
+  if(!pool.some(v=>!v.is_sample)){ try{ const j=await fetch('/api/vendors').then(r=>r.json());
+    const all=(j.vendors||[]).map(normalizeVendor); if(all.length){ pool=all; allVendorsCache=all; } }catch(err){} }
+  const priced=pool.filter(v=>v.price_from_pkr!=null&&Number(v.price_from_pkr)>0);
+  const fits=priced.filter(v=>!v.is_sample&&Number(v.price_from_pkr)<=per&&Number(v.min_order_pkr||0)<=budget)
+    .sort((a,b)=>Number(a.price_from_pkr)-Number(b.price_from_pkr)).slice(0,6);
+  // No real restaurant fits yet (today: only SAMPLE listings exist).
+  // Never a dead zero: show fitting SAMPLE previews, clearly labelled
+  // preview-only/ordering-off, plus the closest starting price.
+  const sampleFits=priced.filter(v=>v.is_sample&&Number(v.price_from_pkr)<=per)
+    .sort((a,b)=>Number(a.price_from_pkr)-Number(b.price_from_pkr)).slice(0,6);
+  const closest=priced.slice().sort((a,b)=>Number(a.price_from_pkr)-Number(b.price_from_pkr))[0];
+  const row=v=>'<p><a href="#/vendor/'+v.id+'"><b>'+esc(v.name)+'</b></a> · '+esc(v.city||'')+' · dishes from PKR '+Number(v.price_from_pkr).toLocaleString()+' · estimated '+people+' × from-price = PKR '+(Number(v.price_from_pkr)*people).toLocaleString()+(v.is_sample?' · <b>Sample preview — ordering off</b>':'')+'</p>';
   out.innerHTML='<p><b>PKR '+per.toLocaleString()+' per person</b> for '+people+' people (PKR '+budget.toLocaleString()+' total).</p>'
-    +(fits.length?fits.map(v=>'<p><a href="#/vendor/'+v.id+'"><b>'+esc(v.name)+'</b></a> · '+esc(v.city||'')+' · dishes from PKR '+Number(v.price_from_pkr).toLocaleString()+' · estimated '+people+' × from-price = PKR '+(Number(v.price_from_pkr)*people).toLocaleString()+'</p>').join('')
-    :'<p class="muted">No listed place starts within that per-person budget yet. Try a higher budget or search all Pakistan.</p>');
+    +(fits.length?fits.map(row).join('')
+    :sampleFits.length?'<p class="muted">No real restaurant is listed within that budget yet — these sample previews fit, so you can see how it will work. Ordering is off for samples.</p>'+sampleFits.map(row).join('')
+    :closest?'<p class="muted">Nothing starts within PKR '+per.toLocaleString()+' per person yet. Closest listed starting price is PKR '+Number(closest.price_from_pkr).toLocaleString()+' at '+esc(closest.name)+' — try about PKR '+(Number(closest.price_from_pkr)*people).toLocaleString()+' for '+people+' people.</p>'
+    :'<p class="muted">No priced places are listed yet. <a href="#/offers">Own a restaurant? List it</a> so budget search can find you.</p>');
 };
 function vendorVisual(v, cls){
   const photo=safeImgSrc(v.primary_image_url)||safeImgSrc(v.banner_url);
@@ -979,11 +995,11 @@ window.dismissToast=dismissToast;
 function showToast(msg){
   let t=document.getElementById('zqToast');
   if(!t){ t=document.createElement('div'); t.id='zqToast'; t.className='zq-toast';
-    t.setAttribute('role','status'); t.setAttribute('aria-live','polite'); document.body.appendChild(t); }
+    t.setAttribute('role','status'); t.setAttribute('aria-live','polite'); t.setAttribute('aria-atomic','true'); document.body.appendChild(t); }
   t.innerHTML='<span>'+esc(msg)+'</span><button type="button" class="toast-close" aria-label="Dismiss message" onclick="dismissToast()">×</button>';
   t.classList.add('show'); toastShownAt=Date.now();
   if(toastTimer) clearTimeout(toastTimer);
-  toastTimer=setTimeout(dismissToast,4500); t.onmouseenter=()=>{if(toastTimer)clearTimeout(toastTimer)}; t.onmouseleave=()=>{toastTimer=setTimeout(dismissToast,1800)};
+  toastTimer=setTimeout(dismissToast,4500); t.onmouseenter=()=>{if(toastTimer)clearTimeout(toastTimer)}; t.onmouseleave=()=>{toastTimer=setTimeout(dismissToast,1800)}; t.onfocusin=()=>{if(toastTimer)clearTimeout(toastTimer)}; t.onfocusout=()=>{toastTimer=setTimeout(dismissToast,1800)};
 }
 // Route change dismisses a stale toast, but not one just shown to
 // explain the navigation itself (e.g. Save -> Login).
@@ -1236,10 +1252,15 @@ function applySearchParams(qs){
   if(p.has('city')&&prefs.location) state.city=(p.get('city')||'').slice(0,60);
   if(p.has('open')) state.openOnly=p.get('open')==='1';
   if(p.has('sort')) state.sort=['rating','reviews','name','distance'].includes(p.get('sort'))?p.get('sort'):'';
+  // GPS fix lives in tab memory only: after a reload/force-reload a
+  // saved sort=distance has no position to sort by — drop it honestly
+  // instead of showing Nearest (GPS) with no distances.
+  if(state.sort==='distance'&&typeof gpsFix!=='undefined'&&!gpsFix){ state.sort=''; persistSearchState(); }
   const inp=document.getElementById('topSearch');
   if(inp&&inp.value!==state.q) inp.value=state.q;
   const ct=document.getElementById('deliverCityText');
   if(ct){ct.textContent=state.city||'All Pakistan';ct.title=state.city||'All Pakistan';}
+  document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently '+(state.city||'All Pakistan'));
   syncSearchClear();
 }
 function syncSearchClear(){
@@ -1256,7 +1277,7 @@ function goHome(){ syncSearchUrl(); if((location.hash.replace(/^#\//,'')||'').sp
 window.clearSearch=()=>{ state.q=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
 window.clearFilters=()=>{ state.cat=''; state.openOnly=false; state.sort=''; persistSearchState(); goHome(); };
 window.clearSearchAndFilters=()=>{ state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
-window.clearOneFilter=(kind)=>{ if(kind==='cat')state.cat=''; if(kind==='open')state.openOnly=false; if(kind==='sort')state.sort=''; if(kind==='city'){state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} const ct=document.getElementById('deliverCityText'); if(ct)ct.textContent='All Pakistan';} persistSearchState(); goHome(); };
+window.clearOneFilter=(kind)=>{ if(kind==='cat')state.cat=''; if(kind==='open')state.openOnly=false; if(kind==='sort')state.sort=''; if(kind==='city'){state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} const ct=document.getElementById('deliverCityText'); if(ct){ct.textContent='All Pakistan';ct.title='All Pakistan';} document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently All Pakistan');} persistSearchState(); goHome(); };
 window.applyFilters=()=>{ const s=document.getElementById('topSearch'); const typed=s?s.value.trim():'';
   if(!typed&&!state.q){ showToast('Type a restaurant or dish first — for example karahi, biryani or nihari.'); if(s)s.focus(); return; }
   state.q=typed; if(s)s.setAttribute('aria-busy','true'); scrollToResults=true;
@@ -1335,7 +1356,7 @@ async function useMyLocation(statusEl){
   if(near){ fix.city=near.name; fix.cityKm=near.km; }
   return {fix,near};
 }
-window.clearGps=()=>{ gpsFix=null; showToast('GPS cleared from this tab. Your chosen city stays as it is.');
+window.clearGps=()=>{ gpsFix=null; if(state.sort==='distance'){ state.sort=''; persistSearchState(); } showToast('GPS cleared from this tab. Your chosen city stays as it is.');
   if((location.hash.replace(/^#\//,'')||'').split('?')[0]==='account') render(); };
 
 let locationsCache=null;
@@ -1626,9 +1647,22 @@ async function renderHome(my){ my = my ?? ++renderSeq;
       return vendorCard(nv,priceTextOf(nv),'');}).join('')}</div>
     <p class="ai-note">Zaiqa AI learns only from real Zaiqa orders, reviews, saved places${me&&me.role==='customer'?' and your searches':''}. ${me&&me.role==='customer'?'<a href="#/account">AI settings / delete AI data</a>':'Log in for personal picks.'}</p>
   </section>`:'';
-  const aiChips=!state.q?`<div class="ai-chips" aria-label="Smart search examples">
+  // Smart chips must never be dead ends: build them from dishes/
+  // categories/prices actually listed right now (today the SAMPLE
+  // nihari/kabab), so every chip returns a result. Generic examples
+  // return only when a real catalogue can answer them.
+  const chipQueries=(()=>{ const qs=[]; const seen=new Set();
+    for(const {v} of shown){ const words=String(v.name||'').replace(/^SAMPLE\s*[—-]\s*/i,'').toLowerCase().split(/[^a-z]+/).filter(w=>w.length>3&&!['house','road','sample'].includes(w));
+      const dish=words.slice(-2).join(' ')||String(v.category||'').toLowerCase();
+      if(dish&&v.price_from_pkr){ const cap=Math.ceil(Number(v.price_from_pkr)/100)*100; const q=dish+' under '+cap;
+        if(!seen.has(q)){seen.add(q);qs.push(q);} }
+      if(qs.length>=3) break; }
+    if(shown.some(({v})=>!v.is_sample)) qs.push('sasta chicken karahi','biryani under 800');
+    else if(shown.length) qs.push('desi open now');
+    return [...new Set(qs)].slice(0,5); })();
+  const aiChips=!state.q&&chipQueries.length?`<div class="ai-chips" aria-label="Smart search examples">
     <span class="ai-chips-label">Try smart search</span>
-    <div class="ai-chips-row">${['sasta chicken karahi','biryani under 800','sabzi under 500','meetha qareeb','nashta open now'].map(q=>`<button class="small ghost ai-example-chip" type="button" onclick="aiExampleSearch(decodeURIComponent('${encArg(q)}'))">${esc(q)}</button>`).join('')}</div>
+    <div class="ai-chips-row">${chipQueries.map(q=>`<button class="small ghost ai-example-chip" type="button" onclick="aiExampleSearch(decodeURIComponent('${encArg(q)}'))">${esc(q)}</button>`).join('')}</div>
   </div>`:'';
   const aiIntent=state.q&&aiSearchInfo&&aiSearchInfo.intent?`<div class="ai-intent" role="status">
     <b>✦ Smart search</b> understood: ${aiSearchInfo.intent.understood.length?aiSearchInfo.intent.understood.map(x=>`<span class="ai-chip">${esc(x)}</span>`).join(' '):'your words'}
@@ -1643,8 +1677,8 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     <div class="filter-bar">${state.q?'<button class="small ghost filter-btn" type="button" title="Remove only the search text; city and filters stay" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost filter-btn" type="button" title="Remove category, open-now and sort; your city stays" onclick="clearFilters()">Clear filters</button>':''}<button class="small${state.openOnly?'':' ghost'} filter-btn" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
     <select id="sortSel" class="filter-btn filter-select" aria-label="Sort restaurants" onchange="setSort(this.value)">
       <option value="">Sort: Featured</option>
-      <option value="rating"${sort==='rating'?' selected':''}>Top rated</option>
-      <option value="reviews"${sort==='reviews'?' selected':''}>Most reviewed</option>
+      <option value="rating"${sort==='rating'?' selected':''}${shown.some(({v})=>!v.is_sample&&v.ratings.count)?'':' disabled'}>Top rated${shown.some(({v})=>!v.is_sample&&v.ratings.count)?'':' (no reviews yet)'}</option>
+      <option value="reviews"${sort==='reviews'?' selected':''}${shown.some(({v})=>!v.is_sample&&v.ratings.count)?'':' disabled'}>Most reviewed${shown.some(({v})=>!v.is_sample&&v.ratings.count)?'':' (no reviews yet)'}</option>
       <option value="name"${sort==='name'?' selected':''}>Name A–Z</option>
       <option value="distance"${sort==='distance'?' selected':''}>Nearest (GPS)</option>
     </select></div></div>
@@ -1661,7 +1695,7 @@ window.setSort=async(val)=>{
     try{ const {near}=await useMyLocation(null);
       if(near&&!state.city){ state.city=near.name;
         try{localStorage.setItem('zaiqa-city',state.city);}catch(e){}
-        const ct=document.getElementById('deliverCityText'); if(ct) ct.textContent=state.city; }
+        const ct=document.getElementById('deliverCityText'); if(ct){ct.textContent=state.city;ct.title=state.city;} document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently '+state.city); }
       showToast('Sorting by distance from your GPS'+(near?(' · nearest city '+near.name):'')+'.');
     }catch(e){ showToast(e.message); const sel=document.getElementById('sortSel'); if(sel) sel.value=state.sort||''; return; }
   }
@@ -2049,7 +2083,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   <div class="panel"><h3>Opening hours</h3>
   ${v.hours && v.hours.length?`<div class="hours-wrap"><table class="hours-table">${v.hours.map(h=>`<tr${h.day===pktDay?' class="today"':''}><td>${DAY_NAMES[h.day]}${h.day===pktDay?' <span class="badge">Today</span>':''}</td><td>${h.closed?'Closed':esc(h.open)+' – '+esc(h.close)}</td></tr>`).join('')}</table></div>`:'<p class="muted">Opening hours not set yet — call the restaurant to check before going.</p>'}
   <p>${statusLine(v)}</p></div>
-  ${v.ratings.count?`<div class="cards">
+  ${!v.is_sample&&v.ratings.count?`<div class="cards">
     <div class="card"><div class="num">${v.ratings.overall??'—'}</div><div class="lbl">Overall · ${reviewCountText(v.ratings.count)}</div></div>
     <div class="card"><div class="num">${v.ratings.food??'—'}</div><div class="lbl">Food</div></div>
     <div class="card"><div class="num">${v.ratings.hygiene??'—'}</div><div class="lbl">Hygiene</div></div>
@@ -2061,7 +2095,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   ${v.menu.length?v.menu.map(m=>`<div class="menu-item" data-focus="dish-${m.id}"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span>${dishMeta(m)}</span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Preview only</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>${v.delivery_enabled&&v.open_now&&v.delivery_phone?`<button class="small whatsapp-btn" type="button" onclick="directWhatsAppOrder(${m.id})">💬 WhatsApp order</button>`:''}`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
-  <div class="panel"><h3>Reviews${v.ratings.count?(' ('+v.ratings.count+')'):''}</h3>${v.reviews.length&&v.ratings.count>v.reviews.length?`<p class="muted">Showing the latest ${v.reviews.length} of ${reviewCountText(v.ratings.count)}.</p>`:''}${v.reviews.length?v.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.manager_reply?`<p class="muted">↩ Restaurant reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):(v.is_sample?'<p class="muted">No reviews — reviews are off for sample listings.</p>':'<p class="muted">No reviews yet. Reviews come from customers after a delivered order from this restaurant.</p>')}
+  <div class="panel"><h3>Reviews${!v.is_sample&&v.ratings.count?(' ('+v.ratings.count+')'):''}</h3>${v.reviews.length&&v.ratings.count>v.reviews.length?`<p class="muted">Showing the latest ${v.reviews.length} of ${reviewCountText(v.ratings.count)}.</p>`:''}${v.reviews.length?v.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.manager_reply?`<p class="muted">↩ Restaurant reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):(v.is_sample?'<p class="muted">No reviews — reviews are off for sample listings.</p>':'<p class="muted">No reviews yet. Reviews come from customers after a delivered order from this restaurant.</p>')}
   <h4>Write a review</h4>
   ${v.is_sample?'<p class="muted">Reviews are off for sample listings — this is not a real restaurant.</p>':!me?`<p class="muted">Sign in as a customer to write a review — you can review after an order from this restaurant is marked delivered. <a href="#/login">Log in</a> or <a href="#/register">register</a>.</p>`:me.role!=='customer'?`<p class="muted">You are signed in as ${esc(me.role==='owner'?'admin':me.role)} — reviews are for customer accounts only, after a delivered order. Sign out and use a customer account to write one.</p>`:`<form onsubmit="postReview(event,${v.id},${v.delivery_enabled?1:0})">
     <div class="row"><div><label>Overall (1-5)</label><input name="overall" type="number" min="1" max="5" required></div>
@@ -2394,7 +2428,7 @@ function renderTrack(){
   const snapT=offSnapshot(); const privT=offPrivateData();
   const lastOrders=privT&&privT.orders&&Array.isArray(privT.orders.orders)?privT.orders.orders.slice(0,5):[];
   const trackSnap=!offOnline?`<div class="panel"><h3>Last saved order status</h3>${snapT.track?`<p><b>${esc(snapT.track.reference||'')}</b> — ${esc(snapT.track.vendor_name||'')} — <b>${esc(statusLabel(snapT.track))}</b></p>`:''}${lastOrders.length?lastOrders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No saved orders on this device yet.</p>'}<p class="muted">Last updated: ${esc(offStamp((privT&&privT.at)||snapT.track_at||snapT.at||0))}. ${esc(offStaleNote((privT&&privT.at)||snapT.at||0))} Live tracking needs internet.</p></div>`:'';
-  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Use the order reference (like ZQ-12) and private tracking code shown right after you ordered — they are also in Profile → My orders if you were signed in. No phone number or personal details are asked or shown here, only the status; full private details in Profile → My orders. Lost the code? Log in and open My orders, or contact the restaurant on WhatsApp.</p>
+  app.innerHTML=`<h1>${me?'Track your order':'Orders — track with your code'}</h1>${offlinePanel()}${trackSnap}${!me?'<div class="panel"><p><b>You are browsing as a guest.</b> Guests have no order list here — after ordering you get an order reference + private tracking code to check status below. Signed-in customers see all their orders in Profile → My orders.</p><p><a class="btn" href="#/login">Log in to see my orders</a> <a class="btn" href="#/" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Browse restaurants</a></p></div>':''}<div class="panel"><p class="muted">Use the order reference (like ZQ-12) and private tracking code shown right after you ordered — they are also in Profile → My orders if you were signed in. No phone number or personal details are asked or shown here, only the status; full private details in Profile → My orders. Lost the code? Log in and open My orders, or contact the restaurant on WhatsApp.</p>
   <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" autocapitalize="characters" required autocomplete="off">
   <label>Tracking code</label><input name="tracking_code" required autocomplete="off">
   <button class="btn" style="margin-top:10px">Check status</button><span id="trackMsg" class="muted"></span></form><div id="trackOut"></div></div>`;

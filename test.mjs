@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.76'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.77'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.76',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.77',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.76',version.version==='1.4.76'&&pkg.version==='1.4.76');
+  check('version in sync 1.4.77',version.version==='1.4.77'&&pkg.version==='1.4.77');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.76"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.77"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -3268,6 +3268,16 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&css23.includes('.grid-two'));
     check('v1473 plans one badge admin setup hidden',
       app23.includes("'Most popular'")&&!app23.includes('First-time admin setup'));
+  }
+
+  // v1.4.77 live broken list
+  { const app24=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css24=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    check('v1477 budget finder sample preview not dead zero',app24.includes('Sample preview — ordering off')&&app24.includes('Closest listed starting price'));
+    check('v1477 smart chips from catalogue',app24.includes('chipQueries')&&app24.includes('desi open now'));
+    check('v1477 gps distance not restored without fix',app24.includes('distance needs live GPS fix, never restored'));
+    check('v1477 sample ratings consistent + guest orders',app24.includes('!v.is_sample&&v.ratings.count')&&app24.includes('Guests have no order list here'));
+    check('v1477 location full text',css24.includes('v1.4.77 location never truncates'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

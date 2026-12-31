@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.76",
+  "version": "1.4.77",
   "buildDate": "2026-12-31",
-  "notes": "Footer links removed everywhere (PC + phone); legal/help only in Profile, Login and About, copyright on About."
+  "notes": "Budget Finder and smart chips never dead-end, GPS/reload state honest, sample ratings consistent, location full text, guest Orders explained. Footer Home only."
 }

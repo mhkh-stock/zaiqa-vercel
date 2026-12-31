@@ -1957,3 +1957,9 @@ input:user-invalid,select:user-invalid,textarea:user-invalid{outline:2px solid #
 input:invalid,select:invalid,textarea:invalid{box-shadow:none}
 :focus:not(:focus-visible){outline:none}
 .sample-ribbon{max-width:calc(100% - 16px);white-space:normal}
+
+/* v1.4.77 location never truncates All Pakistan; search shrinks first */
+.deliver-city{max-width:min(320px,52vw)}
+#deliverCityText{max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap}
+@media(max-width:720px){.deliver-city{max-width:190px}#deliverCityText{font-size:13px}}
+@media(max-width:380px){.deliver-city{max-width:168px;padding-inline:8px}#deliverCityText{font-size:12.5px}}
