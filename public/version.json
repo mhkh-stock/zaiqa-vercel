@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.93",
+  "version": "1.4.94",
   "buildDate": "2026-12-31",
-  "notes": "Phone all-sections button positions fixed; PC unchanged."
+  "notes": "PC hero back to old full-picture design; Sample badge fixed. Phone unchanged."
 }
