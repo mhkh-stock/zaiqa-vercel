@@ -1359,11 +1359,12 @@ body.manager-pending-lock .layout{padding-top:18px}
 @media(max-width:640px){.notif-panel{position:fixed;top:calc(var(--header-h,118px) + 6px);
   inset-inline:12px;width:auto;max-height:72vh}}
 
-/* ---------- v1.4.75 no footer anywhere (PC + phone) ----------
-   Legal/help live only in Profile, Login (About & help) and About
-   (copyright there too). Home keeps only its newsletter section. */
-.home-newsletter{margin-top:34px;padding:22px 0 8px;border-top:1px solid var(--border)}
-.newsletter-form{margin-top:10px}
+/* ---------- v1.4.76 footer Home/front only ---------- */
+.home-footer{margin-top:34px;padding:22px 0 8px;border-top:1px solid var(--border);display:grid;gap:14px}
+.home-footer-links{display:flex;flex-wrap:wrap;gap:10px 22px}
+.home-footer-links a{font-weight:600;padding:6px 0}
+.home-footer-copy{margin:0}
+.newsletter-form{margin-top:2px}
 
 /* ---------- v1.4.51 grouped menus: one specific button, options inside ----------
    Header Account menu + Manage/More menus (cards, rows, profile, vendor,
@@ -1933,9 +1934,7 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
 .toast-close{flex:none;min-width:36px;min-height:36px;cursor:pointer}
 @media(max-width:720px){.zq-toast{bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}}
 @media(min-width:901px){.header-action-label{display:inline!important;font-size:13px;line-height:1.2}.deliver-city{max-width:300px}#deliverCityText{max-width:210px;overflow:visible;text-overflow:clip}}
-.hero,.hero-inner{min-height:clamp(380px,52vh,520px)}
-@media(max-width:720px){.hero,.hero-inner{min-height:clamp(430px,62vh,560px)}}
-.hero-text p{text-wrap:balance}
+/* v1.4.76 hero full picture + writing restored (pre-v1.4.73 size) */
 .grid-two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .grid-empty{grid-template-columns:1fr}
 .empty-state{width:100%;text-align:center;padding:28px}

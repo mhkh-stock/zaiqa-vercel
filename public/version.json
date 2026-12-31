@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.75",
+  "version": "1.4.76",
   "buildDate": "2026-12-31",
   "notes": "Footer links removed everywhere (PC + phone); legal/help only in Profile, Login and About, copyright on About."
 }
