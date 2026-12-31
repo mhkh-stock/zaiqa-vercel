@@ -122,6 +122,11 @@ th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.4p
 .vendor .vbody{padding:13px 14px 15px}
 .vendor h3{margin:0 0 6px;font-size:17px}
 .vendor h3 a{color:var(--ink)}
+/* Whole card clickable (sample cards too): stretched link over card, heart stays above */
+.vendor{cursor:pointer}
+.vendor-card-link::after{content:"";position:absolute;inset:0;z-index:1}
+.vendor .heart-btn{position:relative;z-index:2}
+.vendor .off-badge{z-index:2}
 .vendor .vmeta{color:var(--muted);font-size:13.5px;margin:7px 0}
 .vendor .vdesc{font-size:14px;color:#3d4a38;margin:7px 0}
 .off-badge{position:absolute;top:10px;left:10px;background:var(--green);color:#fff;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;box-shadow:var(--shadow-sm)}

@@ -1477,7 +1477,7 @@ function vendorCard(v, priceText, dishLine){
   const saved = savedIds.has(v.id);
   const openLine = statusLine(v);
   return `<div class="vendor">${planBadge}<span aria-hidden="true">${vendorVisual(v,'vimg')}</span><div class="vbody">
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a class="vendor-card-link" href="#/vendor/${v.id}" aria-label="Open ${esc(v.name)}">${esc(v.name)}</a></h3>
     <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — select to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
     <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${v.is_sample?'':'<span class="badge halal">Rs 0 commission</span>'}${halalBadge(v)}</div>
     <p class="vmeta">${ratingsLine(v)}</p>
@@ -2489,7 +2489,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   else if(total < (v.min_order_pkr||0)) block=`<p><b>Minimum order PKR ${v.min_order_pkr}</b> — add PKR ${v.min_order_pkr-total} more to order.</p>`;
   const lineHtml=lines.map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartPageQty(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartPageQty(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartPageRemove(${m.id})">Remove</button></span></div>`).join('');
   paint(my, `<h1>Your cart</h1>${offlinePanel()}
-  <div class="panel"><h3><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
+  <div class="panel"><h3><a class="vendor-card-link" href="#/vendor/${v.id}" aria-label="Open ${esc(v.name)}">${esc(v.name)}</a></h3>
   <div class="cart-lines">${lineHtml}</div><div id="aiCartBox" class="ai-cart" aria-live="polite"></div>
   <p><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = PKR '+(total+fee):''}</b></p>
   ${block}
