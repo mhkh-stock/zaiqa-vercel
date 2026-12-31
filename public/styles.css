@@ -1996,3 +1996,92 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .order-cta-row{flex-direction:column}
  .order-cta-row .btn{width:100%;justify-content:center;text-align:center}
 }
+
+/* v1.4.86 phone all-sections button positions (PC untouched) */
+@media(max-width:720px){
+ /* every section: paired .btn in a panel stack full-width, never overlap/touch */
+ .panel p>.btn,.panel>p>.btn,.empty-state p>.btn,.signed-in-notice .btn{display:flex;width:100%;justify-content:center;text-align:center;margin:8px 0 0;white-space:normal;line-height:1.3}
+ .panel p>.btn:first-child{margin-top:0}
+ .panel form .btn{width:100%;justify-content:center;text-align:center}
+ /* home: hero actions, budget, chips, filters */
+ .hero-key-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%}
+ .hero-key-actions>*{min-width:0}
+ .hero-key-actions .btn,.hero-key-actions a{width:100%;justify-content:center;text-align:center;white-space:normal}
+ .budget-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .budget-form label{min-width:0}.budget-form input{width:100%}
+ .budget-form .btn{grid-column:1/-1;width:100%}
+ .active-chip{min-height:44px}
+ .ai-chips-row,.cat-row{scroll-padding-inline:12px}
+ /* cards/plans/footer */
+ .deal-row{flex-direction:column;align-items:stretch;gap:10px}
+ .deal-row .claim-btn{width:100%;justify-content:center;text-align:center}
+ .newsletter-row{align-items:stretch}
+ .newsletter-row button{min-width:118px}
+ .home-footer a,.site-footer a,footer a{display:inline-flex;align-items:center;min-height:44px;padding:6px 4px}
+ /* vendor/menu/cart */
+ .menu-head{flex-direction:column;align-items:stretch}
+ .menu-head .btn{width:100%;justify-content:center;text-align:center;white-space:normal}
+ .menu-item{align-items:flex-start}
+ .menu-item>.qty,.menu-item .qty{flex-wrap:wrap}
+ .cart-line{align-items:flex-start}
+ .cart-line .qty{width:100%;justify-content:flex-start;margin-top:8px}
+ .cart-line .qty .small{margin-inline-start:auto}
+ .gps-pin-row,.gps-profile-row{flex-direction:column;align-items:stretch}
+ .gps-pin-row .small,.gps-profile-row .small{width:100%;justify-content:center;text-align:center}
+ .gps-pin-note{min-width:0}
+ .rider-actions{flex-direction:column}
+ .rider-actions a,.rider-actions .no-phone{width:100%}
+ .gallery-fig{width:calc(50% - 4px)}
+ /* account/profile/pending */
+ .role-quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ .role-quick>*{min-width:0}
+ .role-quick .btn,.role-quick .manage-btn{width:100%;justify-content:center;text-align:center;white-space:normal}
+ .pending-topbar{flex-wrap:wrap}
+ .pending-top-actions{margin-inline-start:0;width:100%;justify-content:space-between}
+ .pending-top-actions .small{flex:1;justify-content:center}
+ .check-row{min-height:44px;align-items:flex-start;padding-block:6px}
+ /* dashboards: rows stack, actions own full row equal buttons */
+ .dash-row{flex-direction:column;align-items:stretch;gap:10px}
+ .dash-row-actions{display:flex;width:100%}
+ .dash-row-actions>*{flex:1 1 130px;min-width:0}
+ .dash-row-actions .small,.dash-row-actions .btn,.dash-row-actions .manage-btn{width:100%;justify-content:center;text-align:center;white-space:normal}
+ .action-row{display:flex;width:100%;margin-top:10px}
+ .action-row>*{flex:1 1 130px;min-width:0}
+ .action-row .small,.action-row .manage-btn{width:100%;justify-content:center;text-align:center;white-space:normal}
+ .stat-days{grid-template-columns:repeat(4,1fr)}
+ /* touch targets */
+ .toast-close{width:44px;height:44px;min-width:44px;min-height:44px}
+ .map-zoom button{width:44px;height:44px}
+ .search-clear{min-width:44px;min-height:44px}
+ .pw-toggle{min-height:44px;padding-inline:12px}
+ .heart-btn{width:44px;height:44px;flex:0 0 44px}
+}
+@media(max-width:400px){
+ .hero-key-actions{grid-template-columns:1fr}
+ .budget-form{grid-template-columns:1fr}
+ .role-quick{grid-template-columns:1fr}
+ .newsletter-row{flex-direction:column}
+ .newsletter-row button{width:100%}
+ .gallery-fig{width:100%}
+ .stat-days{grid-template-columns:repeat(2,1fr)}
+}
+@media(max-width:720px){
+ :root{--header-h:142px}
+ html{scroll-padding-top:150px}
+ .deliver-city{max-width:150px;overflow:hidden}
+ #deliverCityText{overflow:hidden;text-overflow:ellipsis;min-width:0}
+ .search-clear{flex:none}
+ .search-go{flex:none;padding-inline:14px}
+ .hero .cta-orange{width:100%;justify-content:center}
+ .filter-bar .filter-select{min-width:0;width:100%}
+ .grid-two{grid-template-columns:1fr}
+ .vendor .off-badge{pointer-events:none}
+ .map-overlay{grid-template-columns:minmax(0,1fr) auto}
+ .map-live{white-space:normal;text-align:right}
+ .hours-table td{white-space:normal}
+ .panel p>.btn:first-child{margin-top:8px}
+ .panel p>.btn:only-child{margin-top:0}
+ a.small{display:inline-flex;align-items:center;justify-content:center}
+ .cart-bar{max-height:52vh}
+}
+@media(max-width:400px){.deliver-city{max-width:128px}}
