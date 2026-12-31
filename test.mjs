@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.77'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.78'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.77',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.78',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -134,6 +134,17 @@ async function handlerTests(){
   check('v1415 category counts public only',r.data.counts.Desi===3&&r.data.counts.Karahi===1&&r.data.counts.BBQ===0&&r.data.total===4,r.data);
   r=await anon.req('GET','/api/categories?city=Lahore');
   check('v1415 category counts by city',r.data.counts.Karahi===1&&r.data.counts.Desi===0&&r.data.total===1,r.data);
+  // v1.4.78 search/location honesty
+  r=await anon.req('GET','/api/vendors?search=nihari');
+  check('v1478 search alias honoured not ignored',r.data.count===1&&r.data.query==='nihari',r.data);
+  r=await anon.req('GET','/api/vendors?category=desi');
+  check('v1478 category case-insensitive like city',r.data.count===3,r.data.count);
+  r=await anon.req('GET','/api/vendors?open_now=true');
+  check('v1478 open_now=true honoured',r.data.vendors.length>0&&r.data.vendors.every(v=>v.open_now),r.data.vendors.map(v=>v.slug));
+  r=await anon.req('GET','/api/vendors/');
+  check('v1478 trailing-slash API path same route',r.status===200&&r.data.count>=1,r.status);
+  r=await anon.req('GET','/api/locations');
+  check('v1478 public location counts exclude test/hidden',r.data.locations.find(l=>l.name==='Lahore').vendor_count===1,r.data.locations);
   r=await anon.req('GET','/api/vendors');
   check('public API hides subscription internals',real&&!('subscription_plan' in real)&&!('subscription_expires_at' in real));
   check('sample sorts after real',r.data.vendors[0].slug==='real-karahi');
@@ -1421,11 +1432,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.77',version.version==='1.4.77'&&pkg.version==='1.4.77');
+  check('version in sync 1.4.78',version.version==='1.4.78'&&pkg.version==='1.4.78');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.77"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.78"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -3279,6 +3290,9 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     check('v1477 sample ratings consistent + guest orders',app24.includes('!v.is_sample&&v.ratings.count')&&app24.includes('Guests have no order list here'));
     check('v1477 location full text',css24.includes('v1.4.77 location never truncates'));
   }
+
+  { const app25=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    check('v1478 budget finder full catalogue first',app25.includes('Always try the full catalogue first')&&!app25.includes('if(!pool.some(v=>!v.is_sample))')); }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 for(const f of failures)console.log('FAIL: '+f);

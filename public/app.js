@@ -559,8 +559,11 @@ window.budgetFind=async(e)=>{ e.preventDefault();
   let pool=(allVendorsCache&&allVendorsCache.length?allVendorsCache:vendorsCache)||[];
   // Pool on a city-filtered home is only that city; Budget Finder must
   // search all Pakistan, so fetch the full catalogue when cache is thin.
-  if(!pool.some(v=>!v.is_sample)){ try{ const j=await fetch('/api/vendors').then(r=>r.json());
-    const all=(j.vendors||[]).map(normalizeVendor); if(all.length){ pool=all; allVendorsCache=all; } }catch(err){} }
+  // Always try the full catalogue first: a city-filtered cache with
+  // one real place silently limited Budget Finder to that city.
+  // Offline/fetch failure keeps the cached pool (honest fallback).
+  try{ const j=await fetch('/api/vendors').then(r=>r.json());
+    const all=(j.vendors||[]).map(normalizeVendor); if(all.length){ pool=all; allVendorsCache=all; } }catch(err){}
   const priced=pool.filter(v=>v.price_from_pkr!=null&&Number(v.price_from_pkr)>0);
   const fits=priced.filter(v=>!v.is_sample&&Number(v.price_from_pkr)<=per&&Number(v.min_order_pkr||0)<=budget)
     .sort((a,b)=>Number(a.price_from_pkr)-Number(b.price_from_pkr)).slice(0,6);
