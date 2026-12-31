@@ -1982,3 +1982,17 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
 #deliverCityText{max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap}
 @media(max-width:720px){.deliver-city{max-width:190px}#deliverCityText{font-size:13px}}
 @media(max-width:380px){.deliver-city{max-width:168px;padding-inline:8px}#deliverCityText{font-size:12.5px}}
+
+/* v1.4.85 phone Orders buttons: never overlap, proper position */
+.order-row{padding:12px 0;border-bottom:1px solid var(--line);line-height:1.55;overflow-wrap:anywhere}
+.order-row:last-child{border-bottom:0}
+.order-row .action-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.order-row .action-row .small,.order-row .action-row .manage-btn{min-height:44px}
+.order-cta-row{display:flex;flex-wrap:wrap;gap:10px}
+@media(max-width:640px){
+ .order-row .action-row{width:100%}
+ .order-row .action-row>*{flex:1 1 140px}
+ .order-row .action-row .small,.order-row .action-row .manage-btn{width:100%;justify-content:center;text-align:center;white-space:normal}
+ .order-cta-row{flex-direction:column}
+ .order-cta-row .btn{width:100%;justify-content:center;text-align:center}
+}
