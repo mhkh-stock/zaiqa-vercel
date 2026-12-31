@@ -523,6 +523,44 @@ function halalBadge(v){
   if(v.halal_declared) return '<span class="badge">Halal — as listed by restaurant (not independently verified)</span>';
   return '<span class="badge warn">Halal status not verified</span>';
 }
+function trustPassportHtml(v){
+  const certs=(v.certificates||[]).filter(c=>c&&c.cert_type);
+  const rows=certs.length?certs.map(c=>`<li><b>${esc(c.cert_type)}</b> — approved by Zaiqa${c.issuing_authority?(' · '+esc(c.issuing_authority)):''}${c.expires_at?(' · expires '+esc(String(c.expires_at).slice(0,10))):''}${c.decided_at?(' · verified '+esc(String(c.decided_at).slice(0,10))):''}</li>`).join('')
+    :'<li>No approved food certificate on public record yet — document itself stays private when submitted.</li>';
+  return `<div class="trust-passport" aria-label="Trust Passport"><h3>🛡 Trust Passport</h3><ul>${rows}</ul>
+  <p><span class="badge halal">Rs 0 order commission</span> <span class="badge">Direct Price Promise</span></p>
+  <p class="muted">Zaiqa takes no cut from your order. Menu price should match the counter price — if it does not, report the listing and we will check the badge.</p></div>`;
+}
+function dishMeta(m){
+  const t=String((m.name||'')+' '+(m.description||'')).toLowerCase();
+  const servesMatch=t.match(/serves?\s*(\d+)(?:\s*[-–]\s*(\d+))?/)||t.match(/(\d+)\s*(?:logon|persons?|people)\s*(?:ke liye|for)?/);
+  const serves=servesMatch?Number(servesMatch[2]||servesMatch[1]):null;
+  const spice=/extra spicy|very spicy|tez mirchi/.test(t)?'Extra spicy':/spicy|mirchi|masala/.test(t)?'Spicy':/mild|kam mirchi/.test(t)?'Mild':null;
+  const bits=[];
+  if(serves) bits.push('Serves '+serves);
+  if(spice) bits.push(spice);
+  if(serves&&Number(m.price_pkr)>0) bits.push('≈ PKR '+Math.round(Number(m.price_pkr)/serves)+' per person');
+  return bits.length?('<br><span class="dish-meta">'+bits.map(esc).join(' · ')+'</span>'):'';
+}
+function budgetFinderHtml(list){
+  return `<section class="panel budget-finder" aria-label="Budget Dastarkhwan Finder"><h2>Budget Dastarkhwan Finder</h2>
+  <p class="muted">“Rs 1,500 mein 4 log” — enter budget and people. We show places whose dishes start within your per-person budget. Delivery fee is confirmed by the restaurant.</p>
+  <form class="budget-form" onsubmit="budgetFind(event)"><label>Budget (PKR)<input id="budgetAmt" type="number" min="100" step="50" value="1500" required></label>
+  <label>People<input id="budgetPeople" type="number" min="1" max="50" value="4" required></label>
+  <button class="btn" type="submit">Find my dastarkhwan</button></form><div id="budgetOut" aria-live="polite"></div></section>`;
+}
+window.budgetFind=(e)=>{ e.preventDefault();
+  const budget=Math.max(100,Number(document.getElementById('budgetAmt').value)||0);
+  const people=Math.min(50,Math.max(1,Number(document.getElementById('budgetPeople').value)||1));
+  const per=Math.floor(budget/people);
+  const pool=(allVendorsCache&&allVendorsCache.length?allVendorsCache:vendorsCache)||[];
+  const fits=pool.filter(v=>!v.is_sample&&v.price_from_pkr!=null&&Number(v.price_from_pkr)<=per&&Number(v.min_order_pkr||0)<=budget)
+    .sort((a,b)=>Number(a.price_from_pkr)-Number(b.price_from_pkr)).slice(0,6);
+  const out=document.getElementById('budgetOut');
+  out.innerHTML='<p><b>PKR '+per.toLocaleString()+' per person</b> for '+people+' people (PKR '+budget.toLocaleString()+' total).</p>'
+    +(fits.length?fits.map(v=>'<p><a href="#/vendor/'+v.id+'"><b>'+esc(v.name)+'</b></a> · '+esc(v.city||'')+' · dishes from PKR '+Number(v.price_from_pkr).toLocaleString()+' · estimated '+people+' × from-price = PKR '+(Number(v.price_from_pkr)*people).toLocaleString()+'</p>').join('')
+    :'<p class="muted">No listed place starts within that per-person budget yet. Try a higher budget or search all Pakistan.</p>');
+};
 function vendorVisual(v, cls){
   const photo=safeImgSrc(v.primary_image_url)||safeImgSrc(v.banner_url);
   if(photo) return imgTag(photo, cls||'vimg', v.name+' — restaurant photo');
@@ -945,17 +983,21 @@ function showToast(msg){
   t.innerHTML='<span>'+esc(msg)+'</span><button type="button" class="toast-close" aria-label="Dismiss message" onclick="dismissToast()">×</button>';
   t.classList.add('show'); toastShownAt=Date.now();
   if(toastTimer) clearTimeout(toastTimer);
-  toastTimer=setTimeout(dismissToast,6000);
+  toastTimer=setTimeout(dismissToast,4500); t.onmouseenter=()=>{if(toastTimer)clearTimeout(toastTimer)}; t.onmouseleave=()=>{toastTimer=setTimeout(dismissToast,1800)};
 }
 // Route change dismisses a stale toast, but not one just shown to
 // explain the navigation itself (e.g. Save -> Login).
-window.addEventListener('hashchange',()=>{ if(Date.now()-toastShownAt>1200) dismissToast(); });
+window.addEventListener('hashchange',()=>{ if(Date.now()-toastShownAt>300) dismissToast(); });
 const app=document.getElementById('app');
 // Render generation: a slow page must never paint over a newer one.
 // render() bumps renderSeq on every navigation; each async page checks
 // its token right before writing #app and bails if a newer render began.
 let renderSeq = 0;
-function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false); app.innerHTML = html; requestAnimationFrame(()=>{const t=document.querySelector('.dash-side button.active'); if(t&&window.innerWidth<=900)t.scrollIntoView({block:'nearest',inline:'center'});});
+function slimFooter(){ return `<footer class="slim-footer" aria-label="Help and legal"><nav><a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/delete-account.html">Account deletion</a></nav><p class="muted">© Zaiqa Pakistan by Muhammad Hashir · Rs 0 order commission</p></footer>`; }
+function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false);
+  const route=(location.hash.replace(/^#\//,'')||'').split(/[/?]/)[0];
+  const publicRoute=['vendor','offers','download','about','contact','privacy','terms','saved','track','cart'].includes(route);
+  app.innerHTML = html + (publicRoute?slimFooter():''); requestAnimationFrame(()=>{const t=document.querySelector('.dash-side button.active'); if(t&&window.innerWidth<=900)t.scrollIntoView({block:'nearest',inline:'center'});});
   const tab=app.querySelector('.dash-side button.active');
   if(tab) requestAnimationFrame(()=>tab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}));
   highlightFocusTarget(); }
@@ -976,7 +1018,7 @@ function highlightFocusTarget(retry){
 
 function setActiveNav(){
   const hash=(location.hash.replace(/^#\//,'')||'').split('/')[0];
-  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'login','register':'register','forgot-password':'profile','reset-password':'profile','saved':'saved','download':'download','cart':'cart','track':'track'};
+  const map={'':'home','vendor':'home','offers':'offers','manager':'manager','staff':'manager','admin':'manager','admin-setup':'manager','account':'profile','login':'login','register':'','forgot-password':'','reset-password':'','saved':'saved','download':'download','cart':'cart','track':'track'};
   const active=map[hash]||'';
   document.querySelectorAll('[data-bnav]').forEach(a=>{ const on=a.dataset.bnav===active; a.classList.toggle('active',on); if(on)a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current'); });
 }
@@ -988,7 +1030,7 @@ function setSeo(title, desc){
   const m=document.querySelector('meta[name="description"]');
   if(m && desc) m.setAttribute('content', desc);
 }
-const SEO_TITLES={'':'Zaiqa — Taste Pakistan | Restaurants, Karahi, BBQ & Sweets Directory',
+const SEO_TITLES={'':'Zaiqa Pakistan — Food Ordering & Restaurants by Muhammad Hashir',
 about:'About Zaiqa — Taste Pakistan',contact:'Contact — Zaiqa',privacy:'Privacy Policy — Zaiqa',
 terms:'Terms of Use — Zaiqa',saved:'Saved places — Zaiqa',offers:'Plans & pricing — Zaiqa',download:'Download Zaiqa Pakistan app for PC, Android & iPhone — by Muhammad Hashir',
 login:'Log in — Zaiqa',register:'Register — Zaiqa','forgot-password':'Forgot password — Zaiqa','reset-password':'Reset password — Zaiqa',account:'My account — Zaiqa',
@@ -1018,13 +1060,17 @@ function enhancePasswordFields(root){
       if(/confirm/i.test(inp.name||'')){ const form=inp.form; const first=form&&[...form.querySelectorAll('input')].find(x=>x!==inp&&/password/i.test(x.name||''));
         hint.textContent=!v?'Type the same password again.':(first&&v===first.value?'✓ Passwords match.':'Passwords do not match yet.'); return; }
       if(min){ const score=(v.length>=8)+(v.length>=12)+/[A-Z]/.test(v)+/[0-9]/.test(v)+/[^A-Za-z0-9]/.test(v); const label=!v?'':score<=2?'Weak':score<=3?'Fair':'Strong'; hint.textContent=v.length>=min?('✓ Length OK · Strength: '+label+' — longer + numbers/symbols is stronger.'):('Use at least '+min+' characters ('+v.length+'/'+min+') · Strength: '+(label||'—')); }
-      else hint.textContent='Tap Show to check what you typed.'; };
+      else hint.textContent='Select Show to check what you typed.'; };
     inp.addEventListener('input',update); update(); wrap.after(hint);
   });
 }
 new MutationObserver(()=>enhancePasswordFields(document)).observe(document.body,{childList:true,subtree:true});
+let lastRouteHash='';
 async function render(){
   const my = ++renderSeq;
+  const routeKey=(location.hash.replace(/^#\//,'')||'').split('?')[0];
+  if(routeKey!==lastRouteHash && !/[?&](order|review|dish|payment)=/.test(location.hash)) window.scrollTo({top:0,behavior:'instant'});
+  lastRouteHash=routeKey;
   // Clear the old page at once: without this, the previous page stays
   // visible while refreshMe() + the new page's fetches are still running
   // (seen as a stale-render flash when tapping Home from another page).
@@ -1145,7 +1191,7 @@ async function loadVendors(over){
   if(!r.ok) throw new Error(j.error||'Could not load restaurants. Check your connection and try again.');
   const list=(j.vendors||[]).map(normalizeVendor); if(!over) vendorsCache=list; return list;
 }
-window.aiExampleSearch=(q)=>{ state.q=q; const s=document.getElementById('topSearch'); if(s)s.value=q; syncSearchClear(); goHome(); };
+window.aiExampleSearch=(q)=>{ state.q=q; scrollToResults=true; const s=document.getElementById('topSearch'); if(s)s.value=q; syncSearchClear(); goHome(); };
 window.aiReorder=async(vendorId,itemsJson)=>{
   let items=[]; try{ items=JSON.parse(decodeURIComponent(itemsJson)); }catch(e){}
   if(!items.length) return;
@@ -1186,7 +1232,7 @@ function syncSearchUrl(){ persistSearchState();
 }
 function applySearchParams(qs){
   const p=new URLSearchParams(qs||'');
-  if(!qs){ /* plain #/: keep this tab's search/filters (persisted); Clear buttons are the explicit reset */ }
+  if(!qs){ state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null; persistSearchState(); }
   if(p.has('q')) state.q=(p.get('q')||'').slice(0,100);
   if(p.has('cat')) state.cat=(p.get('cat')||'').slice(0,60);
   if(p.has('city')&&prefs.location) state.city=(p.get('city')||'').slice(0,60);
@@ -1256,11 +1302,11 @@ function fmtKm(km){
   return Math.round(km)+' km';
 }
 function gpsErrorText(err){
-  if(!window.isSecureContext) return 'GPS needs a secure (https) connection. Choose your city manually below.';
-  if(!navigator.geolocation) return 'This browser does not support GPS. Choose your city manually below.';
-  if(err&&err.code===1) return 'Location permission was denied. You can allow it in your browser site settings, or choose your city manually below.';
-  if(err&&err.code===3) return 'GPS timed out — try again near a window/outdoors, or choose your city manually below.';
-  return 'Your location is unavailable right now. Choose your city manually below.';
+  if(!window.isSecureContext) return 'GPS needs a secure (https) connection. Choose your city from Location at the top.';
+  if(!navigator.geolocation) return 'This browser does not support GPS. Choose your city from Location at the top.';
+  if(err&&err.code===1) return 'Location permission was denied. You can allow it in your browser site settings, or choose your city from Location at the top.';
+  if(err&&err.code===3) return 'GPS timed out — try again near a window/outdoors, or choose your city from Location at the top.';
+  return 'Your location is unavailable right now. Choose your city from Location at the top.';
 }
 function requestGps(){
   return new Promise((resolve,reject)=>{
@@ -1353,7 +1399,7 @@ document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
 window.setCity=(city)=>{ if(!prefs.location){ state.city=''; return; }
   state.city=city||'';
   try{ if(state.city) localStorage.setItem('zaiqa-city',state.city); else localStorage.removeItem('zaiqa-city'); }catch(e){}
-  document.getElementById('deliverCityText').textContent = state.city||'All Pakistan';
+  document.getElementById('deliverCityText').textContent = state.city||'All Pakistan'; document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently '+(state.city||'All Pakistan'));
   const menu=document.getElementById('cityMenu'); if(menu) menu.hidden=true;
   document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false');
   goHome();
@@ -1364,7 +1410,7 @@ window.gpsChooseCity=async(btn)=>{
   try{
     if(!prefs.location){ prefs.location=true; savePrefs(); }
     const {near}=await useMyLocation(status);
-    if(!near){ if(status) status.textContent='GPS found, but no Zaiqa city has a map centre yet — choose your city manually below. Distance sorting will still use your GPS.'; state.sort='distance'; return; }
+    if(!near){ if(status) status.textContent='GPS found, but no Zaiqa city has a map centre yet — choose your city from Location at the top. Distance sorting will still use your GPS.'; state.sort='distance'; return; }
     state.sort='distance';
     showToast('Nearest Zaiqa city: '+near.name+' ('+fmtKm(near.km)+' away). Exact GPS stayed on this device.');
     setCity(near.name);
@@ -1385,8 +1431,8 @@ function vendorCard(v, priceText, dishLine){
   const openLine = statusLine(v);
   return `<div class="vendor">${planBadge}<a href="#/vendor/${v.id}" tabindex="-1" aria-hidden="true">${vendorVisual(v,'vimg')}</a><div class="vbody">
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><h3 style="margin:0"><a href="#/vendor/${v.id}">${esc(v.name)}</a></h3>
-    <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — tap to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
-    <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${halalBadge(v)}</div>
+    <button class="heart-btn${saved?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${saved?'Saved — select to remove':'Save this place'}" aria-pressed="${saved}" aria-label="${saved?'Remove':'Save'} ${esc(v.name)}">${saved?'♥':'♡'}</button></div>
+    <div><span class="badge">${esc(v.category)}</span><span class="badge">${esc(v.city)}</span>${v.delivery_enabled?'<span class="badge">Delivery</span>':''}${v.is_sample?'':'<span class="badge halal">Rs 0 commission</span>'}${halalBadge(v)}</div>
     <p class="vmeta">${ratingsLine(v)}</p>
     ${v._distanceKm!=null?`<p class="vmeta distance-line">◎ ${v._distanceApprox?'≈ ':''}${fmtKm(v._distanceKm)} away${v._distanceApprox?' (city centre)':''}</p>`:''}
     <p class="vmeta">${openLine}</p>
@@ -1399,9 +1445,9 @@ function vendorCard(v, priceText, dishLine){
 function dealCard(plan, price, days, tagline, description, cta, valueNote){
   const action=cta||{href:'#/register?role=manager',label:'Register restaurant'};
   return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
-    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="deal-value">PKR ${Math.round(Number(price)/Math.max(1,Number(days)||30)).toLocaleString()} per day · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month${valueNote?' · <b>'+esc(valueNote)+'</b>':''}</p><p class="muted">Listing public while plan is active, after certificate + payment approval. No commission on WhatsApp orders. ≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year.</p>
+    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="deal-value">PKR ${Math.round(Number(price)/Math.max(1,Number(days)||30)).toLocaleString()} per day · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month${valueNote?' · <b>'+esc(valueNote)+'</b>':''}</p><p class="muted">Listing public while plan is active, after certificate + payment approval. Zero commission on every order — restaurant keeps its customers. ≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year.</p>
     ${description?`<p>${esc(description)}</p>`:''}
-    <div class="deal-row"><span style="font-weight:700">${esc(plan)}</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
+    <div class="deal-row"><span class="zero-commission">Rs 0 order commission</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
 
 // ---- Installed-app detection (v1.4.41) --------------------------------
@@ -1464,16 +1510,16 @@ window.installZaiqa=async()=>{ if(applyInstalledState()){showToast('Zaiqa is alr
  if(deferredInstall){deferredInstall.prompt();const c=await deferredInstall.userChoice.catch(()=>null);deferredInstall=null;if(c&&c.outcome==='accepted')showToast('Installing Zaiqa…');else showToast('Install cancelled — you can install any time from Download / Install app.');return;}
  const ua=navigator.userAgent||''; const ios=/iphone|ipad|ipod/i.test(ua);
  showToast(ios?'iPhone/iPad: tap Share, then “Add to Home Screen”.':'Use your browser menu: “Install Zaiqa” / “Add to Home Screen” / “Install app”.'); location.hash='#/download'; };
-function downloadPanel(onDownloadPage){return `<div class="panel" data-download-panel><h3>Download / Install Zaiqa</h3>
+function downloadPanel(onDownloadPage){return `<div class="panel" data-download-panel><h2>Download / Install Zaiqa</h2>
 <p class="muted">Install Zaiqa Pakistan as an app on <b>PC / Windows / Mac</b>, <b>Android</b> or <b>iPhone</b>. It is a free web app (PWA) from this website — no app-store account needed, and updates arrive here automatically.</p>
 <p><button class="btn" type="button" data-install-btn data-download-cta onclick="installZaiqa()">⬇ Install Zaiqa app</button>${onDownloadPage?'':' <a class="btn" href="#/download" data-download-cta style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">How to install</a>'}</p>
 <p class="muted" style="font-size:13px">PC/Chrome/Edge: install icon in the address bar or menu → Install Zaiqa. Android Chrome: menu → Install app / Add to Home screen. iPhone Safari: Share → Add to Home Screen.</p></div>`;}
 function renderDownload(){paint(renderSeq,`<div class="narrow-page"><h1 data-download-panel>Download Zaiqa Pakistan</h1>${offlinePanel()}
 <div class="panel" data-installed-panel><h1 style="margin-top:0">Zaiqa is already installed ✓</h1><p class="muted">The Zaiqa app is on this device, so there is nothing to download. Open it from your home screen, desktop or start menu — updates arrive automatically.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>
 ${downloadPanel(true)}
-<div class="panel" data-download-panel><h3>PC / Windows / Mac</h3><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
-<div class="panel" data-download-panel><h3>Android</h3><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
-<div class="panel" data-download-panel><h3>iPhone / iPad</h3><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
+<div class="panel" data-download-panel><h2>PC / Windows / Mac</h2><p>Open this site in Chrome or Edge, click the <b>install icon</b> in the address bar (or menu → <b>Install Zaiqa</b> / Apps → Install this site as an app). Zaiqa then opens in its own window with a desktop/start-menu icon.</p></div>
+<div class="panel" data-download-panel><h2>Android</h2><p>Open in Chrome, tap <b>Install Zaiqa app</b> above, or menu ⋮ → <b>Install app</b> / Add to Home screen.</p></div>
+<div class="panel" data-download-panel><h2>iPhone / iPad</h2><p>Open in Safari, tap <b>Share</b>, then <b>Add to Home Screen</b>. Apple does not allow a one-tap install button on websites, so this is the real iPhone way.</p></div>
 <p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p></div>`);
   refreshInstalledState('download-route');}
 let homeSeq=0;
@@ -1563,7 +1609,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   const catCountOf=c=>{ if(state.q){ const base=shown; return c===''?base.length:base.filter(({v})=>v.category===c).length; } return c===''?Number(cats.total):Number(catCounts[c]); };
   const catList=['', ...(cats.categories||[])].filter(c=>
     !catCounts || c==='' || c===state.cat || catCountOf(c)>0);
-  const catRow = catList.map(c=>{
+  const realCats=catList.filter(c=>c!==''); const catRow = realCats.length<3?'':catList.map(c=>{
     const photo=CAT_PHOTOS[c]||CAT_PHOTOS['All'];
     const n=catCounts?catCountOf(c):null;
     const countHtml=n===null?'':`<span class="cat-count">${n} place${n===1?'':'s'}</span>`;
@@ -1571,7 +1617,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     return `<button type="button" class="cat-item${state.cat===c?' active':''}" aria-pressed="${state.cat===c}" aria-label="${esc(aria)}" onclick="setCategory(decodeURIComponent('${encArg(c)}'))"><img class="cat-img" src="${esc(photo)}" alt="" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'"><span>${c===''?'All':esc(c)}</span>${countHtml}</button>`;
   }).join('');
   // Plans & pricing is public (#/offers); home only links to it.
-  const aiPanel=aiHome&&aiHome.recommendations&&aiHome.recommendations.length?`
+  const aiPanel=aiHome&&aiHome.recommendations&&aiHome.recommendations.length&&shown.length>3?`
   <section class="ai-panel" aria-label="Zaiqa AI recommendations">
     <div class="ai-head"><div><h2>✦ ${esc(aiHome.heading||'For you')}</h2>
     <p class="muted">${esc(aiHome.explanation||'')}</p></div>
@@ -1585,7 +1631,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   </section>`:'';
   const aiChips=!state.q?`<div class="ai-chips" aria-label="Smart search examples">
     <span class="ai-chips-label">Try smart search</span>
-    <div class="ai-chips-row">${['sasta chicken karahi','halal biryani under 800','sabzi under 500','meetha qareeb','nashta open now'].map(q=>`<button class="small ghost ai-example-chip" type="button" onclick="aiExampleSearch(decodeURIComponent('${encArg(q)}'))">${esc(q)}</button>`).join('')}</div>
+    <div class="ai-chips-row">${['sasta chicken karahi','biryani under 800','sabzi under 500','meetha qareeb','nashta open now'].map(q=>`<button class="small ghost ai-example-chip" type="button" onclick="aiExampleSearch(decodeURIComponent('${encArg(q)}'))">${esc(q)}</button>`).join('')}</div>
   </div>`:'';
   const aiIntent=state.q&&aiSearchInfo&&aiSearchInfo.intent?`<div class="ai-intent" role="status">
     <b>✦ Smart search</b> understood: ${aiSearchInfo.intent.understood.length?aiSearchInfo.intent.understood.map(x=>`<span class="ai-chip">${esc(x)}</span>`).join(' '):'your words'}
@@ -1593,9 +1639,8 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     ${aiSearchInfo.exact_match?'':shown.length?'<span class="muted">No exact match — closest places shown.</span>':'<span class="muted">No places to show for this yet — try removing price words, clear the search, or search all Pakistan.</span>'}
   </div>`:'';
   paint(my, `
-  ${aiPanel}${aiChips}${aiIntent}
-  <div class="section-head"><h2>Categories</h2></div>
-  <div class="cat-row">${catRow}</div>
+  ${aiPanel}${aiChips}${aiIntent}${!state.q?budgetFinderHtml(shown):''}
+  ${catRow?`<div class="section-head"><h2>Categories</h2></div><div class="cat-row">${catRow}</div>`:''}
   ${fastCards.length?`<div class="section-head"><h2>Delivery available</h2><span class="muted">${fast.length} with delivery</span></div><div class="hscroll">${fastCards.join('')}</div>`:''}
   <div class="section-head vendors-head" id="vendorsGrid"><div class="vendors-title-row"><h2>Restaurants</h2><span class="muted" id="resultCount" role="status">Showing ${shown.length} of ${list.length} place${list.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):' across Pakistan'}${state.q&&aiSearchInfo&&!aiSearchInfo.exact_match&&shown.length?' · closest matches, not exact':''}${hasFilters?' · filters on':''}</span></div>
     <div class="filter-bar">${state.q?'<button class="small ghost filter-btn" type="button" title="Remove only the search text; city and filters stay" onclick="clearSearch()">Clear search</button>':''}${hasFilters?'<button class="small ghost filter-btn" type="button" title="Remove category, open-now and sort; your city stays" onclick="clearFilters()">Clear filters</button>':''}<button class="small${state.openOnly?'':' ghost'} filter-btn" type="button" aria-pressed="${state.openOnly}" onclick="toggleOpenOnly()">${state.openOnly?'● Open now only':'Open now only'}</button>
@@ -1608,7 +1653,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     </select></div></div>
   ${(state.q||state.cat||state.openOnly||state.sort||state.city)?`<div class="active-chips" aria-label="Active search and filters">${state.q?`<button type="button" class="active-chip" onclick="clearSearch()">Search: ${esc(state.q)} ×</button>`:''}${state.cat?`<button type="button" class="active-chip" onclick="clearOneFilter('cat')">${esc(state.cat)} ×</button>`:''}${state.openOnly?`<button type="button" class="active-chip" onclick="clearOneFilter('open')">Open now ×</button>`:''}${state.sort?`<button type="button" class="active-chip" onclick="clearOneFilter('sort')">Sort: ${esc({rating:'Top rated',reviews:'Most reviewed',name:'Name A–Z',distance:'Nearest (GPS)'}[state.sort]||state.sort)} ×</button>`:''}${state.city?`<button type="button" class="active-chip" onclick="clearOneFilter('city')">${esc(state.city)} ×</button>`:''}</div>`:''}
   ${crossCity}
-  <div class="grid${cards.length===1?' grid-single':''}">${cards.length?cards.join(''):`<div class="panel empty-state"><h3>No restaurants match yet</h3><p class="muted">Nothing matches${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} with these filters. Try one step wider — or use the filter bar above to widen the results:</p><p>${state.q?'<button class="btn" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="btn" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.q&&hasFilters?'<button class="btn" type="button" onclick="clearSearchAndFilters()">Clear search + filters</button> ':''}${state.city?'<button class="btn" type="button" onclick="clearOneFilter(\'city\')">Search all Pakistan</button>':'<a class="btn" href="#/offers">Own a restaurant? List it</a>'}</p></div>`}</div>
+  <div class="grid${cards.length===1?' grid-single':cards.length===0?' grid-empty':cards.length===2?' grid-two':''}">${cards.length?cards.join(''):`<div class="panel empty-state"><h3>No restaurants match yet</h3><p class="muted">Nothing matches${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} with these filters. Try one step wider — or use the filter bar above to widen the results:</p><p>${state.q?'<button class="btn" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="btn" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.q&&hasFilters?'<button class="btn" type="button" onclick="clearSearchAndFilters()">Clear search + filters</button> ':''}${state.city?'<button class="btn" type="button" onclick="clearOneFilter(\'city\')">Search all Pakistan</button>':'<a class="btn" href="#/offers">Own a restaurant? List it</a>'}</p></div>`}</div>
   ${homeFooter()}
 `);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
@@ -1630,7 +1675,7 @@ window.toggleSave=async(id, ev)=>{
   if(ev) ev.preventDefault();
   // Clear message, not a silent bounce: say why login is needed. The
   // toast survives the hash change, so it is readable on Login too.
-  if(!me){ try{sessionStorage.setItem('zaiqa-after-login',location.hash||'#/');}catch(e){} showToast('Log in as a customer to save places — free customer account — log in and you will come back here.'); location.hash='#/login'; return; }
+  if(!me){ try{sessionStorage.setItem('zaiqa-after-login',location.hash||'#/');}catch(e){} showToast('Log in to save this restaurant — we will bring you back here.'); location.hash='#/login'; return; }
   if(me.role!=='customer'){
     const role=me.role==='owner'?'admin':me.role;
     showToast('You are signed in as '+role+' — saving places is for customer accounts. Sign out and log in as a customer to save.');
@@ -1644,7 +1689,7 @@ window.toggleSave=async(id, ev)=>{
     document.querySelectorAll('[data-save-id="'+id+'"]').forEach(b=>{
       b.classList.toggle('saved',on); b.textContent=on?'♥':'♡';
       b.setAttribute('aria-pressed',String(on));
-      b.title=on?'Saved — tap to remove':'Save this place'; });
+      b.title=on?'Saved — select to remove':'Save this place'; });
     showToast(saveRes&&saveRes.queued?saveRes.note:(on?'Saved to your places ♥':'Removed from saved places'));
     if((location.hash.replace(/^#\//,'')||'')==='saved') render();
   }catch(e){ showToast(e.message); }
@@ -1700,7 +1745,7 @@ function renderCartBar(){
   const cartItems=(window.__menu||[]).filter(m=>cart[m.id]).map(m=>`<div class="cart-line"><span><b>${esc(m.name)}</b><br><span class="muted">PKR ${m.price_pkr} each · PKR ${m.price_pkr*cart[m.id]}</span></span><span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" onclick="cartAdd(${m.id},-1)">−</button><b>${cart[m.id]}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button><button class="small ghost" type="button" onclick="cartRemove(${m.id})">Remove</button></span></div>`).join('');
   bar.innerHTML=`<div style="flex:1;min-width:260px"><b>${n} item${n>1?'s':''} · Items PKR ${total}${fee?' + delivery PKR '+fee+' = <b>PKR '+(total+fee)+'</b>':''}</b>
   <div class="cart-lines">${cartItems}</div><div id="aiCartBox" class="ai-cart" aria-live="polite"></div>
-  ${block?'':`<br><span class="muted">You\'ll finish your order with the restaurant on WhatsApp and pay them directly.</span>`}
+  ${block?'':`<br><span class="muted">WhatsApp ticket: this same order is recorded in the restaurant dashboard. Zaiqa commission: Rs 0 — pay the restaurant directly on WhatsApp confirmation.</span>`}
   ${block}
   ${block?'':`<div style="display:grid;gap:6px;margin-top:8px">
     <label for="ordName">Your name</label><input id="ordName" placeholder="Your name" autocomplete="name" value="${esc(prev.ordName||'')}">
@@ -1865,13 +1910,13 @@ window.shareVendor=async(id)=>{ const url=location.origin+'/#/vendor/'+id;
   try{ await navigator.clipboard.writeText(url); showToast('Link copied — paste it anywhere to share this place.'); }
   catch(e){ await openFormModal('Copy this link', [{key:'url', label:'Link', type:'text', value:url}], 'Done'); } };
 async function renderSaved(my){ my = my ?? ++renderSeq;
-  if(!me){ app.innerHTML='<h1>Saved places</h1><div class="panel"><p>Saved places are your favourite restaurants — tap ♡ on any restaurant and it stays here for quick reordering, with offers from saved places in your notifications.</p><p>Please <a href="#/login">log in</a> as a customer to save places — they stay private in your account.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Browse restaurants</a></p></div>'; return; }
+  if(!me){ app.innerHTML='<h1>Saved places</h1><div class="panel"><p>Saved places are your favourite restaurants — select the heart (♡) on any restaurant and it stays here for quick reordering, with offers from saved places in your notifications.</p><p>Please <a href="#/login">log in</a> as a customer to save places — they stay private in your account.</p><p><a class="btn" href="#/login">Login</a> <a class="btn" href="#/" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)">Browse restaurants</a></p></div>'; return; }
   if(me.role!=='customer'){ app.innerHTML=wrongRolePanel('Saved places'); return; }
   const j=await api('GET','/api/saved');
   const list=(j.vendors||[]).map(normalizeVendor);
   const details=list.map(v=>({priceText:v.price_from_pkr==null?'Prices on menu page':('PKR '+v.price_from_pkr+(v.price_to_pkr&&v.price_to_pkr!==v.price_from_pkr?(' – '+v.price_to_pkr):''))}));
-  paint(my, `<h1>Saved places</h1>${offlinePanel()}`+`<p class="muted">Your favourite restaurants — tap the heart again on any card to remove it.</p>
-  <div class="grid">${list.length?list.map((v,i)=>vendorCard(v, details[i].priceText, '')).join(''):'<div class="panel empty-state"><h3>Nothing saved yet</h3><p class="muted">Tap ♡ on any restaurant and it will stay here for quick reordering and saved-place offers.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>'}</div>`);
+  paint(my, `<h1>Saved places</h1>${offlinePanel()}`+`<p class="muted">Your favourite restaurants — select the heart again on any card to remove it.</p>
+  <div class="grid">${list.length?list.map((v,i)=>vendorCard(v, details[i].priceText, '')).join(''):'<div class="panel empty-state"><h3>Nothing saved yet</h3><p class="muted">Select the heart (♡) on any restaurant and it will stay here for quick reordering and saved-place offers.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>'}</div>`);
 }
 window.unsubscribe=async(e)=>{ e.preventDefault();
   const vals=await openFormModal('Unsubscribe from Zaiqa emails', [{key:'email', label:'Email to unsubscribe — we email a confirmation link to that address first, so nobody can unsubscribe someone else', type:'text', required:true, placeholder:'you@example.com'}], 'Email me the link');
@@ -1965,7 +2010,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   paint(my, `
   ${cartElsewhere?`<div class="panel" role="status"><b>Your cart is from ${esc(cartVendorName||'another restaurant')}.</b> <span class="muted">It is kept as-is. Adding a dish here will ask before clearing it.</span> <a class="btn" href="#/cart">View cart</a> <button class="small ghost" type="button" onclick="cartSwitchClear(${v.id})">Clear it and order here</button></div>`:''}
   <p class="vendor-back-row"><a class="small ghost vendor-back" href="#/">← Back to restaurants</a></p>
-  <div class="panel vendor-map-panel"><h3>Location &amp; map</h3>  <div class="map-wrap map-center" aria-label="Map centred on ${esc(v.name)}">
+  <h1 class="sr-only">${esc(v.name)} — ${esc(v.category||'Food')} in ${esc(v.city||'Pakistan')}</h1><div class="panel vendor-map-panel"><h2>Location &amp; map</h2>  <div class="map-wrap map-center" aria-label="Map centred on ${esc(v.name)}">
     <div class="map-tiles" aria-hidden="true"></div>
     <div class="map-loading" role="status" aria-live="polite"><span class="spinner" aria-hidden="true"></span> Loading map…</div>
     <div class="map-fallback" role="status" hidden>
@@ -1984,18 +2029,19 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>
   ${v.is_sample?'<p class="muted" style="text-align:center">Map shows the sample city area only — not a real restaurant location.</p>':!hasRealAddress?'<p class="muted" style="text-align:center">Map is centred on the listed area — exact address not listed yet.</p>':''}
   <div class="vendor-map-actions"><a class="btn" href="${esc(mapOpenUrl)}" target="_blank" rel="noopener">📍 Open in OpenStreetMap</a><button class="btn ghost-btn" type="button" onclick="gpsRouteMap(this)">◎ Route from my location</button></div>
-  <p class="muted gps-route-note" aria-live="polite">GPS only on tap. The map itself is served by Zaiqa — no outside map connection needed.</p>
+  <p class="muted gps-route-note" aria-live="polite">Location is used only when you select Route. The map itself is served by Zaiqa — no outside map connection needed.</p>
 </div>
   <div class="sheet-card">
     <div class="sheet-head">
       ${vendorVisual(v,'sheet-thumb')}
-      <div><h1>${esc(v.name)}</h1>
+      <div><h2 class="vendor-title">${esc(v.name)}</h2>
       <p class="muted" style="margin:4px 0 0">${ratingsLine(v)} · ${esc(v.category)} · ${esc(v.city)}</p></div>
-      <button class="heart-btn${savedIds.has(v.id)?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${savedIds.has(v.id)?'Saved — tap to remove':'Save this place'}" aria-pressed="${savedIds.has(v.id)}" aria-label="${savedIds.has(v.id)?'Remove':'Save'} ${esc(v.name)}" style="margin-left:auto">${savedIds.has(v.id)?'♥':'♡'}</button>
+      <button class="heart-btn${savedIds.has(v.id)?' saved':''}" type="button" data-save-id="${v.id}" onclick="toggleSave(${v.id}, event)" title="${savedIds.has(v.id)?'Saved — select to remove':'Save this place'}" aria-pressed="${savedIds.has(v.id)}" aria-label="${savedIds.has(v.id)?'Remove':'Save'} ${esc(v.name)}" style="margin-left:auto">${savedIds.has(v.id)?'♥':'♡'}</button>
     </div>
     <p style="margin:14px 0 4px">${esc(v.description||'')}</p>
-    <p class="muted">${esc(v.address||'')} ${v.area?('· '+esc(v.area)):''}</p>
+    <p class="muted">${[v.address,v.area,v.city].filter(Boolean).map(esc).join(' · ')}</p>
     <p>${v.is_sample?'<span class="badge">Sample — not a real restaurant</span>':''}${halalBadge(v)} ${v.certificates&&v.certificates.length?v.certificates.map(c=>`<span class="badge halal">✓ ${esc(c.cert_type)} — certificate approved by Zaiqa</span>`).join(' '):''}</p>
+    ${trustPassportHtml(v)}
     <p class="muted">${v.is_sample?'Ordering is off for sample listings.':v.delivery_enabled?('Accepts: '+esc(v.payment_methods||'Cash on Delivery')):'Payment: pay at the restaurant (dine-in / takeaway).'}</p>
     <div class="rider-actions">
       ${v.delivery_phone?`<a class="call" href="tel:${esc(v.delivery_phone.replace(/[\s-]/g,''))}">☎ ${esc(v.delivery_phone)}</a>`:`<span class="msg no-phone" aria-disabled="true" title="This restaurant has not listed a phone number">No phone listed</span>`}
@@ -2015,7 +2061,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   </div>`:''}
   <div class="panel"><div class="menu-head"><h3>Menu</h3>${v.is_sample?'<button class="btn whatsapp-btn" type="button" disabled title="Sample listing — ordering is off">💬 WhatsApp order off — sample</button>':v.delivery_enabled&&v.open_now&&v.delivery_phone?'<button class="btn whatsapp-btn" type="button" onclick="directWhatsAppOrder()">💬 Direct WhatsApp order</button>':'<button class="btn whatsapp-btn" type="button" disabled>'+(!v.open_now?(vendorStatus(v).kind==='unknown'?'💬 WhatsApp order — hours not set':'💬 WhatsApp order — closed now'):!v.delivery_enabled?'💬 WhatsApp order — no delivery':'💬 WhatsApp number not listed')+'</button>'}</div>
   <p class="muted">${v.menu_not_saved?'This menu was not saved on this device yet — connect once to save it for offline.':v.is_sample?'Sample menu — ordering is off.':v.delivery_enabled?('Tap Direct WhatsApp order on a dish, fill your details, then send. Pay the restaurant directly ('+esc(v.payment_methods||'Cash on Delivery')+').'):'Dine-in / takeaway — pay at the restaurant.'}</p>
-  ${v.menu.length?v.menu.map(m=>`<div class="menu-item" data-focus="dish-${m.id}"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span></span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Preview only</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>${v.delivery_enabled&&v.open_now&&v.delivery_phone?`<button class="small whatsapp-btn" type="button" onclick="directWhatsAppOrder(${m.id})">💬 WhatsApp order</button>`:''}`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
+  ${v.menu.length?v.menu.map(m=>`<div class="menu-item" data-focus="dish-${m.id}"><span class="menu-main">${m.image_url?imgTag(m.image_url,'menu-thumb',m.name):`<span class="menu-thumb menu-thumb-fallback" aria-hidden="true">${esc((m.category||v.category||'Z').trim()[0]||'Z')}</span>`}<span><b>${esc(m.name)}</b><br><span class="muted">${esc(m.description||'')}</span>${dishMeta(m)}</span></span><span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="price">PKR ${m.price_pkr}</span> ${v.is_sample?'<span class="muted">Preview only</span>':m.available?`<span class="qty"><button class="qty-btn" type="button" aria-label="Remove one ${esc(m.name)}" ${(cart[m.id]||0)?'':'disabled'} onclick="cartAdd(${m.id},-1)">−</button><b id="qty-${m.id}">${cart[m.id]||0}</b><button class="qty-btn" type="button" aria-label="Add one ${esc(m.name)}" onclick="cartAdd(${m.id},1)">+</button></span>${v.delivery_enabled&&v.open_now&&v.delivery_phone?`<button class="small whatsapp-btn" type="button" onclick="directWhatsAppOrder(${m.id})">💬 WhatsApp order</button>`:''}`:'<span class="muted">unavailable</span>'}</span></div>`).join(''):'<p class="muted">Menu coming soon.</p>'}</div>
   <div class="cart-bar" id="cartBar" hidden></div>
   ${v.gallery.length?`<div class="panel"><h3>Photos</h3><div class="gallery-row">${v.gallery.map((g,i)=>`<figure class="gallery-fig">${imgTag(g.url,'',g.caption||(v.name+' photo '+(i+1)))}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div></div>`:''}
   <div class="panel"><h3>Reviews${v.ratings.count?(' ('+v.ratings.count+')'):''}</h3>${v.reviews.length&&v.ratings.count>v.reviews.length?`<p class="muted">Showing the latest ${v.reviews.length} of ${reviewCountText(v.ratings.count)}.</p>`:''}${v.reviews.length?v.reviews.map(r=>`<div data-focus="review-${r.id}" style="border-bottom:1px solid var(--line);padding:10px 0"><b>${esc(r.customer_name)}</b>${r.verified_order?' <span class="badge">Verified order</span>':''} · ${stars(r.overall)} <p>${esc(r.comment)}</p>${r.photo_url?`<p>${imgTag(r.photo_url,'review-photo','Customer review photo')}</p>`:''}${r.manager_reply?`<p class="muted">↩ Restaurant reply: ${esc(r.manager_reply)}</p>`:''}${r.admin_reply?`<p class="muted">↩ Zaiqa reply: ${esc(r.admin_reply)}</p>`:''}<button class="small ghost" onclick="flagReview(${r.id})">Report review</button></div>`).join(''):(v.is_sample?'<p class="muted">No reviews — reviews are off for sample listings.</p>':'<p class="muted">No reviews yet. Reviews come from customers after a delivered order from this restaurant.</p>')}
@@ -2143,9 +2189,9 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
     :me.role==='customer'?{href:'#/register?role=manager',label:'Register restaurant'}
     :{href:roleHomeHash(me),label:roleHomeLabel(me)};
   paint(my, `<h1>Plans &amp; pricing</h1>${offlinePanel()}
-  <p class="muted">Live prices for restaurants${offOnline?'':' — offline, showing the saved copy from this device'}. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
+  <p class="zero-commission-banner"><b>Restaurant ka apna order — bina commission cut, poora bharosa.</b> Flat plan only, Rs 0 per order, your regulars stay yours.</p><p class="muted">Live prices for restaurants${offOnline?'':' — offline, showing the saved copy from this device'}. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
   <div class="panel owner-landing"><h3>For restaurant owners — start in order</h3><ol class="owner-checklist"><li>Register with authentic food certificate</li><li>Admin approval (at most 2 working days)</li><li>Add restaurant + menu + hours</li><li>Choose plan below &amp; pay</li><li>Admin approves → public listing + WhatsApp orders</li></ol></div>
-  <div class="deals-row">${Object.entries(plans).map(([n,pl])=>{const perDay=pl.price/Math.max(1,pl.days);const best=Math.min(...Object.values(plans).map(x=>x.price/Math.max(1,x.days)));return dealCard(n,pl.price,pl.days,dealTaglines[n]||n,pl.description,cta,perDay===best?'Best value per day':'');}).join('')}</div>
+  <div class="deals-row">${Object.entries(plans).map(([n,pl])=>{const perDay=pl.price/Math.max(1,pl.days);const best=Math.min(...Object.values(plans).map(x=>x.price/Math.max(1,x.days)));const planFeatures={Basic:'Listing + direct WhatsApp orders · Trust Passport · Rs 0 commission',Premium:'Everything in Basic · longer 90-day plan · listed above Basic in directory',Featured:'Everything in Premium · top spot in directory'}; return dealCard(n,pl.price,pl.days,dealTaglines[n]||n,(pl.description?pl.description+' · ':'')+(planFeatures[n]||''),cta,n==='Premium'?'Most popular':(perDay<best?'':'Same per-day price — longer plan, fewer renewals'));}).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
     <li><b>1 · Register + food certificate</b><span>“I own a restaurant”: name, email, password, plus your authentic food certificate (type, number, issuing authority, expiry and file) + emailed code. Then add your restaurant.</span></li>
@@ -2351,7 +2397,7 @@ function renderTrack(){
   const snapT=offSnapshot(); const privT=offPrivateData();
   const lastOrders=privT&&privT.orders&&Array.isArray(privT.orders.orders)?privT.orders.orders.slice(0,5):[];
   const trackSnap=!offOnline?`<div class="panel"><h3>Last saved order status</h3>${snapT.track?`<p><b>${esc(snapT.track.reference||'')}</b> — ${esc(snapT.track.vendor_name||'')} — <b>${esc(statusLabel(snapT.track))}</b></p>`:''}${lastOrders.length?lastOrders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No saved orders on this device yet.</p>'}<p class="muted">Last updated: ${esc(offStamp((privT&&privT.at)||snapT.track_at||snapT.at||0))}. ${esc(offStaleNote((privT&&privT.at)||snapT.at||0))} Live tracking needs internet.</p></div>`:'';
-  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Use the order reference (like ZQ-12) and private tracking code shown right after you ordered — they are also in Profile → My orders if you were signed in. no phone number or personal details are asked or shown here, only the status; full private details in Profile → My orders. Lost the code? Log in and open My orders, or contact the restaurant on WhatsApp.</p>
+  app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Use the order reference (like ZQ-12) and private tracking code shown right after you ordered — they are also in Profile → My orders if you were signed in. No phone number or personal details are asked or shown here, only the status; full private details in Profile → My orders. Lost the code? Log in and open My orders, or contact the restaurant on WhatsApp.</p>
   <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" required autocomplete="off">
   <label>Tracking code</label><input name="tracking_code" required autocomplete="off">
   <button class="btn" style="margin-top:10px">Check status</button><span id="trackMsg" class="muted"></span></form><div id="trackOut"></div></div>`;
@@ -2377,7 +2423,7 @@ window.doDeleteAccount=async(e)=>{ e.preventDefault(); const f=e.target; const b
 // Full legal pages also live as standalone URLs for app stores:
 // /privacy.html, /terms.html, /delete-account.html (same date/content).
 function renderPrivacy(){ renderStatic('Privacy Policy',`
-<p class="muted">Last updated: 2026-12-30 · Full page: <a href="/privacy.html">privacy.html</a></p>
+<p class="muted">Last updated: 30 December 2026 · Full page: <a href="/privacy.html">privacy.html</a></p>
 <p>Zaiqa does not sell your personal data and has no advertising or third-party analytics trackers.</p>
 <p>Zaiqa is operated by <b>Muhammad Hashir</b>, Pakistan. Privacy/support: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> or the <a href="#/contact">Contact form</a> (we aim to reply within 7 days).</p>
 <h3>What we collect and why</h3>
@@ -2401,7 +2447,7 @@ function renderPrivacy(){ renderStatic('Privacy Policy',`
 <h3>Your rights</h3>
 <p>Ask us to access, correct, export or delete your data, or to stop newsletter emails, by emailing mhkh3200@gmail.com; we may verify it is you first. Zaiqa is not directed at children. Sample listings are examples, not real restaurants, and cannot take orders.</p>`); }
 function renderTerms(){ renderStatic('Terms of Use',`
-<p class="muted">Last updated: 2026-12-29 · Full page: <a href="/terms.html">terms.html</a></p>
+<p class="muted">Last updated: 29 December 2026 · Full page: <a href="/terms.html">terms.html</a></p>
 <p>By using Zaiqa you agree to these terms and the <a href="#/privacy">Privacy Policy</a>.</p>
 <p>Zaiqa is operated by <b>Muhammad Hashir</b>, Pakistan. Support: <a href="mailto:mhkh3200@gmail.com">mhkh3200@gmail.com</a> or the <a href="#/contact">Contact form</a>. These terms are governed by the laws of Pakistan.</p>
 <h3>Directory and sample listings</h3>
@@ -2564,7 +2610,7 @@ window.doReset=async(e)=>{ e.preventDefault(); const f=e.target,btn=f.querySelec
   finally{ btn.disabled=false; } };
 async function renderRegister(){ const health=await fetch('/api/health').then(r=>r.json()).catch(()=>({})); const paused=health.email_codes_available===false; const wantManager=/[?&]role=manager/.test(location.hash);
   app.innerHTML=`<div class="auth-page"><h1>Register</h1>${offlinePanel()}${signedInNotice()}${offOnline?'':'<p class="err">📴 Register needs internet and an emailed code. Guests can browse saved restaurants, menus and plans offline meanwhile.</p>'}
-  <div class="panel"><h3>Who are you?</h3>
+  <div class="panel"><p class="muted"><b>Step 1</b> Account · <b>Step 2</b> Certificate (owners) · <b>Step 3</b> Email code / review</p><h3>Who are you?</h3>
   <p><button class="btn" type="button" id="regChoiceCustomer" onclick="regChoice('customer')">Order food</button>
   <button class="btn" type="button" id="regChoiceManager" style="background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)" onclick="regChoice('manager')">I own a restaurant</button></p>
   <p class="muted" id="regChoiceHelp">${wantManager?'Restaurant owner account — after the emailed code, your Manager dashboard shows: 1 Register + food certificate · 2 Approval pending (at most 2 working days) · 3 Add restaurant · 4 Choose plan & pay · 5 Admin approval → public.':'Customer account — order food, save places, track orders.'}</p>
@@ -3017,7 +3063,7 @@ function paintManager(){
 }
 async function renderAdmin(my){ my = my ?? ++renderSeq; adminMy = my;
   if(me&&me.role!=='owner'){ app.innerHTML=wrongRolePanel('Admin dashboard'); return; }
-  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a> <a class="btn ghost" href="#/admin-setup">First-time admin setup</a></p></div>'; return; }
+  if(!me || !meServerVerified || !offOnline){ meServerVerified=false; app.innerHTML='<h1>Admin sign-in</h1><div class="panel"><p>This area is for the Zaiqa team only. Managers and staff sign in from their own pages.</p><p><a class="btn" href="#/login">Admin log in</a></p></div>'; return; }
   if(me.role!=='owner'){ app.innerHTML=wrongRolePanel('Admin dashboard'); return; }
   const [lreports, vendors, pays, reqs0, reviews, certs, gallery, users, contacts, plans, locationsJ, auditJ, ordersJ, aiJ] = await Promise.all([
     api('GET','/api/admin/reports'), api('GET','/api/admin/vendors'), api('GET','/api/admin/payments'),

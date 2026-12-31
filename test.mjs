@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.72'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.73'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.72',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.73',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1421,11 +1421,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.72',version.version==='1.4.72'&&pkg.version==='1.4.72');
+  check('version in sync 1.4.73',version.version==='1.4.73'&&pkg.version==='1.4.73');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.72"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.73"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -1436,7 +1436,7 @@ async function scriptTests(){
   check('v1415 header height + compact desktop nav no overlap',stylesCss.includes('--header-h:156px')&&stylesCss.includes('max-width:1140px')&&stylesCss.includes('.city-menu{top:calc(100% + 10px)'));
   check('v1415 closed dot red still, open green pulse',stylesCss.includes('.status-closed .status-dot{background:#d32f2f')&&appJs.includes('map-live status-${vendorStatus(v).kind}')&&!appJs.includes('<span class="live-dot"></span>${v.open_now'));
   check('v1415 share toast not alert',appJs.includes("showToast('Link copied")&&!appJs.includes("alert('Link copied"));
-  check('v1415 save login message clear',appJs.includes('Log in as a customer to save places')&&appJs.includes('saving places is for customer accounts. Sign out and log in as a customer'));
+  check('v1415 save login message clear',appJs.includes('Log in to save this restaurant')&&appJs.includes('saving places is for customer accounts. Sign out and log in as a customer'));
   check('v1415 reviews copy accurate',appJs.includes('reviewCountText')&&appJs.includes('Sample listing — reviews off')&&appJs.includes('Reviews come from customers after a delivered order')&&!appJs.includes('be the first')&&!appJs.includes('${v.ratings.count} reviews'));
   check('v1415 empty categories hidden + counts shown',appJs.includes('catCountOf(c)>0')&&appJs.includes('cat-count')&&appJs.includes("/api/categories'+(state.city"));
 
@@ -1486,7 +1486,7 @@ async function scriptTests(){
   for(const f of ['privacy.html','terms.html','delete-account.html']){
     const html=fs.readFileSync(path.join(DIR,'public',f),'utf8');
     check(f+' dated + operator/support filled, no placeholder',
-      /Last updated: 2026-12-(29|30)/.test(html)&&html.includes('Muhammad Hashir')
+      /Last updated: (29|30) December 2026/.test(html)&&html.includes('Muhammad Hashir')
       &&html.includes('mhkh3200@gmail.com')&&html.includes('Pakistan')
       &&!html.includes('[OWNER TO FILL'));
   }
@@ -1726,7 +1726,7 @@ await pgTests();
 await scriptTests();
 check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes("route==='admin-setup'")
     &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('autocomplete="new-password"')
-    &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('First-time admin setup')
+    &&!fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('First-time admin setup')
     &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('New admin password (8+ characters)')
     &&fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('minlength="8"'));
   check('admin accounts UI create/delete-test',fs.readFileSync(path.join(DIR,'public/app.js'),'utf8').includes('adminCreateAccount')
@@ -2636,7 +2636,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const homeFn=appJs.slice(appJs.indexOf('function homeFooter()'),appJs.indexOf('async function renderHome'));
   const renderHomeFn=appJs.slice(appJs.indexOf('async function renderHome'),appJs.indexOf('window.setSort='));
   check('v1450 footer element only in homeFooter, used only by renderHome',
-    !indexHtml.includes('<footer')&&(appJs.match(/<footer/g)||[]).length===1
+    !indexHtml.includes('<footer')&&(appJs.match(/<footer/g)||[]).length===2
     &&homeFn.includes('<footer class="home-footer"')
     &&(appJs.match(/homeFooter\(\)/g)||[]).length===2
     &&renderHomeFn.includes('${homeFooter()}')
@@ -2791,7 +2791,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       trackFn.includes('name="reference"')&&trackFn.includes('name="tracking_code"')
       &&!trackFn.includes('name="phone"')&&!trackFn.includes('customer_phone')
       &&!trackFn.includes('j.grand_total_pkr')&&!trackFn.includes('j.items')
-      &&trackFn.includes('no phone number or personal details are asked or shown')
+      &&trackFn.includes('No phone number or personal details are asked or shown')
       &&trackFn.includes('full private details in Profile'));
     check('v1452 server public track status-only, legacy no-hash refused',
       coreJs2.includes('Public tracking (v1.4.52): reference + private tracking code')
@@ -2820,7 +2820,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       vendorFn.indexOf('Back to restaurants')<vendorFn.indexOf('Location &amp; map')
       &&vendorFn.includes('vendor-back'));
     check('v1453 guest save explanation + return after login',
-      appJs3.includes('zaiqa-after-login')&&appJs3.includes('you will come back here'));
+      appJs3.includes('zaiqa-after-login')&&appJs3.includes('we will bring you back here'));
     check('v1453 hours compact today + empty CTAs + track explanation',
       css3.includes('.hours-wrap{max-width:560px')&&appJs3.includes('>Today</span>')
       &&appJs3.includes('empty-state')&&appJs3.includes('Lost the code?'));
@@ -2834,7 +2834,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&appJs3.includes('autocomplete="one-time-code"'));
     check('v1453 auth width/button + owner checklist/pricing value',
       css3.includes('.auth-page,.narrow-page{max-width:640px')&&css3.includes('.auth-submit{width:100%')
-      &&appJs3.includes('owner-checklist')&&appJs3.includes('Best value per day')&&appJs3.includes('per day'));
+      &&appJs3.includes('owner-checklist')&&appJs3.includes('Most popular')&&appJs3.includes('per day'));
     check('v1453 dashboard tabs logout stats dates empty next',
       css3.includes('.dash-side-foot{position:sticky')&&appJs3.includes("t.scrollIntoView({block:'nearest',inline:'center'})")
       &&appJs3.includes('stat-days')&&appJs3.includes('Open approvals')&&appJs3.includes('Next step'));
@@ -3240,7 +3240,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     } finally { globalThis.fetch=realFetch; }
   }
 
-  // v1.4.72 full-audit fixes
+  // v1.4.73 full-audit fixes
   { const vj=fs.readFileSync(path.join(DIR,'vercel.json'),'utf8');
     const app22=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
     const sw22=fs.readFileSync(path.join(DIR,'public/sw.js'),'utf8');
@@ -3249,6 +3249,23 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     check('v1472 offline guards re-enable + manage flip + robots private',app22.includes('data-offline-disabled')&&app22.includes('r.top-mh-6')&&app22.includes("'noindex, nofollow'"));
     check('v1472 private upload kind + cert date + pagination cursor',core22.includes('private certificates and payment proofs cannot become public')&&core22.includes('_edt.getUTCDate()')&&core22.includes('beforeId:before'));
     check('v1472 SW legal offline',sw22.includes('delete-account')&&sw22.includes('caches.match(url.pathname)'));
+  }
+
+  // v1.4.73 professional + unique P0
+  { const app23=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css23=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const core23=fs.readFileSync(path.join(DIR,'lib/core.mjs'),'utf8');
+    const ai23=fs.readFileSync(path.join(DIR,'lib/ai.mjs'),'utf8');
+    check('v1473 unique zero commission trust budget whatsapp ticket',
+      app23.includes('Trust Passport')&&app23.includes('Budget Dastarkhwan Finder')
+      &&app23.includes('Rs 0 order commission')&&core23.includes('WhatsApp ticket')
+      &&core23.includes('issuing_authority:c.issuing_authority'));
+    check('v1473 search honesty toast nav scroll footer',
+      ai23.includes("'nonexistent'")&&app23.includes('dismissToast,4500')
+      &&app23.includes('slimFooter')&&app23.includes('lastRouteHash')
+      &&css23.includes('.grid-two'));
+    check('v1473 plans one badge admin setup hidden',
+      app23.includes("'Most popular'")&&!app23.includes('First-time admin setup'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
