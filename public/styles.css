@@ -2101,3 +2101,23 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .manage-menu{display:block;width:100%}
  .manage-menu .manage-btn{width:100%;justify-content:center}
 }
+
+/* v1.4.89 phone front footer professional (PC untouched) */
+@media(max-width:720px){
+ .home-footer{margin-top:32px;padding:24px 0 18px;gap:18px}
+ .home-footer-main{gap:16px}
+ .home-footer-name{font-size:19px}
+ .home-footer-tag{font-size:15px}
+ .home-footer .newsletter-form{gap:8px;width:100%}
+ .home-footer .newsletter-row{flex-direction:row;align-items:stretch;gap:8px;width:100%}
+ .home-footer .newsletter-row input{flex:1 1 auto;min-width:0;min-height:48px}
+ .home-footer .newsletter-row button{flex:0 0 auto;width:auto;min-width:108px;min-height:48px;padding-inline:16px;white-space:nowrap}
+ .home-footer-bottom{gap:8px;padding-top:14px}
+ .home-footer-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 14px}
+ .home-footer-links a{min-height:40px;padding:6px 0;white-space:nowrap}
+ .home-footer-copy{margin-top:6px;padding-bottom:10px;line-height:1.45}
+}
+@media(max-width:360px){
+ .home-footer .newsletter-row button{min-width:96px;padding-inline:12px}
+ .home-footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
