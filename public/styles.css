@@ -2085,3 +2085,19 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .cart-bar{max-height:52vh}
 }
 @media(max-width:400px){.deliver-city{max-width:128px}}
+@media(max-width:720px){
+ .panel p>.small{display:inline-flex;margin:6px 6px 0 0;align-items:center;justify-content:center}
+ .dash-table,.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+ .actions-cell{position:sticky;right:0;background:var(--card)}
+ .panel p a{min-height:44px;display:inline-flex;align-items:center;padding-inline:4px}
+ label{min-height:24px}
+ .hours-row{display:grid;grid-template-columns:86px 1fr 1fr;align-items:center;gap:8px}
+ .hours-row input{width:100%;min-width:0}
+}
+@media(max-width:720px){
+ .cart-bar .btn,.cart-bar #ordBtn{width:100%;display:flex;justify-content:center;text-align:center;margin:8px 0 0}
+ .cart-bar .small{width:100%;display:flex;justify-content:center;text-align:center;margin:8px 0 0}
+ .panel p>.small.ghost{width:100%;margin:8px 0 0}
+ .manage-menu{display:block;width:100%}
+ .manage-menu .manage-btn{width:100%;justify-content:center}
+}

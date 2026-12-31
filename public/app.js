@@ -1823,7 +1823,7 @@ function renderCartBar(){
     <label for="ordPhone">Mobile number</label><input id="ordPhone" placeholder="Mobile, e.g. 0300-1234567" autocomplete="tel" value="${esc(prev.ordPhone||'')}">
     <label for="ordAddress">Delivery address</label><input id="ordAddress" placeholder="Complete delivery address" autocomplete="street-address" value="${esc(prev.ordAddress||'')}">
     <span class="gps-pin-row"><button class="small ghost" type="button" onclick="gpsDeliveryPin(this)">◎ Use my location for delivery pin</button><span class="muted gps-pin-note" aria-live="polite">Only on tap. The pin is added to the address above — edit or remove it before ordering; it is sent only if you keep it and place the order.</span></span>
-    <label for="ordPay">Payment method</label><select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+    <label for="ordType">Order type</label><select id="ordType"><option value="delivery">Delivery</option><option value="pickup">Pickup / takeaway (no delivery fee)</option></select><label for="ordWhen">When (optional, e.g. today 8pm)</label><input id="ordWhen" placeholder="As soon as possible"><label for="ordType">Order type</label><select id="ordType"><option value="delivery">Delivery</option><option value="pickup">Pickup / takeaway (no delivery fee)</option></select><label for="ordWhen">When (optional, e.g. today 8pm)</label><input id="ordWhen" placeholder="As soon as possible"><label for="ordPay">Payment method</label><select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
     <label for="ordNotes">Instructions (optional)</label><input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>`}
   <div id="ordMsg" aria-live="polite"></div></div>
@@ -1894,7 +1894,7 @@ window.placeWhatsAppOrder=async()=>{
       customer_name:document.getElementById('ordName').value,
       customer_phone:document.getElementById('ordPhone').value,
       delivery_address:document.getElementById('ordAddress').value,
-      instructions:document.getElementById('ordNotes').value,
+      order_type:document.getElementById('ordType')?.value||'delivery',instructions:((document.getElementById('ordWhen')?.value?'Scheduled: '+document.getElementById('ordWhen').value+'. ':'')+document.getElementById('ordNotes').value),
       payment_method:document.getElementById('ordPay').value })});
     const j=await r.json();
     if(!r.ok){ if(msg) msg.innerHTML='<p>'+esc(j.error||'Order could not be placed.')+'</p>'; return; }
@@ -1906,7 +1906,7 @@ window.placeWhatsAppOrder=async()=>{
       +(j.tracking_code?' · Tracking code <b>'+esc(j.tracking_code)+'</b> — keep both':' — use the tracking code from your first attempt')
       +', then check status at <a href="#/track">Track order</a>. Status now: <b>'+esc(statusLabel(j))+'</b></p>'
       +(j.whatsapp_url?'<p><a class="btn" href="'+esc(j.whatsapp_url)+'" target="_blank" rel="noopener">Open WhatsApp to send it</a></p>':'');
-    recorded=true;
+    recorded=true; try{localStorage.setItem('zaiqa-checkout',JSON.stringify({name:document.getElementById('ordName').value,phone:document.getElementById('ordPhone').value,address:document.getElementById('ordAddress').value}));}catch(e){}
     try{ sessionStorage.removeItem('zaiqa-order-req'); }catch(e){}
     for(const k of Object.keys(cart)) delete cart[k]; saveCart();
     document.querySelectorAll('[id^="qty-"]').forEach(el=>el.textContent='0');
@@ -2483,7 +2483,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   const total=cartTotal();
   const fee=v.delivery_enabled ? (Number(v.delivery_fee_pkr)||0) : 0;
   const methods=String(v.payment_methods||'Cash on Delivery').split(',').map(x=>x.trim()).filter(Boolean);
-  const prev=window.__cartForm||{};
+  let savedCo={}; try{savedCo=JSON.parse(localStorage.getItem('zaiqa-checkout')||'{}')}catch(e){} const prev={ordName:savedCo.name||'',ordPhone:savedCo.phone||'',ordAddress:savedCo.address||'',...(window.__cartForm||{})};
   let block='';
   if(v.is_sample) block='<p><b>Sample listing</b> — not a real restaurant, so ordering is off.</p>';
   else if(!v.open_now && offOnline) block=`<p><b>${esc(vendorStatus(v).text)}</b>. You can keep this cart and order when it is open.</p>`;
@@ -2502,7 +2502,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
     <label for="ordPhone">Mobile number</label><input id="ordPhone" placeholder="Mobile, e.g. 0300-1234567" autocomplete="tel" value="${esc(prev.ordPhone||'')}">
     <label for="ordAddress">Delivery address</label><input id="ordAddress" placeholder="Complete delivery address" autocomplete="street-address" value="${esc(prev.ordAddress||'')}">
     <span class="gps-pin-row"><button class="small ghost" type="button" onclick="gpsDeliveryPin(this)">◎ Use my location for delivery pin</button><span class="muted gps-pin-note" aria-live="polite">Only on tap. The pin is added to the address above — edit or remove it before ordering; it is sent only if you keep it and place the order.</span></span>
-    <label for="ordPay">Payment method</label><select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
+    <label for="ordType">Order type</label><select id="ordType"><option value="delivery">Delivery</option><option value="pickup">Pickup / takeaway (no delivery fee)</option></select><label for="ordWhen">When (optional, e.g. today 8pm)</label><input id="ordWhen" placeholder="As soon as possible"><label for="ordPay">Payment method</label><select id="ordPay">${methods.map(m=>`<option${prev.ordPay===m?' selected':''}>${esc(m)}</option>`).join('')}</select>
     <label for="ordNotes">Instructions (optional)</label><input id="ordNotes" placeholder="Instructions (optional)" value="${esc(prev.ordNotes||'')}">
   </div>
   <div id="ordMsg" aria-live="polite"></div>
