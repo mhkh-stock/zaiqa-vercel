@@ -2188,3 +2188,11 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .grid-single{grid-template-columns:minmax(0,780px)}
 }
 @media(min-width:721px){.grid-single .vendor>span{display:block;height:100%}.grid-single .vendor img.vimg{width:100%}}
+/* v1.4.93 PC cart panel professional (phone untouched) */
+@media(min-width:721px){
+ .cart-empty-panel{max-width:720px;padding:28px 30px}
+ .cart-empty-panel h3{font-size:20px;margin:0 0 8px}
+ .cart-empty-panel p{margin:0 0 16px;line-height:1.55}
+ .cart-empty-panel p:last-child{margin:0;display:flex;gap:10px;flex-wrap:wrap}
+ .cart-empty-panel .btn,.cart-empty-panel .small{min-height:48px;padding-inline:22px;display:inline-flex;align-items:center;justify-content:center;margin:0}
+}

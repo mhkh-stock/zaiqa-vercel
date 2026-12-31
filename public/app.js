@@ -2452,7 +2452,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   if(me&&me.role!=='customer'){ paint(my, wrongRolePanel('Your cart')); return; }
   let n=Object.values(cart).reduce((a,b)=>a+b,0);
   if(!n || !cartVendorId){
-    paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
+    paint(my, `<h1>Your cart</h1><div class="panel cart-empty-panel"><h3>Your cart is empty</h3>
     <p class="muted">Add dishes from a restaurant menu and they will appear here for checkout.</p>
     <p><a class="btn" href="#/">Browse restaurants</a> <a class="small ghost" href="#/track">Track order</a></p></div>`);
     return;
@@ -2475,7 +2475,7 @@ async function renderCartPage(my){ my = my ?? ++renderSeq;
   if(pruned){ saveCart(); n=Object.values(cart).reduce((a,b)=>a+b,0); }
   const lines=v.menu.filter(m=>cart[m.id]);
   if(!lines.length){
-    paint(my, `<h1>Your cart</h1><div class="panel"><h3>Your cart is empty</h3>
+    paint(my, `<h1>Your cart</h1><div class="panel cart-empty-panel"><h3>Your cart is empty</h3>
     <p class="muted">The dishes saved in this cart are no longer on the menu.</p>
     <p><a class="btn" href="#/vendor/${v.id}">Back to ${esc(v.name)}</a> <button class="small ghost" type="button" onclick="cartPageClear()">Clear cart</button></p></div>`);
     return;
