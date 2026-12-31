@@ -2162,3 +2162,13 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .vendor .off-badge{height:auto;width:auto;max-height:none}
  .vendor .sample-ribbon{height:auto;width:auto;max-height:none}
 }
+
+/* v1.4.95 PC only: Budget Finder button in sequence with inputs —
+   same row, same height, labels aligned. Phone untouched. */
+@media(min-width:721px){
+ .budget-form{align-items:end;flex-wrap:nowrap}
+ .budget-form label{margin:0;align-self:end;min-width:0;flex:0 1 300px}
+ .budget-form label:nth-child(2){flex-basis:150px}
+ .budget-form input{height:52px;min-height:52px}
+ .budget-form .btn{height:52px;min-height:52px;display:inline-flex;align-items:center;justify-content:center;align-self:end;white-space:nowrap;padding-block:0}
+}
