@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.89'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.90'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.89',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.90',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -134,7 +134,7 @@ async function handlerTests(){
   check('v1415 category counts public only',r.data.counts.Desi===3&&r.data.counts.Karahi===1&&r.data.counts.BBQ===0&&r.data.total===4,r.data);
   r=await anon.req('GET','/api/categories?city=Lahore');
   check('v1415 category counts by city',r.data.counts.Karahi===1&&r.data.counts.Desi===0&&r.data.total===1,r.data);
-  // v1.4.89 search/location honesty
+  // v1.4.90 search/location honesty
   r=await anon.req('GET','/api/vendors?search=nihari');
   check('v1478 search alias honoured not ignored',r.data.count===1&&r.data.query==='nihari',r.data);
   r=await anon.req('GET','/api/vendors?category=desi');
@@ -1446,13 +1446,14 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.89',version.version==='1.4.89'&&pkg.version==='1.4.89');
+  check('version in sync 1.4.90',version.version==='1.4.90'&&pkg.version==='1.4.90');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.89"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.90"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
-  check('v1.4.89 phone footer compact newsletter row + neat links',stylesCss.includes('.home-footer .newsletter-row{flex-direction:row')&&stylesCss.includes('.home-footer-links{display:grid;grid-template-columns:repeat(3')&&stylesCss.includes('.home-footer-copy{margin-top:6px;padding-bottom:10px'));
+  check('v1.4.90 phone footer compact newsletter row + neat links',stylesCss.includes('.home-footer .newsletter-row{flex-direction:row')&&stylesCss.includes('.home-footer-links{display:grid;grid-template-columns:repeat(3')&&stylesCss.includes('.home-footer-copy{margin-top:6px;padding-bottom:10px'));
+  check('v1.4.90 phone polish auth-links no register dot + density',appJs.includes('class="auth-links"')&&!appJs.includes('Register here</a>.')&&stylesCss.includes('.auth-links{display:flex')&&stylesCss.includes('.panel p{margin:0 0 12px;line-height:1.55}'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
   check('R5 hero fallback reduced',stylesCss.includes('.vendor-placeholder.detail-hero{height:140px}'));
@@ -2816,7 +2817,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       &&!appJs2.includes('bnavSearch'));
     check('v1452 Saved purpose explained guest + customer, team hidden',
       appJs2.includes('Saved places are your favourite restaurants')
-      &&appJs2.includes('offers from saved places in your notifications')
+      &&appJs2.includes('quick reordering')
       &&appJs2.includes("querySelectorAll('[data-bnav=\"saved\"]')")
       &&appJs2.includes("(!me||me.role==='customer')"));
     const trackFn=appJs2.slice(appJs2.indexOf('function renderTrack()'),appJs2.indexOf('function renderStaff()'));
@@ -2824,8 +2825,8 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       trackFn.includes('name="reference"')&&trackFn.includes('name="tracking_code"')
       &&!trackFn.includes('name="phone"')&&!trackFn.includes('customer_phone')
       &&!trackFn.includes('j.grand_total_pkr')&&!trackFn.includes('j.items')
-      &&trackFn.includes('No phone number or personal details are asked or shown')
-      &&trackFn.includes('full private details in Profile'));
+      &&trackFn.includes('Only the status is shown')
+      &&trackFn.includes('no personal details'));
     check('v1452 server public track status-only, legacy no-hash refused',
       coreJs2.includes('Public tracking (v1.4.52): reference + private tracking code')
       &&coreJs2.includes('o.tracking_token_hash&&safeEqual')
@@ -3307,7 +3308,7 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
     check('v1477 budget finder sample preview not dead zero',app24.includes('Sample preview — ordering off')&&app24.includes('Closest listed starting price'));
     check('v1477 smart chips from catalogue',app24.includes('chipQueries')&&app24.includes('desi open now'));
     check('v1477 gps distance not restored without fix',app24.includes('distance needs live GPS fix, never restored'));
-    check('v1477 sample ratings consistent + guest orders',app24.includes('!v.is_sample&&v.ratings.count')&&app24.includes('Guests have no order list here'));
+    check('v1477 sample ratings consistent + guest orders',app24.includes('!v.is_sample&&v.ratings.count')&&app24.includes('Browsing as a guest'));
     check('v1477 location full text',css24.includes('v1.4.77 location never truncates'));
   }
 

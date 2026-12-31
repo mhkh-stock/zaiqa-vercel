@@ -2121,3 +2121,23 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .home-footer .newsletter-row button{min-width:96px;padding-inline:12px}
  .home-footer-links{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* v1.4.90 phone polish: login spacing, register dot, text density */
+.auth-links{display:flex;flex-direction:column;gap:4px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:15px;color:var(--muted)}
+.auth-links a{display:inline-flex;align-items:center;min-height:40px;padding:0;font-weight:600}
+.auth-links span{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.auth-links span a{min-height:40px}
+@media(max-width:720px){
+ h1{font-size:26px;margin:8px 0 12px}
+ .panel{padding:18px 16px;margin:12px 0}
+ .panel p{margin:0 0 12px;line-height:1.55}
+ .panel p:last-child{margin-bottom:0}
+ .panel h3{margin:0 0 8px}
+ .auth-page{padding-top:2px}
+ .auth-panel{margin-top:0}
+ .auth-panel>p.muted{margin-bottom:4px}
+ .auth-panel label{margin:14px 0 6px}
+ .auth-links{gap:2px;margin-top:14px}
+ .panel p a{min-height:0;padding-inline:0}
+ .panel p>.btn{min-height:50px}
+}
