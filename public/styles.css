@@ -1360,12 +1360,26 @@ body.manager-pending-lock .layout{padding-top:18px}
   inset-inline:12px;width:auto;max-height:72vh}}
 
 /* ---------- v1.4.76 footer Home/front only ---------- */
-.home-footer{margin-top:34px;padding:22px 0 8px;border-top:1px solid var(--line);display:grid;gap:14px}
-.home-footer-links{display:flex;flex-wrap:wrap;gap:10px 22px}
+.home-footer{margin-top:40px;padding:28px 0 10px;border-top:1px solid var(--line);display:grid;gap:22px}
+.home-footer-main{display:grid;gap:20px}
+.home-footer-name{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+.home-footer-tag{margin:6px 0 0;max-width:42ch;line-height:1.5}
+.home-footer .newsletter-form{display:grid;gap:8px;justify-items:start}
+.home-footer .newsletter-form label{font-weight:600}
+.newsletter-row{display:flex;gap:8px;width:100%}
+.newsletter-row input{flex:1 1 auto;min-width:0;min-height:44px}
+.newsletter-row button{flex:0 0 auto;min-height:44px}
+.newsletter-unsub{padding:2px 0;min-height:36px}
+.home-footer-bottom{display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--line)}
+.home-footer-links{display:flex;flex-wrap:wrap;gap:4px 20px}
 .home-footer-links a{font-weight:600;padding:6px 0}
-.home-footer-copy{margin:0}
-@media(min-width:721px){.home-footer-copy{justify-self:end;text-align:right}}
-.newsletter-form{margin-top:2px}
+.home-footer-copy{margin:0;font-size:13.5px}
+@media(min-width:721px){
+  .home-footer-main{grid-template-columns:1fr minmax(320px,460px);align-items:start;gap:40px}
+  .home-footer .newsletter-form{justify-self:end;width:100%}
+  .home-footer-bottom{grid-template-columns:1fr auto;align-items:center;gap:24px}
+  .home-footer-copy{justify-self:end;text-align:right;white-space:nowrap}
+}
 
 /* ---------- v1.4.51 grouped menus: one specific button, options inside ----------
    Header Account menu + Manage/More menus (cards, rows, profile, vendor,

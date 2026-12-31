@@ -1574,17 +1574,27 @@ let homeSeq=0;
 // no footer (no repetition PC + phone).
 function homeFooter(){
   return `<footer class="home-footer" aria-label="Zaiqa help, legal and newsletter">
-    <nav class="home-footer-links" aria-label="Help and legal">
-      <a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/delete-account.html">Account deletion</a>
-    </nav>
-    <form class="newsletter-form" onsubmit="subscribe(event)">
-      <label for="nlEmail">Zaiqa newsletter</label>
-      <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
-      <button class="small primary" type="submit">Subscribe</button>
-      <button class="small ghost" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
-      <span id="nlMsg" class="muted" aria-live="polite"></span>
-    </form>
-    <p class="muted home-footer-copy">© Zaiqa Pakistan by Muhammad Hashir</p>
+    <div class="home-footer-main">
+      <div class="home-footer-brand">
+        <p class="home-footer-name">Zaiqa Pakistan</p>
+        <p class="muted home-footer-tag">Restaurant ka apna order — bina commission cut, poora bharosa.</p>
+      </div>
+      <form class="newsletter-form" onsubmit="subscribe(event)">
+        <label for="nlEmail">Zaiqa newsletter</label>
+        <div class="newsletter-row">
+          <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
+          <button class="small primary" type="submit">Subscribe</button>
+        </div>
+        <button class="small ghost newsletter-unsub" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
+        <span id="nlMsg" class="muted" aria-live="polite"></span>
+      </form>
+    </div>
+    <div class="home-footer-bottom">
+      <nav class="home-footer-links" aria-label="Help and legal">
+        <a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/delete-account.html">Account deletion</a>
+      </nav>
+      <p class="muted home-footer-copy">© Zaiqa Pakistan by Muhammad Hashir</p>
+    </div>
   </footer>`;
 }
 async function renderHome(my){ my = my ?? ++renderSeq;
