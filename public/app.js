@@ -1579,13 +1579,12 @@ function homeFooter(){
         <p class="home-footer-name">Zaiqa Pakistan</p>
         <p class="muted home-footer-tag">Restaurant ka apna order — bina commission cut, poora bharosa.</p>
       </div>
-      <form class="newsletter-form" onsubmit="subscribe(event)">
+      <form class="newsletter-form" onsubmit="toggleNewsletter(event)">
         <label for="nlEmail">Zaiqa newsletter</label>
         <div class="newsletter-row">
-          <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
-          <button class="small primary" type="submit">Subscribe</button>
+          <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email" oninput="newsletterInputChanged()">
+          <button id="nlBtn" class="small primary" type="submit" aria-pressed="false">Subscribe</button>
         </div>
-        <button class="small ghost newsletter-unsub" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
         <span id="nlMsg" class="muted" aria-live="polite"></span>
       </form>
     </div>
@@ -1725,6 +1724,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   <div class="grid${cards.length===1?' grid-single':cards.length===0?' grid-empty':cards.length===2?' grid-two':''}">${cards.length?cards.join(''):`<div class="panel empty-state"><h3>No restaurants match yet</h3><p class="muted">Nothing matches${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} with these filters. Try one step wider — or use the filter bar above to widen the results:</p><p>${state.q?'<button class="btn" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="btn" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.q&&hasFilters?'<button class="btn" type="button" onclick="clearSearchAndFilters()">Clear search + filters</button> ':''}${state.city?'<button class="btn" type="button" onclick="clearOneFilter(\'city\')">Search all Pakistan</button>':'<a class="btn" href="#/offers">Own a restaurant? List it</a>'}</p></div>`}</div>
   ${homeFooter()}
 `);
+  initNewsletterButton();
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
 
@@ -1988,11 +1988,55 @@ async function renderSaved(my){ my = my ?? ++renderSeq;
   paint(my, `<h1>Saved places</h1>${offlinePanel()}`+`<p class="muted">Your favourite restaurants — select the heart again on any card to remove it.</p>
   <div class="grid">${list.length?list.map((v,i)=>vendorCard(v, details[i].priceText, '')).join(''):'<div class="panel empty-state"><h3>Nothing saved yet</h3><p class="muted">Select the heart (♡) on any restaurant and it will stay here for quick reordering and saved-place offers.</p><p><a class="btn" href="#/">Browse restaurants</a></p></div>'}</div>`);
 }
-window.unsubscribe=async(e)=>{ e.preventDefault();
-  const vals=await openFormModal('Unsubscribe from Zaiqa emails', [{key:'email', label:'Email to unsubscribe — we email a confirmation link to that address first, so nobody can unsubscribe someone else', type:'text', required:true, placeholder:'you@example.com'}], 'Email me the link');
-  if(!vals) return;
-  try{ const j=await api('DELETE','/api/newsletter',{email:vals.email}); alert(j.note||'Check your email to confirm unsubscribing.'); }
-  catch(err){ alert(err.message); } };
+// One changing newsletter button (Hashir): subscribed account/email
+// shows Unsubscribe only, everyone else Subscribe only. Signed-in
+// state comes from the server; a guest is remembered on this device
+// only after they confirm by email — never by typing an address.
+let nlSubscribedEmail='';
+function paintNewsletterButton(){
+  const input=document.getElementById('nlEmail'), btn=document.getElementById('nlBtn');
+  if(!input||!btn) return;
+  const on=!!nlSubscribedEmail&&input.value.trim().toLowerCase()===nlSubscribedEmail;
+  btn.textContent=on?'Unsubscribe':'Subscribe';
+  btn.setAttribute('aria-pressed',on?'true':'false');
+  btn.classList.toggle('ghost',on); btn.classList.toggle('primary',!on);
+}
+window.newsletterInputChanged=()=>paintNewsletterButton();
+async function initNewsletterButton(){
+  const input=document.getElementById('nlEmail'); if(!input) return;
+  try{
+    if(me&&me.email){
+      const j=await api('GET','/api/newsletter/status');
+      if(!document.getElementById('nlEmail')) return;
+      input.value=j.email||me.email;
+      nlSubscribedEmail=j.subscribed?String(j.email||me.email).toLowerCase():'';
+      if(j.pending) document.getElementById('nlMsg').textContent='Check your email to confirm subscribing.';
+    }else{
+      const remembered=(localStorage.getItem('zaiqa-newsletter-email')||'').toLowerCase();
+      if(remembered){ input.value=remembered; nlSubscribedEmail=remembered; }
+    }
+  }catch(e){}
+  paintNewsletterButton();
+}
+window.toggleNewsletter=async(e)=>{ e.preventDefault();
+  const input=e.target.email, btn=document.getElementById('nlBtn'), msg=document.getElementById('nlMsg');
+  const email=input.value.trim().toLowerCase();
+  const on=!!nlSubscribedEmail&&email===nlSubscribedEmail;
+  if(btn) btn.disabled=true;
+  try{
+    if(on){
+      const j=await api('DELETE','/api/newsletter',{email});
+      if(j.unsubscribed){ nlSubscribedEmail=''; try{localStorage.removeItem('zaiqa-newsletter-email');}catch(err){} }
+      msg.textContent=' ✓ '+(j.note||'Unsubscribed.');
+    }else{
+      const j=await api('POST','/api/newsletter',{email});
+      if(j.subscribed){ nlSubscribedEmail=email; try{localStorage.setItem('zaiqa-newsletter-email',email);}catch(err){} }
+      msg.textContent=' ✓ '+(j.message||j.note||'Subscribed.');
+    }
+  }catch(err){ msg.textContent=' ✗ '+err.message; }
+  if(btn) btn.disabled=false;
+  paintNewsletterButton();
+};
 function renderNewsletterToken(kind,qs){
   const p=new URLSearchParams(qs||'');
   const email=p.get('email')||'', token=p.get('token')||'';
@@ -2009,13 +2053,12 @@ function renderNewsletterToken(kind,qs){
     try{ const j=kind==='confirm'
         ?await api('POST','/api/newsletter/confirm',{email,token})
         :await api('POST','/api/newsletter/unsubscribe',{email,token});
+      try{ if(kind==='confirm') localStorage.setItem('zaiqa-newsletter-email',email.toLowerCase()); else localStorage.removeItem('zaiqa-newsletter-email'); }catch(e){}
       msg.textContent=' ✓ '+(j.note||'Done.'); }
     catch(err){ msg.textContent=' ✗ '+err.message; btn.disabled=false; }
   };
 }
-window.subscribe=async(e)=>{ e.preventDefault(); const email=e.target.email.value;
-  try{ const j=await api('POST','/api/newsletter',{email}); document.getElementById('nlMsg').textContent=' ✓ '+(j.message||j.note||'Subscribed.'); }
-  catch(err){ document.getElementById('nlMsg').textContent=' ✗ '+err.message; } };
+
 
 /* v1.4.71 self-hosted map: tiles served by Zaiqa itself
    (/api/map-tile proxies OpenStreetMap tiles server-side).

@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.81'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.82'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.81',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.82',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -134,7 +134,7 @@ async function handlerTests(){
   check('v1415 category counts public only',r.data.counts.Desi===3&&r.data.counts.Karahi===1&&r.data.counts.BBQ===0&&r.data.total===4,r.data);
   r=await anon.req('GET','/api/categories?city=Lahore');
   check('v1415 category counts by city',r.data.counts.Karahi===1&&r.data.counts.Desi===0&&r.data.total===1,r.data);
-  // v1.4.81 search/location honesty
+  // v1.4.82 search/location honesty
   r=await anon.req('GET','/api/vendors?search=nihari');
   check('v1478 search alias honoured not ignored',r.data.count===1&&r.data.query==='nihari',r.data);
   r=await anon.req('GET','/api/vendors?category=desi');
@@ -618,6 +618,18 @@ async function handlerTests(){
   r=await anon.req('POST','/api/newsletter/unsubscribe',{email:'unsub@example.com',token:r.data.dev_token});
   check('newsletter unsubscribe token works',r.status===200&&r.data.unsubscribed===true
     &&!store._data.newsletter_subscribers.some(x=>x.email==='unsub@example.com'),r.data);
+  r=await anon.req('GET','/api/newsletter/status');
+  check('v1482 guest newsletter status reveals nothing',r.status===200&&r.data.subscribed===false&&r.data.email===null,r.data);
+  r=await cust.req('GET','/api/newsletter/status');
+  check('v1482 account newsletter status starts unsubscribed',r.status===200&&r.data.subscribed===false&&r.data.email==='cust@example.com',r.data);
+  r=await cust.req('POST','/api/newsletter',{email:'cust@example.com'});
+  check('v1482 own account subscribes direct, button flips',r.status===201&&r.data.subscribed===true,r.data);
+  r=await cust.req('GET','/api/newsletter/status');
+  check('v1482 subscribed account status shows unsubscribe state',r.status===200&&r.data.subscribed===true,r.data);
+  r=await cust.req('DELETE','/api/newsletter',{email:'cust@example.com'});
+  check('v1482 own account unsubscribes direct',r.status===200&&r.data.unsubscribed===true,r.data);
+  r=await cust.req('GET','/api/newsletter/status');
+  check('v1482 after unsubscribe status back to subscribe',r.status===200&&r.data.subscribed===false,r.data);
   r=await anon.req('POST','/api/auth/register-customer',{name:'Long',email:'long@example.com',password:'x'.repeat(200)});
   check('over-long password refused',r.status===400,r.data);
   check('invalid clock times rejected',openNowInfo([{day_of_week:2,open_time:'25:99',close_time:'26:00',closed:0}],NOW).open_now===false);
@@ -1434,11 +1446,11 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.81',version.version==='1.4.81'&&pkg.version==='1.4.81');
+  check('version in sync 1.4.82',version.version==='1.4.82'&&pkg.version==='1.4.82');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.81"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.82"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -2183,9 +2195,10 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   check('v1447 bell badge opens notifications, mark-read only when unread',
     appJs.includes('notifUnread')&&appJs.includes('id="markReadRow" hidden')
     &&appJs.includes('paintNotifBadge'));
-  check('v1450 newsletter subscribe/unsubscribe wired once, on Home only',
-    (appJs.match(/onsubmit="subscribe\(event\)"/g)||[]).length===1
-    &&appJs.includes('onclick="unsubscribe(event)"')
+  check('v1482 newsletter one changing button, Home only',
+    (appJs.match(/onsubmit="toggleNewsletter\(event\)"/g)||[]).length===1
+    &&appJs.includes('id="nlBtn"')&&appJs.includes("btn.textContent=on?'Unsubscribe':'Subscribe'")
+    &&appJs.includes('/api/newsletter/status')&&!appJs.includes('class="small ghost newsletter-unsub"')
     &&appJs.includes('id="nlMsg"')&&css.includes('.newsletter-form')
     &&!indexHtml.includes('subscribe(event)')&&!indexHtml.includes('id="nlMsg"'));
   check('v1446 resend-code actions are real buttons',
@@ -2685,11 +2698,11 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
   const about=appJs.slice(appJs.indexOf('function renderAbout()'),appJs.indexOf('function renderContact()'));
   check('v1476 legal/copyright Home footer + About; inner no footer',
     homeFn.includes('href="#/about"')&&homeFn.includes('href="#/privacy"')&&homeFn.includes('© Zaiqa')
-    &&homeFn.includes('onsubmit="subscribe(event)"')
+    &&homeFn.includes('onsubmit="toggleNewsletter(event)"')
     &&about.includes('<h3>Help &amp; legal</h3>')&&about.includes('Guests cannot delete an account')
     &&about.includes('href="#/contact">Contact Zaiqa</a>')&&about.includes('href="#/privacy">Privacy Policy</a>')
     &&about.includes('href="#/terms">Terms of Use</a>')&&about.includes('href="/delete-account.html">Account deletion</a>')
-    &&about.includes('© Zaiqa Pakistan by Muhammad Hashir')&&!about.includes('subscribe(event)'));
+    &&about.includes('© Zaiqa Pakistan by Muhammad Hashir')&&!about.includes('toggleNewsletter(event)'));
   const profile=appJs.slice(appJs.indexOf('function renderAccount()'),appJs.indexOf('async function loadOnboarding()'));
   check('v1449 Profile legal links once, no download panel duplicate, delete last after logout',
     profile.includes('href="#/about">About &amp; help</a>')&&profile.includes('href="#/privacy"')

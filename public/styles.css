@@ -1369,7 +1369,6 @@ body.manager-pending-lock .layout{padding-top:18px}
 .newsletter-row{display:flex;gap:8px;width:100%}
 .newsletter-row input{flex:1 1 auto;min-width:0;min-height:44px}
 .newsletter-row button{flex:0 0 auto;min-height:44px}
-.newsletter-unsub{padding:2px 0;min-height:36px}
 .home-footer-bottom{display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--line)}
 .home-footer-links{display:flex;flex-wrap:wrap;gap:4px 20px}
 .home-footer-links a{font-weight:600;padding:6px 0}
