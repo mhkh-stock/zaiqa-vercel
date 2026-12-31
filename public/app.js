@@ -95,7 +95,7 @@ let prefsSyncedFor=null;
 function syncPrefsFromUser(force){ if(!me)return;
   const key=String(me.id||me.email||'');
   if(!force&&prefsSyncedFor===key)return; prefsSyncedFor=key;
-  if(me.theme_preference)prefs.theme=me.theme_preference;
+  if(force&&me.theme_preference)prefs.theme=me.theme_preference; else if(!localStorage.getItem('zaiqa-theme')&&me.theme_preference)prefs.theme=me.theme_preference;
   if(me.language_preference)prefs.language=me.language_preference;
   if(me.location_enabled!==undefined)prefs.location=!!me.location_enabled;
   if(me.notifications_enabled!==undefined)prefs.notifications=!!me.notifications_enabled;
@@ -1410,7 +1410,7 @@ window.gpsChooseCity=async(btn)=>{
   try{
     if(!prefs.location){ prefs.location=true; savePrefs(); }
     const {near}=await useMyLocation(status);
-    if(!near){ if(status) status.textContent='GPS found, but no Zaiqa city has a map centre yet — choose your city from Location at the top. Distance sorting will still use your GPS.'; state.sort='distance'; return; }
+    if(!near){ if(status) status.textContent='GPS found, but no Zaiqa city has a map centre yet — choose your city from Location at the top. Distance sorting will still use your GPS.'; state.sort='distance'; goHome(); return; }
     state.sort='distance';
     showToast('Nearest Zaiqa city: '+near.name+' ('+fmtKm(near.km)+' away). Exact GPS stayed on this device.');
     setCity(near.name);
@@ -1595,7 +1595,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   }
   const cards = shown.map(({v,d})=>{
     let dishLine='';
-    if(q){ const hit=d.dishes.find(di=>di.name.toLowerCase().includes(q))||d.dishes[0]; if(hit) dishLine=`<p class="dish-match">Serves: ${esc(hit.name)} — PKR ${hit.price}</p>`; }
+    if(q){ const hit=d.dishes.find(di=>di.name.toLowerCase().includes(q)); if(hit) dishLine=`<p class="dish-match">Serves: ${esc(hit.name)} — PKR ${hit.price}</p>`; }
     return vendorCard(v, d.priceText, dishLine);
   });
   const aiIds=new Set(((aiHome&&aiHome.recommendations)||[]).map(v=>Number(v.id)));
@@ -2398,7 +2398,7 @@ function renderTrack(){
   const lastOrders=privT&&privT.orders&&Array.isArray(privT.orders.orders)?privT.orders.orders.slice(0,5):[];
   const trackSnap=!offOnline?`<div class="panel"><h3>Last saved order status</h3>${snapT.track?`<p><b>${esc(snapT.track.reference||'')}</b> — ${esc(snapT.track.vendor_name||'')} — <b>${esc(statusLabel(snapT.track))}</b></p>`:''}${lastOrders.length?lastOrders.map(o=>`<p><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b> <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span></p>`).join(''):'<p class="muted">No saved orders on this device yet.</p>'}<p class="muted">Last updated: ${esc(offStamp((privT&&privT.at)||snapT.track_at||snapT.at||0))}. ${esc(offStaleNote((privT&&privT.at)||snapT.at||0))} Live tracking needs internet.</p></div>`:'';
   app.innerHTML=`<h1>Track your order</h1>${offlinePanel()}${trackSnap}<div class="panel"><p class="muted">Use the order reference (like ZQ-12) and private tracking code shown right after you ordered — they are also in Profile → My orders if you were signed in. No phone number or personal details are asked or shown here, only the status; full private details in Profile → My orders. Lost the code? Log in and open My orders, or contact the restaurant on WhatsApp.</p>
-  <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" required autocomplete="off">
+  <form onsubmit="doTrack(event)"><label>Order reference (e.g. ZQ-12)</label><input name="reference" autocapitalize="characters" required autocomplete="off">
   <label>Tracking code</label><input name="tracking_code" required autocomplete="off">
   <button class="btn" style="margin-top:10px">Check status</button><span id="trackMsg" class="muted"></span></form><div id="trackOut"></div></div>`;
   window.doTrack=async(e)=>{ e.preventDefault(); const f=e.target;
@@ -2659,7 +2659,7 @@ window.regChoice=(role)=>{
     :'Customer account — order food, save places, track orders.';
   const certBox=document.getElementById('regCertFields');
   if(certBox){ certBox.hidden=role!=='manager';
-    certBox.querySelectorAll('input,select').forEach(el=>{ el.required=role==='manager'; }); }
+    certBox.querySelectorAll('input,select').forEach(el=>{ el.required=role==='manager'; el.disabled=role!=='manager'; }); }
   const c=document.getElementById('regChoiceCustomer'),m=document.getElementById('regChoiceManager');
   if(c&&m){ const on='background:var(--btn-primary-bg);color:#fff;border:2px solid var(--btn-primary-bg)',off='background:var(--btn-secondary-bg);color:var(--btn-secondary-text);border:2px solid var(--btn-border)';
     c.style.cssText=role==='customer'?on:off; m.style.cssText=role==='manager'?on:off; }

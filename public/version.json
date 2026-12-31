@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.73",
+  "version": "1.4.74",
   "buildDate": "2026-12-31",
   "notes": "Professional bug fixes + unique direct-order P0: zero commission, Trust Passport, Budget Dastarkhwan Finder, honest search, toast/nav/scroll fixes."
 }
