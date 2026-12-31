@@ -993,11 +993,10 @@ const app=document.getElementById('app');
 // render() bumps renderSeq on every navigation; each async page checks
 // its token right before writing #app and bails if a newer render began.
 let renderSeq = 0;
-function slimFooter(){ return `<footer class="slim-footer" aria-label="Help and legal"><nav><a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/delete-account.html">Account deletion</a></nav><p class="muted">© Zaiqa Pakistan by Muhammad Hashir · Rs 0 order commission</p></footer>`; }
+// v1.4.75: no footer anywhere (PC + phone) — legal/help live only
+// in Profile, on the Login page (About & help) and on About itself.
 function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false);
-  const route=(location.hash.replace(/^#\//,'')||'').split(/[/?]/)[0];
-  const publicRoute=['vendor','offers','download','about','contact','privacy','terms','saved','track','cart'].includes(route);
-  app.innerHTML = html + (publicRoute?slimFooter():''); requestAnimationFrame(()=>{const t=document.querySelector('.dash-side button.active'); if(t&&window.innerWidth<=900)t.scrollIntoView({block:'nearest',inline:'center'});});
+  app.innerHTML = html; requestAnimationFrame(()=>{const t=document.querySelector('.dash-side button.active'); if(t&&window.innerWidth<=900)t.scrollIntoView({block:'nearest',inline:'center'});});
   const tab=app.querySelector('.dash-side button.active');
   if(tab) requestAnimationFrame(()=>tab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}));
   highlightFocusTarget(); }
@@ -1523,14 +1522,10 @@ ${downloadPanel(true)}
 <p class="muted">Zaiqa Pakistan — food ordering & restaurant directory by Muhammad Hashir. Sample listings are examples only and cannot take orders.</p></div>`);
   refreshInstalledState('download-route');}
 let homeSeq=0;
-// v1.4.50: public footer/newsletter belong to Home only. Inner pages
-// (For restaurants, vendor, cart, dashboards, legal, auth) end with
-// their own specific content — no repeated bottom block.
-function homeFooter(){
-  return `<footer class="home-footer" aria-label="Zaiqa help, legal and newsletter">
-    <nav class="home-footer-links" aria-label="Help and legal">
-      <a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/delete-account.html">Account deletion</a>
-    </nav>
+// v1.4.75: no footer links anywhere. Home keeps only its newsletter
+// section; legal/help are in Profile, Login (About & help) and About.
+function homeNewsletter(){
+  return `<section class="home-newsletter" aria-label="Zaiqa newsletter">
     <form class="newsletter-form" onsubmit="subscribe(event)">
       <label for="nlEmail">Zaiqa newsletter</label>
       <input id="nlEmail" name="email" type="email" required placeholder="you@example.com" autocomplete="email">
@@ -1538,8 +1533,7 @@ function homeFooter(){
       <button class="small ghost" type="button" onclick="unsubscribe(event)">Unsubscribe</button>
       <span id="nlMsg" class="muted" aria-live="polite"></span>
     </form>
-    <p class="muted home-footer-copy">© Zaiqa Pakistan by Muhammad Hashir</p>
-  </footer>`;
+  </section>`;
 }
 async function renderHome(my){ my = my ?? ++renderSeq;
   const seq=++homeSeq;
@@ -1654,7 +1648,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   ${(state.q||state.cat||state.openOnly||state.sort||state.city)?`<div class="active-chips" aria-label="Active search and filters">${state.q?`<button type="button" class="active-chip" onclick="clearSearch()">Search: ${esc(state.q)} ×</button>`:''}${state.cat?`<button type="button" class="active-chip" onclick="clearOneFilter('cat')">${esc(state.cat)} ×</button>`:''}${state.openOnly?`<button type="button" class="active-chip" onclick="clearOneFilter('open')">Open now ×</button>`:''}${state.sort?`<button type="button" class="active-chip" onclick="clearOneFilter('sort')">Sort: ${esc({rating:'Top rated',reviews:'Most reviewed',name:'Name A–Z',distance:'Nearest (GPS)'}[state.sort]||state.sort)} ×</button>`:''}${state.city?`<button type="button" class="active-chip" onclick="clearOneFilter('city')">${esc(state.city)} ×</button>`:''}</div>`:''}
   ${crossCity}
   <div class="grid${cards.length===1?' grid-single':cards.length===0?' grid-empty':cards.length===2?' grid-two':''}">${cards.length?cards.join(''):`<div class="panel empty-state"><h3>No restaurants match yet</h3><p class="muted">Nothing matches${state.q?(' “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):''} with these filters. Try one step wider — or use the filter bar above to widen the results:</p><p>${state.q?'<button class="btn" type="button" onclick="clearSearch()">Clear search</button> ':''}${hasFilters?'<button class="btn" type="button" onclick="clearFilters()">Clear filters</button> ':''}${state.q&&hasFilters?'<button class="btn" type="button" onclick="clearSearchAndFilters()">Clear search + filters</button> ':''}${state.city?'<button class="btn" type="button" onclick="clearOneFilter(\'city\')">Search all Pakistan</button>':'<a class="btn" href="#/offers">Own a restaurant? List it</a>'}</p></div>`}</div>
-  ${homeFooter()}
+  ${homeNewsletter()}
 `);
   if(scrollToResults){ scrollToResults=false; const el=document.getElementById('vendorsGrid'); if(el) el.scrollIntoView({behavior:'smooth',block:'start'}); }
 }
@@ -2462,15 +2456,15 @@ function renderTerms(){ renderStatic('Terms of Use',`
 <p>Listings must be real businesses you may represent, with accurate details and truthful halal claims. Name/phone/link changes need approval. Listing plans are paid manually by reference/proof for verification — no card gateway — and start/extend only after approval. If a plan payment is not approved or the plan has not started, it is refunded in full; duplicate/mistaken payments are refunded; once a plan is live the fee is not refundable for the period already used (unused part refunded pro-rata if Zaiqa ends a listing without the manager breaking these terms). Food-order refunds are from the restaurant, which took the payment. Full refund terms: <a href="/terms.html">terms page</a>.</p>
 <h3>Fair use and liability</h3>
 <p>Do not scrape, overload, attack or misuse the service or access others' accounts/private files. Zaiqa is provided “as is” without guarantee that a restaurant is open or details are error-free; confirm important details with the restaurant. To the extent allowed by law, Zaiqa is not liable for restaurants' food, delivery or payment handling.</p>`); }
-// v1.4.50: About keeps only its specific help/legal content. The
-// public footer + newsletter live on Home only (homeFooter above);
-// inner pages never repeat that bottom block. Signed-in delete stays
-// in Profile's Danger zone, last.
+// v1.4.75: About is the single help/legal + copyright place (also
+// reached from Profile and Login). No footer repeats it anywhere.
+// Signed-in delete stays in Profile's Danger zone, last.
 function renderAbout(){
   app.innerHTML=`<h1>About Zaiqa</h1><div class="panel"><p>Zaiqa helps you find restaurants, karahi houses, BBQ spots and sweet shops across Pakistan — menus, prices, opening hours and halal status in one place.</p><p>Listings marked <b>Sample</b> are examples only, not real restaurants, and cannot take orders. Real listings are reviewed by the Zaiqa team before they appear.</p><p>Own a food business? <a href="#/register?role=manager">Register — “I own a restaurant”</a>, then follow the steps in your Profile.</p></div>
   <div class="panel" style="margin-top:16px"><h3>Help &amp; legal</h3>
   <p><a href="#/contact">Contact Zaiqa</a> · <a href="#/privacy">Privacy Policy</a> · <a href="#/terms">Terms of Use</a> · <a href="/delete-account.html">Account deletion</a></p>
-  <p class="muted">To delete your account, sign in, then open Profile → Danger zone (bottom) → Delete my account. Guests cannot delete an account — the account deletion page only explains the process.</p></div>
+  <p class="muted">To delete your account, sign in, then open Profile → Danger zone (bottom) → Delete my account. Guests cannot delete an account — the account deletion page only explains the process.</p>
+  <p class="muted">© Zaiqa Pakistan by Muhammad Hashir · Rs 0 order commission</p></div>
 `;
 }
 function renderContact(){

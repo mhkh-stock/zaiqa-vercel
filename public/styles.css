@@ -1359,16 +1359,10 @@ body.manager-pending-lock .layout{padding-top:18px}
 @media(max-width:640px){.notif-panel{position:fixed;top:calc(var(--header-h,118px) + 6px);
   inset-inline:12px;width:auto;max-height:72vh}}
 
-/* ---------- v1.4.50 home-only public footer ----------
-   No global footer: About/Contact/Privacy/Terms/Account deletion +
-   newsletter + copyright render once, at the bottom of Home only.
-   Inner pages end with their own specific content; Profile keeps
-   its legal links + Danger zone delete last. */
-.home-footer{margin-top:34px;padding:22px 0 8px;border-top:1px solid var(--border)}
-.home-footer-links{display:flex;flex-wrap:wrap;gap:10px 22px;font-weight:600}
-.home-footer-links a{min-height:44px;display:inline-flex;align-items:center}
-.home-footer .newsletter-form{margin-top:14px}
-.home-footer-copy{margin-top:16px}
+/* ---------- v1.4.75 no footer anywhere (PC + phone) ----------
+   Legal/help live only in Profile, Login (About & help) and About
+   (copyright there too). Home keeps only its newsletter section. */
+.home-newsletter{margin-top:34px;padding:22px 0 8px;border-top:1px solid var(--border)}
 .newsletter-form{margin-top:10px}
 
 /* ---------- v1.4.51 grouped menus: one specific button, options inside ----------
@@ -1953,8 +1947,6 @@ button,.btn,.small,.claim-btn,.cta-orange,.search-go,.qty-btn,.heart-btn,.filter
 .dish-meta{color:var(--muted);font-size:13px;font-weight:600}
 .zero-commission{font-weight:700;color:#0b5a2a}:root[data-theme="dark"] .zero-commission{color:#9fe3ae}
 .zero-commission-banner{border:1.5px solid var(--btn-border);border-radius:14px;padding:12px 14px;background:var(--btn-secondary-bg)}
-.slim-footer{margin-top:32px;padding:18px 0 8px;border-top:1px solid var(--line);text-align:center}
-.slim-footer nav{display:flex;gap:16px;justify-content:center;flex-wrap:wrap}
 .deals-row{align-items:stretch}.deal-card{display:flex;flex-direction:column;height:100%}
 .deal-body{display:flex;flex-direction:column;flex:1}.deal-row{margin-top:auto;align-items:center;gap:10px}
 .claim-btn{white-space:normal;text-align:center}
