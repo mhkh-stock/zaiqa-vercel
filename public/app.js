@@ -85,9 +85,14 @@ function applyLanguage(){ const ur=prefs.language==='ur';
     const lbl=a.querySelector('[data-bnav-label]')||a.querySelector('span:last-child'); if(!lbl)return;
     lbl.innerHTML=dict[k]+(k==='cart'?'<span class="cart-count"></span>':''); });
   updateCartNav(); }
-function applyPrefs(){ applyTheme(); applyLanguage();
-  if(!prefs.location&&state.city){ state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){}
-    const ct=document.getElementById('deliverCityText'); if(ct)ct.textContent='All Pakistan'; } }
+function paintLocation(){ const name=state.city||'All Pakistan';
+  const ct=document.getElementById('deliverCityText');
+  if(ct){ ct.textContent=name; ct.title=name; }
+  const btn=document.getElementById('deliverCityBtn');
+  if(btn){ btn.setAttribute('aria-label','Choose location, currently '+name); btn.title='Location: '+name; } }
+function applyPrefs(){ applyTheme(); applyLanguage(); paintLocation();
+  if(!prefs.location&&state.city){ state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} }
+  paintLocation(); }
 function savePrefsLocal(){ try{ localStorage.setItem('zaiqa-theme',prefs.theme);
   localStorage.setItem('zaiqa-language',prefs.language);
   localStorage.setItem('zaiqa-location',prefs.location?'on':'off');
@@ -546,13 +551,20 @@ function dishMeta(m){
 function budgetFinderHtml(list){
   return `<section class="panel budget-finder" aria-label="Budget Dastarkhwan Finder"><h2>Budget Dastarkhwan Finder</h2>
   <p class="muted">“Rs 1,500 mein 4 log” — enter budget and people. We show places whose dishes start within your per-person budget. Delivery fee is confirmed by the restaurant.</p>
-  <form class="budget-form" onsubmit="budgetFind(event)"><label>Budget (PKR)<input id="budgetAmt" type="number" min="100" step="50" value="1500" required></label>
-  <label>People<input id="budgetPeople" type="number" min="1" max="50" value="4" required></label>
+  <form class="budget-form" onsubmit="budgetFind(event)" novalidate><label>Budget (PKR)<input id="budgetAmt" type="number" min="100" max="1000000" step="50" value="1500" required oninput="budgetStale()"></label>
+  <label>People<input id="budgetPeople" type="number" min="1" max="50" step="1" value="4" required oninput="budgetStale()"></label>
   <button class="btn" type="submit">Find my dastarkhwan</button></form><div id="budgetOut" aria-live="polite"></div></section>`;
 }
+window.budgetStale=()=>{ const out=document.getElementById('budgetOut');
+  if(out&&out.innerHTML) out.innerHTML='<p class="muted" role="status">Budget changed — select Find my dastarkhwan for fresh results.</p>'; };
 window.budgetFind=async(e)=>{ e.preventDefault();
-  const budget=Math.max(100,Number(document.getElementById('budgetAmt').value)||0);
-  const people=Math.min(50,Math.max(1,Number(document.getElementById('budgetPeople').value)||1));
+  const amtEl=document.getElementById('budgetAmt'), pplEl=document.getElementById('budgetPeople');
+  const budget=Number(amtEl.value), people=Number(pplEl.value);
+  const out0=document.getElementById('budgetOut');
+  const bad=(el,msg)=>{ el.setAttribute('aria-invalid','true'); if(out0)out0.innerHTML='<p class="err" role="alert">'+msg+'</p>'; el.focus(); };
+  amtEl.removeAttribute('aria-invalid'); pplEl.removeAttribute('aria-invalid');
+  if(!Number.isFinite(budget)||budget<100||budget>1000000) return bad(amtEl,'Enter a budget between PKR 100 and PKR 1,000,000.');
+  if(!Number.isInteger(people)||people<1||people>50) return bad(pplEl,'Enter people between 1 and 50.');
   const per=Math.floor(budget/people);
   const out=document.getElementById('budgetOut');
   out.innerHTML='<p class="muted" role="status">Finding places within PKR '+per.toLocaleString()+' per person…</p>';
@@ -851,9 +863,13 @@ document.addEventListener('click',e=>{
     // Desktop: fixed placement so table/card overflow never clips the
     // menu; phone uses the bottom-sheet CSS instead.
     if(opening&&window.innerWidth>720){ const r=btn.getBoundingClientRect();
-      list.style.position='fixed'; const mh=Math.min(list.scrollHeight||320,window.innerHeight-24); list.style.maxHeight=mh+'px'; list.style.overflowY='auto'; list.style.top=(r.bottom+6+mh>window.innerHeight?Math.max(12,r.top-mh-6):r.bottom+6)+'px';
-      list.style.left=Math.max(12,Math.min(r.right-260,window.innerWidth-272))+'px';
-      list.style.right='auto'; }
+      list.style.position='fixed'; list.style.visibility='hidden'; list.style.left='12px'; list.style.top='12px';
+      const mw=Math.min(list.offsetWidth||260,window.innerWidth-24);
+      const mh=Math.min(list.scrollHeight||320,window.innerHeight-24);
+      list.style.maxHeight=mh+'px'; list.style.overflowY='auto';
+      list.style.top=(r.bottom+6+mh>window.innerHeight?Math.max(12,r.top-mh-6):r.bottom+6)+'px';
+      list.style.left=Math.max(12,Math.min(r.right-mw,window.innerWidth-mw-12))+'px';
+      list.style.right='auto'; list.style.visibility=''; }
     else if(!opening){ list.removeAttribute('style'); }
     if(opening){ menuItems(list).forEach(i=>i.setAttribute('role','menuitem'));
       const first=menuItems(list)[0]; if(first) first.focus(); }
@@ -1018,8 +1034,23 @@ const app=document.getElementById('app');
 // its token right before writing #app and bails if a newer render began.
 let renderSeq = 0;
 // v1.4.76: footer Home/front only; inner pages no footer.
+// Back/forward scroll restore: remember each hash's scroll position;
+// popstate (Back/Forward) restores it, fresh navigation goes to top.
+const scrollByHash=new Map(); let pendingRestoreY=null, popNav=false, lastHashSeen=location.hash||'#/';
+try{ if('scrollRestoration' in history) history.scrollRestoration='manual'; }catch(e){}
+window.addEventListener('popstate',()=>{ popNav=true; });
+window.addEventListener('hashchange',()=>{ scrollByHash.set(lastHashSeen,window.scrollY);
+  if(popNav){ pendingRestoreY=scrollByHash.get(location.hash||'#/')??null; popNav=false; }
+  lastHashSeen=location.hash||'#/'; });
+let loadingTimer=null;
+function showLoadingDelayed(my,msg){ clearTimeout(loadingTimer);
+  loadingTimer=setTimeout(()=>{ if(my!==renderSeq)return;
+    app.innerHTML='<div class="loading-box" role="status" aria-live="polite" aria-busy="true"><span class="spinner" aria-hidden="true"></span>'+esc(msg||'Loading…')+'</div>'; },180); }
 function paint(my, html){ if (my !== renderSeq) return; closeMenus(null,false);
-  app.innerHTML = html; requestAnimationFrame(()=>{const t=document.querySelector('.dash-side button.active'); if(t&&window.innerWidth<=900)t.scrollIntoView({block:'nearest',inline:'center'});});
+  clearTimeout(loadingTimer); loadingTimer=null;
+  app.innerHTML = html;
+  if(pendingRestoreY!=null && !html.includes('loading-box')){ const y=pendingRestoreY; pendingRestoreY=null;
+    requestAnimationFrame(()=>window.scrollTo({top:y,behavior:'instant'})); } requestAnimationFrame(()=>{const t=document.querySelector('.dash-side button.active'); if(t&&window.innerWidth<=900)t.scrollIntoView({block:'nearest',inline:'center'});});
   const tab=app.querySelector('.dash-side button.active');
   if(tab) requestAnimationFrame(()=>tab.scrollIntoView({block:'nearest',inline:'center',behavior:'smooth'}));
   highlightFocusTarget(); }
@@ -1082,11 +1113,12 @@ function enhancePasswordFields(root){
     const isNew=(inp.autocomplete==='new-password')||/new|confirm/i.test(inp.name||'');
     const min=Number(inp.minLength)>0?Number(inp.minLength):(isNew?8:0);
     const update=()=>{ const v=inp.value;
+      if(!v){ hint.textContent=''; return; } // never invalid-looking before touch
       if(/confirm/i.test(inp.name||'')){ const form=inp.form; const first=form&&[...form.querySelectorAll('input')].find(x=>x!==inp&&/password/i.test(x.name||''));
-        hint.textContent=!v?'Type the same password again.':(first&&v===first.value?'✓ Passwords match.':'Passwords do not match yet.'); return; }
-      if(min){ const score=(v.length>=8)+(v.length>=12)+/[A-Z]/.test(v)+/[0-9]/.test(v)+/[^A-Za-z0-9]/.test(v); const label=!v?'':score<=2?'Weak':score<=3?'Fair':'Strong'; hint.textContent=v.length>=min?('✓ Length OK · Strength: '+label+' — longer + numbers/symbols is stronger.'):('Use at least '+min+' characters ('+v.length+'/'+min+') · Strength: '+(label||'—')); }
+        hint.textContent=(first&&v===first.value?'✓ Passwords match.':'Passwords do not match yet.'); return; }
+      if(min){ const score=(v.length>=8)+(v.length>=12)+/[A-Z]/.test(v)+/[0-9]/.test(v)+/[^A-Za-z0-9]/.test(v); const label=score<=2?'Weak':score<=3?'Fair':'Strong'; hint.textContent=v.length>=min?('✓ Length OK · Strength: '+label+' — longer + numbers/symbols is stronger.'):('Use at least '+min+' characters ('+v.length+'/'+min+') · Strength: '+label); }
       else hint.textContent='Select Show to check what you typed.'; };
-    inp.addEventListener('input',update); update(); wrap.after(hint);
+    inp.addEventListener('input',update); hint.textContent=''; wrap.after(hint);
   });
 }
 new MutationObserver(()=>enhancePasswordFields(document)).observe(document.body,{childList:true,subtree:true});
@@ -1094,13 +1126,11 @@ let lastRouteHash='';
 async function render(){
   const my = ++renderSeq;
   const routeKey=(location.hash.replace(/^#\//,'')||'').split('?')[0];
-  if(routeKey!==lastRouteHash && !/[?&](order|review|dish|payment)=/.test(location.hash)) window.scrollTo({top:0,behavior:'instant'});
+  if(routeKey!==lastRouteHash && pendingRestoreY==null && !/[?&](order|review|dish|payment)=/.test(location.hash)) window.scrollTo({top:0,behavior:'instant'});
   lastRouteHash=routeKey;
-  // Clear the old page at once: without this, the previous page stays
-  // visible while refreshMe() + the new page's fetches are still running
-  // (seen as a stale-render flash when tapping Home from another page).
-  // A short loading line keeps the area from collapsing empty meanwhile.
-  app.innerHTML='<div class="loading-box" role="status" aria-live="polite" aria-busy="true"><span class="spinner" aria-hidden="true"></span>Loading…</div>';
+  // Delayed loading only: fast routes paint with no Loading flash;
+  // slow routes still replace the stale page after 180ms.
+  showLoadingDelayed(my,'Loading…');
   // Hide the home hero at once too — it lives outside #app, so clearing
   // #app alone left the old hero visible on the new route (vendor direction).
   const hero0=document.getElementById('homeHero');
@@ -1283,9 +1313,7 @@ function applySearchParams(qs){
   if(state.sort==='distance'&&typeof gpsFix!=='undefined'&&!gpsFix){ state.sort=''; persistSearchState(); }
   const inp=document.getElementById('topSearch');
   if(inp&&inp.value!==state.q) inp.value=state.q;
-  const ct=document.getElementById('deliverCityText');
-  if(ct){ct.textContent=state.city||'All Pakistan';ct.title=state.city||'All Pakistan';}
-  document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently '+(state.city||'All Pakistan'));
+  paintLocation();
   syncSearchClear();
 }
 function syncSearchClear(){
@@ -1302,7 +1330,7 @@ function goHome(){ syncSearchUrl(); if((location.hash.replace(/^#\//,'')||'').sp
 window.clearSearch=()=>{ clearTimeout(liveSearchTimer); liveSearchTimer=null; state.q=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
 window.clearFilters=()=>{ state.cat=''; state.openOnly=false; state.sort=''; persistSearchState(); goHome(); };
 window.clearSearchAndFilters=()=>{ clearTimeout(liveSearchTimer); liveSearchTimer=null; state.q=''; state.cat=''; state.openOnly=false; state.sort=''; aiSearchInfo=null; const s=document.getElementById('topSearch'); if(s)s.value=''; syncSearchClear(); persistSearchState(); goHome(); };
-window.clearOneFilter=(kind)=>{ if(kind==='cat')state.cat=''; if(kind==='open')state.openOnly=false; if(kind==='sort')state.sort=''; if(kind==='city'){state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} const ct=document.getElementById('deliverCityText'); if(ct){ct.textContent='All Pakistan';ct.title='All Pakistan';} document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently All Pakistan');} persistSearchState(); goHome(); };
+window.clearOneFilter=(kind)=>{ if(kind==='cat')state.cat=''; if(kind==='open')state.openOnly=false; if(kind==='sort')state.sort=''; if(kind==='city'){state.city=''; try{localStorage.removeItem('zaiqa-city');}catch(e){} paintLocation();} persistSearchState(); goHome(); };
 window.applyFilters=()=>{ const s=document.getElementById('topSearch'); const typed=s?s.value.trim():'';
   if(!typed&&!state.q){ showToast('Type a restaurant or dish first — for example karahi, biryani or nihari.'); if(s)s.focus(); return; }
   state.q=typed; if(s)s.setAttribute('aria-busy','true'); scrollToResults=true;
@@ -1446,7 +1474,7 @@ document.addEventListener('keydown',e=>{ if(e.key!=='Escape') return;
 window.setCity=(city)=>{ if(!prefs.location){ state.city=''; return; }
   state.city=city||'';
   try{ if(state.city) localStorage.setItem('zaiqa-city',state.city); else localStorage.removeItem('zaiqa-city'); }catch(e){}
-  document.getElementById('deliverCityText').textContent = state.city||'All Pakistan'; document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently '+(state.city||'All Pakistan'));
+  paintLocation();
   const menu=document.getElementById('cityMenu'); if(menu) menu.hidden=true;
   document.getElementById('deliverCityBtn')?.setAttribute('aria-expanded','false');
   goHome();
@@ -1489,10 +1517,11 @@ function vendorCard(v, priceText, dishLine){
     <p><span class="price">${esc(priceText||'Prices on menu page')}</span> <span class="muted">· ${del}</span></p></div></div>`;
 }
 
+function fmtPerDay(v){ const r=Math.round(Number(v)*100)/100; return 'PKR '+(Number.isInteger(r)?r.toLocaleString():r.toFixed(2)); }
 function dealCard(plan, price, days, tagline, description, cta, valueNote){
   const action=cta||{href:'#/register?role=manager',label:'Register restaurant'};
   return `<div class="deal-card"><img src="${esc(DEAL_PHOTOS[plan]||FALLBACK_IMG)}" alt="${esc(plan)} plan food photo" width="800" height="520" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='${FALLBACK_IMG}'">
-    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="deal-value">PKR ${Math.round(Number(price)/Math.max(1,Number(days)||30)).toLocaleString()} per day · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month${valueNote?' · <b>'+esc(valueNote)+'</b>':''}</p><p class="muted">Listing public while plan is active, after certificate + payment approval. Zero commission on every order — restaurant keeps its customers. ≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year.</p>
+    <div class="deal-body"><h3>${esc(tagline)}</h3><p>${esc(plan)} plan · ${days} days · PKR ${Number(price).toLocaleString()}</p><p class="deal-value">≈ ${fmtPerDay(Number(price)/Math.max(1,Number(days)||30))} per day · ≈ PKR ${Math.round(Number(price)*30/Math.max(1,Number(days)||30)).toLocaleString()} per month${valueNote?' · <b>'+esc(valueNote)+'</b>':''}</p><p class="muted">Listing public while plan is active, after certificate + payment approval. Zero commission on every order — restaurant keeps its customers. ≈ PKR ${Math.round(Number(price)*365/Math.max(1,Number(days)||30)).toLocaleString()} per year if renewed all year.</p>
     ${description?`<p>${esc(description)}</p>`:''}
     <div class="deal-row"><span class="zero-commission">Rs 0 order commission</span><a class="claim-btn" href="${esc(action.href)}">${esc(action.label)}</a></div></div></div>`;
 }
@@ -1590,7 +1619,7 @@ function homeFooter(){
     </div>
     <div class="home-footer-bottom">
       <nav class="home-footer-links" aria-label="Help and legal">
-        <a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/delete-account.html">Account deletion</a>
+        <a href="#/about">About</a><a href="#/contact">Contact</a><a href="#/privacy">Privacy</a><a href="#/terms">Terms</a><a href="/terms.html#refunds">Refunds</a><a href="/delete-account.html">Account deletion</a>
       </nav>
       <p class="muted home-footer-copy">© Zaiqa Pakistan by Muhammad Hashir</p>
     </div>
@@ -1601,7 +1630,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
   // Replace stale results at once with a loading state: searching,
   // clearing, sorting or changing city must never leave the previous
   // result set on screen looking like the new answer.
-  paint(my, `<div class="loading-box" role="status" aria-live="polite" aria-busy="true"><span class="spinner" aria-hidden="true"></span>${state.q?('Searching for “'+esc(state.q)+'”'+(state.city?(' in '+esc(state.city)):'')+'…'):'Loading places…'}</div>`);
+  showLoadingDelayed(my,state.q?('Searching for “'+state.q+'”'+(state.city?(' in '+state.city):'')+'…'):'Loading places…');
   const cats=await fetch('/api/categories'+(state.city?('?city='+encodeURIComponent(state.city)):'')).then(r=>r.json()).catch(()=>({categories:[]}));
   if(seq!==homeSeq||my!==renderSeq) return;
   const list=await loadVendors();
@@ -1695,7 +1724,7 @@ async function renderHome(my){ my = my ?? ++renderSeq;
         if(!seen.has(q)){seen.add(q);qs.push(q);} }
       if(qs.length>=3) break; }
     if(shown.some(({v})=>!v.is_sample)) qs.push('sasta chicken karahi','biryani under 800');
-    else if(shown.length) qs.push('desi open now');
+    else if(shown.some(({v})=>v.open_now&&String(v.category||'').toLowerCase()==='desi')) qs.push('desi open now');
     return [...new Set(qs)].slice(0,5); })();
   const aiChips=!state.q&&chipQueries.length?`<div class="ai-chips" aria-label="Smart search examples">
     <span class="ai-chips-label">Try smart search</span>
@@ -1734,7 +1763,7 @@ window.setSort=async(val)=>{
     try{ const {near}=await useMyLocation(null);
       if(near&&!state.city){ state.city=near.name;
         try{localStorage.setItem('zaiqa-city',state.city);}catch(e){}
-        const ct=document.getElementById('deliverCityText'); if(ct){ct.textContent=state.city;ct.title=state.city;} document.getElementById('deliverCityBtn')?.setAttribute('aria-label','Choose location, currently '+state.city); }
+        paintLocation(); }
       showToast('Sorting by distance from your GPS'+(near?(' · nearest city '+near.name):'')+'.');
     }catch(e){ showToast(e.message); const sel=document.getElementById('sortSel'); if(sel) sel.value=state.sort||''; return; }
   }
@@ -2193,7 +2222,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
     <p class="muted">Only customers with a delivered order from this restaurant can review — this keeps feedback real.</p>
     <button class="btn" style="margin-top:10px">Submit review</button><span id="revMsg" class="muted"></span></form>`}</div>`);
   renderCartBar(); initVendorMap();
-  if(!/[?&](order|review|dish|payment)=/.test(location.hash)) window.scrollTo({top:0,behavior:'instant'});
+  if(pendingRestoreY==null&&!/[?&](order|review|dish|payment)=/.test(location.hash)) window.scrollTo({top:0,behavior:'instant'});
 }
 
 /* v1.4.71 self-hosted tiles: slippy-map maths in the browser,
@@ -2306,7 +2335,7 @@ async function renderOffers(my){ my = my ?? ++renderSeq;
   paint(my, `<h1>Plans &amp; pricing</h1>${offlinePanel()}
   <p class="zero-commission-banner"><b>Restaurant ka apna order — bina commission cut, poora bharosa.</b> Flat plan only, Rs 0 per order, your regulars stay yours.</p><p class="muted">Live prices for restaurants${offOnline?'':' — offline, showing the saved copy from this device'}. Your listing stays public while your plan is active, after Zaiqa approval. No hidden charges — pay only the plan price.</p>
   <div class="panel owner-landing"><h3>For restaurant owners — start in order</h3><ol class="owner-checklist"><li>Register with authentic food certificate</li><li>Admin approval (at most 2 working days)</li><li>Add restaurant + menu + hours</li><li>Choose plan below &amp; pay</li><li>Admin approves → public listing + WhatsApp orders</li></ol></div>
-  <div class="deals-row">${Object.entries(plans).map(([n,pl])=>{const perDay=pl.price/Math.max(1,pl.days);const best=Math.min(...Object.values(plans).map(x=>x.price/Math.max(1,x.days)));const planFeatures={Basic:'Listing + direct WhatsApp orders · Trust Passport · Rs 0 commission',Premium:'Everything in Basic · longer 90-day plan · listed above Basic in directory',Featured:'Everything in Premium · top spot in directory'}; return dealCard(n,pl.price,pl.days,dealTaglines[n]||n,(pl.description?pl.description+' · ':'')+(planFeatures[n]||''),cta,n==='Premium'?'Most popular':(perDay<best?'':'Same per-day price — longer plan, fewer renewals'));}).join('')}</div>
+  <div class="deals-row">${Object.entries(plans).map(([n,pl])=>{const perDay=pl.price/Math.max(1,pl.days);const best=Math.min(...Object.values(plans).map(x=>x.price/Math.max(1,x.days)));const planFeatures={Basic:'Listing + direct WhatsApp orders · Trust Passport · Rs 0 commission',Premium:'Everything in Basic · longer 90-day plan · listed above Basic in directory',Featured:'Everything in Premium · top spot in directory'}; return dealCard(n,pl.price,pl.days,dealTaglines[n]||n,(pl.description?pl.description+' · ':'')+(planFeatures[n]||''),cta,n==='Premium'?'Most popular':(Math.abs(perDay-best)<0.01?'Lowest per-day price':('≈ '+fmtPerDay(perDay-best)+' per day above the lowest')));}).join('')}</div>
   <div class="panel"><h3>How it works</h3>
   <ul class="timeline">
     <li><b>1 · Register + food certificate</b><span>“I own a restaurant”: name, email, password, plus your authentic food certificate (type, number, issuing authority, expiry and file) + emailed code. Then add your restaurant.</span></li>
@@ -2770,7 +2799,7 @@ async function renderRegister(my){ my = my ?? ++renderSeq; const health=await fe
   <button class="btn" style="margin-top:10px">Activate my account</button><span id="msMsg" class="muted"></span></form>
   <p class="muted">Setup code expired or never arrived? <button type="button" class="link-btn" onclick="doResendSetupCode(this)">Send a new setup code</button></p></div>
   <p class="muted">Already have an account? <a href="#/login">Login</a> — one Login for customer, restaurant owner, staff and admin. After login you land on your own home — only your role's tools, in order.</p></div>`;
-  if(wantManager) regChoice('manager');
+  regChoice(wantManager?'manager':'customer');
 }
 window.regChoice=(role)=>{
   document.getElementById('regRole').value=role;
@@ -3387,5 +3416,5 @@ function paintAdmin(){
     catch(e){ alert(e.message); } };
 }
 window.addEventListener('hashchange', render);
-{ const ct=document.getElementById('deliverCityText'); if(ct&&state.city) ct.textContent=state.city; }
+paintLocation();
 render();

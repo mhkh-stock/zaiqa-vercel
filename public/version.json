@@ -1,6 +1,6 @@
 {
   "app": "Zaiqa",
-  "version": "1.4.95",
-  "buildDate": "2026-12-31",
-  "notes": "PC hero back to old full-picture design; Sample badge fixed. Phone unchanged."
+  "version": "1.4.96",
+  "buildDate": "2027-01-01",
+  "notes": "PC live bugs fixed: smart search, budget, location, toast, back scroll, vendor More, plans, register, header, refunds/delete theme, loading. Hero old kept."
 }

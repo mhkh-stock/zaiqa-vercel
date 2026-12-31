@@ -98,9 +98,9 @@ async function handlerTests(){
   let r=await anon.req('GET','/health');
   check('health public minimal, no operator flags',r.status===200&&r.data.ok===true&&r.data.email_codes_available===true&&!('admin_configured' in r.data)&&!('db_configured' in r.data),r.data);
   r=await anon.req('GET','/api/version');
-  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.95'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
+  check('api version backend-connected v1.4.10',r.status===200&&r.data.version==='1.4.96'&&!!r.data.notes&&r.res.headers.get('cache-control')==='no-store',r.data);
   r=await anon.req('GET','/api/update');
-  check('api update alias',r.status===200&&r.data.version==='1.4.95',r.data);
+  check('api update alias',r.status===200&&r.data.version==='1.4.96',r.data);
   for(const p of ['/api/manager/vendors','/api/manager/order-intents','/api/manager/payments','/api/manager/staff','/api/admin/vendors','/api/admin/users','/api/admin/payments','/api/admin/contacts','/api/account/orders','/api/saved']){
     const gr=await anon.req('GET',p);
     check('v1424 guest blocked '+p,gr.status===401,gr.status);
@@ -1446,15 +1446,15 @@ async function scriptTests(){
   check('city persisted',appJs.includes("localStorage.setItem('zaiqa-city'"));
   check('staff route exists, hidden from public shell',appJs.includes("route==='staff'")&&!indexHtml.includes('#/staff'));
   check('no Gmail copy',!appJs.includes('Gmail'));
-  check('version in sync 1.4.95',version.version==='1.4.95'&&pkg.version==='1.4.95');
+  check('version in sync 1.4.96',version.version==='1.4.96'&&pkg.version==='1.4.96');
   // v1.2.1 real-user fixes
   const stylesCss=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
   const updateJs=fs.readFileSync(path.join(DIR,'public/update.js'),'utf8');
-  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.95"'));
+  check('single header Update control, no footer version chip',!updateJs.includes('footer.appendChild')&&updateJs.includes('APP_VERSION="1.4.96"'));
   check('R2 bottom-nav scroll clearance',stylesCss.includes('scroll-padding-bottom:calc(120px'));
   check('v1.4.90 phone footer compact newsletter row + neat links',stylesCss.includes('.home-footer .newsletter-row{flex-direction:row')&&stylesCss.includes('.home-footer-links{display:grid;grid-template-columns:repeat(3')&&stylesCss.includes('.home-footer-copy{margin-top:6px;padding-bottom:10px'));
-  check('v1.4.95 PC hero old design + sample badge pill guard',!stylesCss.includes('v1.4.92 PC home')&&!stylesCss.includes('.grid-single .vendor>span{display:block;height:100%}')&&!stylesCss.includes('.hero-text{background:rgba(3,28,15,.62)')&&stylesCss.includes('.vendor .off-badge{height:auto;width:auto')&&stylesCss.includes('.hero{width:100%;min-height:clamp(420px,58vh,600px)}'));
-  check('v1.4.95 PC budget button same row height as inputs',stylesCss.includes('.budget-form .btn{height:52px;min-height:52px')&&stylesCss.includes('.budget-form input{height:52px;min-height:52px')&&stylesCss.includes('.budget-form label{margin:0;align-self:end;min-width:0'));
+  check('v1.4.96 PC hero old design + sample badge pill guard',!stylesCss.includes('v1.4.92 PC home')&&!stylesCss.includes('.grid-single .vendor>span{display:block;height:100%}')&&!stylesCss.includes('.hero-text{background:rgba(3,28,15,.62)')&&stylesCss.includes('.vendor .off-badge{height:auto;width:auto')&&stylesCss.includes('.hero{width:100%;min-height:clamp(420px,58vh,600px)}'));
+  check('v1.4.96 PC budget button same row height as inputs',stylesCss.includes('.budget-form .btn{height:52px;min-height:52px')&&stylesCss.includes('.budget-form input{height:52px;min-height:52px')&&stylesCss.includes('.budget-form label{margin:0;align-self:end;min-width:0'));
   check('v1.4.90 phone polish auth-links no register dot + density',appJs.includes('class="auth-links"')&&!appJs.includes('Register here</a>.')&&stylesCss.includes('.auth-links{display:flex')&&stylesCss.includes('.panel p{margin:0 0 12px;line-height:1.55}'));
   check('R3 contact clears + duplicate guard',appJs.includes("el(n); if(c) c.value=''")&&appJs.includes('btn.disabled=true'));
   check('manager/admin gate guidance clean',appJs.includes('I own a restaurant')&&appJs.includes('This area is for the Zaiqa team only'));
@@ -3431,6 +3431,33 @@ check('admin setup page password fields + route',fs.readFileSync(path.join(DIR,'
       find:async()=>null},env:{NODE_ENV:'production'},now:()=>NOW});
     r=await client(hU).req('GET','/api/vendors');
     check('audit 23505 central 409 generic',r.status===409&&!/constraint/.test(r.data.error||''),r.data);
+  }
+
+  // v1.4.96 PC live bugs
+  {
+    const appJs=fs.readFileSync(path.join(DIR,'public/app.js'),'utf8');
+    const css=fs.readFileSync(path.join(DIR,'public/styles.css'),'utf8');
+    const terms=fs.readFileSync(path.join(DIR,'public/terms.html'),'utf8');
+    const del=fs.readFileSync(path.join(DIR,'public/delete-account.html'),'utf8');
+    check('v1496 gibberish substrings do not trigger open-now',
+      parseIntent('snow opening xyzabc',{categories:[],cities:[]}).open_now===false
+      &&parseIntent('desi open now',{categories:['Desi'],cities:[]}).open_now===true);
+    const h96=createHandler({store:seedStore(),now:()=>Date.UTC(2026,11,11,7,0),env:{NODE_ENV:'development'}}); // 12:00 PKT, karahi closed
+    let r96=await client(h96).req('POST','/api/ai/search',{query:'karahi open now',city:''});
+    check('v1496 open-now fallback never shows closed',r96.status===200&&r96.data.count===0&&/open right now/.test(r96.data.note||''),r96.data);
+    r96=await client(h96).req('POST','/api/ai/search',{query:'xyzabc qwerty',city:''});
+    check('v1496 gibberish honest zero',r96.status===200&&r96.data.count===0,r96.data);
+    check('v1496 budget invalid+stale',appJs.includes('budgetStale()')&&appJs.includes('Enter a budget between PKR 100')&&appJs.includes('Enter people between 1 and 50')&&!appJs.includes('Math.max(100,Number(document.getElementById(\'budgetAmt\')'));
+    check('v1496 location aria central',appJs.includes('function paintLocation()')&&appJs.includes("'Choose location, currently '+name"));
+    check('v1496 toast PC no overlap',css.includes('.zq-toast{left:auto;right:24px;bottom:104px!important'));
+    check('v1496 back scroll restore',appJs.includes('pendingRestoreY')&&appJs.includes("addEventListener('popstate'")&&appJs.includes('scrollByHash'));
+    check('v1496 vendor More measured clamp + gaps',appJs.includes('list.offsetWidth')&&css.includes('.sheet-card>p{margin:10px 0}'));
+    check('v1496 plans per-day honest',appJs.includes('fmtPerDay')&&appJs.includes('per day above the lowest')&&!appJs.includes('Same per-day price'));
+    check('v1496 register no invalid before touch',appJs.includes('never invalid-looking before touch')&&appJs.includes("regChoice(wantManager?'manager':'customer')"));
+    check('v1496 header labels PC',css.includes('@media(min-width:721px) and (max-width:900px)')&&css.includes('.header-action-label{font-size:12.5px}'));
+    check('v1496 refunds footer + delete theme',appJs.includes('/terms.html#refunds')&&terms.includes('id="refunds"')&&del.includes('zaiqa-theme')&&del.includes('data-theme="dark"'));
+    check('v1496 loading delayed no flash',appJs.includes('showLoadingDelayed')&&appJs.includes('},180)'));
+    check('v1496 hero old kept',css.includes('.hero{width:100%;min-height:clamp(420px,58vh,600px)}')&&!css.includes('.hero-text{background:rgba(3,28,15,.62)'));
   }
 
 console.log(`\n${passed} passed, ${failures.length} failed`);

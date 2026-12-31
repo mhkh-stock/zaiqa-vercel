@@ -2172,3 +2172,36 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .budget-form input{height:52px;min-height:52px}
  .budget-form .btn{height:52px;min-height:52px;display:inline-flex;align-items:center;justify-content:center;align-self:end;white-space:nowrap;padding-block:0}
 }
+
+/* v1.4.96 PC live bugs (phone untouched, hero old kept) */
+@media(min-width:721px){
+ /* toast never covers cart/float actions or footer centre */
+ .zq-toast{left:auto;right:24px;bottom:104px!important;transform:translateY(16px);text-align:left}
+ .zq-toast.show{transform:translateY(0)}
+ /* header labels visible on PC incl. 721-900 (compact, download icon-only there) */
+ .header-action-label{font-size:13px;line-height:1.2}
+ .account-label{display:inline}
+ .bell-btn{width:auto;padding:0 14px}
+}
+@media(min-width:721px) and (max-width:900px){
+ .wordmark{display:none}
+ .header-download{display:none}
+ .header-action{width:auto;padding:0 10px}
+ .header-action-label{font-size:12.5px}
+ .deliver-city{max-width:170px}
+ #deliverCityText{max-width:118px;overflow:hidden;text-overflow:ellipsis}
+ .desktop-nav a{padding:8px 7px;font-size:12.5px}
+ .desktop-nav .nav-restaurants{padding:8px 9px}
+}
+@media(min-width:721px){
+ /* vendor More menu + gaps: menu scrolls inside viewport, sheet spacing even */
+ .manage-list{max-height:min(70vh,480px);overflow-y:auto}
+ .sheet-card>p{margin:10px 0}
+ .sheet-card>p:first-of-type{margin-top:12px}
+ .sheet-card .rider-actions{margin:12px 0 4px}
+ .sheet-card .trust-passport{margin:12px 0}
+ .vendor-map-panel{margin-bottom:14px}
+ .sheet-card{margin-bottom:14px}
+ /* loading reserve: no collapse/flash jump */
+ .loading-box{min-height:220px;align-items:flex-start;padding-top:28px}
+}
