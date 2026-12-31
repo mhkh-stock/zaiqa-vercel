@@ -2151,3 +2151,40 @@ input:invalid,select:invalid,textarea:invalid{box-shadow:none}
  .panel p>.btn,.panel p>.small{margin:4px 8px 4px 0;min-height:48px;padding-inline:20px}
  h1{margin:18px 0 16px}
 }
+
+/* v1.4.92 PC home professional (phone untouched): hero heading fully
+   visible + readable, compact budget/filter, single card wide */
+@media(min-width:721px){
+ .hero,.hero-inner{min-height:clamp(380px,48vh,460px)}
+ .hero-inner{padding:36px 16px;align-items:center}
+ .hero-text{background:rgba(3,28,15,.62);border:1px solid rgba(255,255,255,.22);border-radius:20px;padding:26px 28px;backdrop-filter:blur(4px);max-width:560px}
+ .hero-text h1{font-size:clamp(40px,4.6vw,54px);line-height:1.04;margin:0 0 12px}
+ .hero-text p{color:#fff;font-size:17px;line-height:1.5;margin:0 0 18px;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+ .hero::after{background:linear-gradient(90deg,rgba(3,28,15,.78) 0%,rgba(3,28,15,.55) 45%,rgba(3,28,15,.18) 75%,rgba(3,28,15,.05) 100%)}
+ .budget-finder{display:grid;grid-template-columns:minmax(280px,1fr) auto;column-gap:28px;align-items:center;padding:20px 24px;margin:16px 0}
+ .budget-finder h2{margin:0 0 6px;font-size:22px}
+ .budget-finder>p{margin:0;max-width:560px;line-height:1.5}
+ .budget-finder .budget-form{grid-row:1/3;grid-column:2;flex-wrap:nowrap;align-items:end}
+ .budget-finder .budget-form label{gap:5px;font-size:13.5px}
+ .budget-finder .budget-form input{width:130px;min-height:46px}
+ .budget-finder .budget-form input#budgetPeople{width:86px}
+ .budget-finder .budget-form .btn{min-height:46px;padding-inline:18px;white-space:nowrap}
+ .budget-finder #budgetOut{grid-column:1/-1}
+ .budget-finder #budgetOut:empty{display:none}
+ .vendors-head{margin-top:20px}
+ .filter-bar{flex-wrap:nowrap;justify-content:flex-end;margin-top:0}
+ .filter-bar .filter-btn{flex:0 1 auto;width:auto;min-width:150px;min-height:46px;height:46px;padding:10px 16px}
+ .filter-bar .filter-select{min-width:190px}
+ .vendors-title-row{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+ .grid-single{grid-template-columns:minmax(560px,780px)}
+ .grid-single .vendor{display:grid;grid-template-columns:300px 1fr}
+ .grid-single .vendor img.vimg,.grid-single .sample-art img.vimg{height:100%;min-height:260px}
+ .grid-two{grid-template-columns:repeat(2,minmax(340px,560px))}
+}
+@media(min-width:721px) and (max-width:1020px){
+ .budget-finder{grid-template-columns:1fr}
+ .budget-finder .budget-form{grid-row:auto;grid-column:1;margin-top:14px;flex-wrap:wrap}
+ .filter-bar{justify-content:flex-start;margin-top:10px}
+ .grid-single{grid-template-columns:minmax(0,780px)}
+}
+@media(min-width:721px){.grid-single .vendor>span{display:block;height:100%}.grid-single .vendor img.vimg{width:100%}}
