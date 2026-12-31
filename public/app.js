@@ -1706,8 +1706,9 @@ async function renderHome(my){ my = my ?? ++renderSeq;
     ${aiSearchInfo.intent.near&&!gpsFix?'<span class="muted">Tap location → Use my location for true distance sorting.</span>':''}
     ${aiSearchInfo.exact_match?'':shown.length?'<span class="muted">No exact match — closest places shown.</span>':'<span class="muted">No places to show for this yet — try removing price words, clear the search, or search all Pakistan.</span>'}
   </div>`:'';
+  let recentHtml=''; try{const rv=JSON.parse(localStorage.getItem('zaiqa-recent')||'[]').filter(x=>shown.some(({v})=>v.id===x.id)); if(rv.length&&!state.q) recentHtml='<section aria-label="Recently viewed"><div class="section-head"><h2>Recently viewed</h2></div><div class="ai-chips-row">'+rv.map(x=>'<a class="small ghost ai-example-chip" href="#/vendor/'+x.id+'">'+esc(x.name)+(x.city?' · '+esc(x.city):'')+'</a>').join('')+'</div></section>';}catch(e){}
   paint(my, `
-  ${aiPanel}${aiChips}${aiIntent}${!state.q?budgetFinderHtml(shown):''}
+  ${recentHtml}${aiPanel}${aiChips}${aiIntent}${!state.q?budgetFinderHtml(shown):''}
   ${catRow?`<div class="section-head"><h2>Categories</h2></div><div class="cat-row">${catRow}</div>`:''}
   ${fastCards.length?`<div class="section-head"><h2>Delivery available</h2><span class="muted">${fast.length} with delivery</span></div><div class="hscroll">${fastCards.join('')}</div>`:''}
   <div class="section-head vendors-head" id="vendorsGrid"><div class="vendors-title-row"><h2>Restaurants</h2><span class="muted" id="resultCount" role="status">Showing ${shown.length} of ${list.length} place${list.length===1?'':'s'}${state.q?(' for “'+esc(state.q)+'”'):''}${state.city?(' in '+esc(state.city)):' across Pakistan'}${state.q&&aiSearchInfo&&!aiSearchInfo.exact_match&&shown.length?' · closest matches, not exact':''}${hasFilters?' · filters on':''}</span></div>
@@ -2104,6 +2105,7 @@ async function renderVendor(id, my){ my = my ?? ++renderSeq;
   const v=normalizeVendor(j.vendor);
   setSeo(`${v.name} — ${v.category||'Food'} in ${v.city||'Pakistan'} | Zaiqa`, (v.description||'').slice(0,160)||undefined);
   window.__menu=v.menu; window.__vendor=v;
+  try{const rv=JSON.parse(localStorage.getItem('zaiqa-recent')||'[]').filter(x=>x.id!==v.id);rv.unshift({id:v.id,name:v.name,city:v.city||'',category:v.category||''});localStorage.setItem('zaiqa-recent',JSON.stringify(rv.slice(0,6)));}catch(e){}
   if(me&&me.role==='customer'&&prefs.ai&&offOnline)
     api('POST','/api/ai/event',{event_type:'view',vendor_id:v.id}).catch(()=>{});
   const cartElsewhere=Object.keys(cart).length&&cartVendorId&&Number(cartVendorId)!==Number(v.id);
@@ -2434,7 +2436,7 @@ window.doProfile=async(e)=>{ e.preventDefault(); const f=e.target;
   catch(err){ document.getElementById('profMsg').textContent=' ✗ '+err.message; } };
 async function loadMyOrders(){ const box=document.getElementById('myOrders'); if(!box) return;
   try{ const j=await api('GET','/api/account/orders');
-    box.innerHTML=j.orders.length?j.orders.map(o=>`<div class="order-row" data-focus="order-${o.id}"><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b>${o.can_review?' — <a href="#/vendor/'+o.vendor_id+'">Review this delivered order</a> (order number '+o.id+')':''} <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span><br><span class="muted">${o.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')}</span></div>`).join('')
+    box.innerHTML=j.orders.length?j.orders.map(o=>`<div class="order-row" data-focus="order-${o.id}"><b>${esc(o.reference)}</b> — ${esc(o.vendor_name)} — PKR ${Number(o.grand_total_pkr).toLocaleString()} — <b>${esc(statusLabel(o))}</b>${o.can_review?' — <a href="#/vendor/'+o.vendor_id+'">Review this delivered order</a> (order number '+o.id+')':''} <span class="muted">${esc(String(o.created_at||'').slice(0,10))}</span><br><span class="muted">${o.items.map(i=>esc(i.name)+' x'+i.qty).join(', ')}</span><span class="action-row"><button class="small primary" type="button" onclick="aiReorder(${o.vendor_id},'${encArg(JSON.stringify(o.items))}')">Reorder</button><a class="small ghost" href="#/vendor/${o.vendor_id}">View restaurant</a></span></div>`).join('')
       :'<p class="muted">No orders yet. Orders you place while signed in will appear here.</p>';
     highlightFocusTarget();
   }catch(err){ box.innerHTML='<p class="err">'+esc(err.message)+'</p>'; } }
